@@ -143,6 +143,12 @@ def write(path, items, old):
     # keep history: merge with previous file so entries do not vanish between runs
     prev = json.loads(old.read_text()).get("items", []) if old.exists() else []
     prev = [i for i in prev if (relevant(i) if path == "news" else research_ok(i))]
+    now = iso(datetime.now(timezone.utc))
+    known = {i["url"]: i.get("first_seen") for i in prev}
+    for i in items:
+        i["first_seen"] = known.get(i["url"]) or now
+    for i in prev:
+        i.setdefault("first_seen", i.get("date"))
     merged = dedupe(items + prev, 400)
     old.write_text(json.dumps({"updated": iso(datetime.now(timezone.utc)), "items": merged},
                               ensure_ascii=False, indent=1) + "\n")

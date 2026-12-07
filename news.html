@@ -28,9 +28,20 @@
   </section>
   <div class="tools"><input id="q" type="search" placeholder="Filter by keyword" aria-label="Filter" /></div>
   <ol class="feed" id="feed" data-src="data/news.json"></ol>
+  <section class="signup" id="signup" aria-labelledby="su-h">
+    <h2 id="su-h">Get the weekly digest</h2>
+    <p>New homeopathy research and news in your inbox. Free, unsubscribe any time. We use your email only for this newsletter.</p>
+    <form id="su-form" method="post" target="_blank" hidden>
+      <input type="email" name="email" placeholder="Your email address" required aria-label="Email address" />
+      <input type="hidden" name="tag" value="website" />
+      <button type="submit">Subscribe</button>
+    </form>
+    <p class="soon" id="su-soon">The newsletter is coming soon.</p>
+  </section>
   <p class="disclaimer">Curated links, not medical advice. Headlines and abstract excerpts belong to their publishers and link to the original source. Inclusion is not an endorsement by Dr Sheetal Jain or Healing Drops. Please consult a qualified doctor about your health.</p>
   <footer class="foot"><div>© Healing Drops</div><div>Updated daily</div></footer>
 </div>
+<script src="assets/config.js"></script>
 <script src="assets/feed.js"></script>
 </body>
 </html>

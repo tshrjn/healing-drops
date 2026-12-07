@@ -1,0 +1,38 @@
+## New research
+
+- [The Management of Rheumatoid Arthritis by Registered Homeopaths in South Africa: A Qualitative Study.](https://pubmed.ncbi.nlm.nih.gov/43119036/) (Homeopathy : the journal of the Faculty of Homeopathy)
+  Rheumatoid arthritis (RA) is the predominant, chronic autoimmune disease, characterized by synovitis, affecting cartilage, ligaments, heart, kidneys and eyes, causing varying degrees of disability. The psychosocial and economic impact of RA includes increased morbidity, poor...
+- [Datura metel in Homoeopathy: Novel Therapeutic Insights from an Open-Label Multicenter Clinical Verification Study.](https://pubmed.ncbi.nlm.nih.gov/43122941/) (Complementary medicine research)
+  IntroductionClinical verification in homoeopathy is a systematic scientific procedure that confirms the therapeutic utility of homoeopathic medicines. Despite its referencing in homoeopathic literature, Datura metel remains fragmentarily verified and rarely prescribed. To...
+- [Homeopathy for Hypertension: A Systematic Review and Meta-Analysis.](https://pubmed.ncbi.nlm.nih.gov/43106159/) (Journal of integrative and complementary medicine)
+  Hypertension is a leading contributor to cardiovascular morbidity and mortality. This systematic review evaluated the efficacy, effectiveness, and safety of homeopathic preparations (HPs) in adults with essential hypertension or prehypertension. Major bibliographic databases and...
+- [Mixed-Methods Research for the Development of the Repertorian's Expert Tool for Selecting a Similar Medicine (RExpertSS) after Repertorization in Chronic Diseases.](https://pubmed.ncbi.nlm.nih.gov/43085746/) (Homeopathy : the journal of the Faculty of Homeopathy)
+  Homeopathic repertorization yields potential remedies, but final selection lacks standardized and structured decision-making frameworks, causing variability that undermines clinical consistency, transparency, reproducibility, and research rigor. This necessitates a validated...
+- [Empirical Validation of the 72-item Systematic Miasmatic Assessment Tool Checklist in Homeopathy Using Cluster Analysis.](https://pubmed.ncbi.nlm.nih.gov/43078455/) (Homeopathy : the journal of the Faculty of Homeopathy)
+  Chronic miasms-psora, syphilis, and sycosis-are foundational to homeopathic philosophy, yet their clinical classification remains challenging due to significant symptom overlap and diagnostic subjectivity. Therefore, this study aimed to empirically validate the 72-item...
+- [Autoclavation of Aqueous Stannum metallicum 30x Modifies Its Effects in a Cress Seedling-CuCl2 Crystallisation Bioassay.](https://pubmed.ncbi.nlm.nih.gov/43093770/) (Pharmaceutics)
+  Background/Objectives: The widespread use of autoclavation as the preferred terminal sterilisation method for sterile homeopathic preparations, including ophthalmic and parenteral dosage forms, raises the question of whether this standard manufacturing step affects their...
+- [Effects of a Veterinary Homeopathic Complex on In Vitro Embryo Production in Nellore (Bos indicus) Cows.](https://pubmed.ncbi.nlm.nih.gov/43051247/) (Homeopathy : the journal of the Faculty of Homeopathy)
+  Increasing in vitro embryo production (IVP) in cattle is essential for expanding the use of this biotechnology. Complementary therapies, such as homeopathy, provide under-explored opportunities for more ecologically sustainable treatments that may influence oocyte quality and...
+- [AYUSH in oral health care in India: insights from a cross-sectional survey on awareness, utilisation, patient perceptions, and oral health outcomes.](https://pubmed.ncbi.nlm.nih.gov/43101234/) (Frontiers in public health)
+  Oral health diseases affect nearly 3.7 billion people worldwide, with substantial treatment gaps in low- and middle-income countries (LMICs). Ayurveda, Yoga, Unani, Siddha, Homoeopathy, and Sowa-Rigpa are all AYUSH systems that are widely used in India. However, there is paucity...
+- [Management of Rheumatoid Arthritis with Individualized Homeopathy: A Prospective, Non-Randomized, Single-Group Interventional Study.](https://pubmed.ncbi.nlm.nih.gov/42982048/) (Homeopathy : the journal of the Faculty of Homeopathy)
+  Rheumatoid arthritis (RA) is a chronic inflammatory disorder requiring long-term management. Individualized homeopathy has been proposed as a potential adjunct in integrative care, though clinical evidence is limited. The primary objective of the study was to evaluate the effect...
+- [Evaluation of adjunct effect of oral Ayurvedic or Homeopathic interventions with intra-lesional injection of verapamil in peyronie's disease: An open-label, parallel group, randomized, active controlled trial.](https://pubmed.ncbi.nlm.nih.gov/42978340/) (Urologia)
+  Peyronie's disease (PD) is a fibrotic disorder of the penile tunica albuginea causing curvature, pain, and erectile dysfunction, with significant psychosocial impact. Standard treatments, including intra-lesional verapamil, provide modest outcomes. Complementary approaches such...
+
+## In the news
+
+- [Indian experts share clinical insights at UK homeopathy congress](https://news.google.com/rss/articles/CBMiqgFBVV95cUxQTmJTRURTbHNnVHFRazF1RkcwME42NEw2Rzc3eUZaMU5KMWFUVFYyVHVQR0ZaV3pHd3dXVTdIOVgxRmVoV015VmF1M1dQRGFNUE1UbjlQOW5HQmIzbGpObm0yOUJKNnprazJmbVpxdVdoejFYTEZmZmtfRVFWQVVkMzdfOWVLYUxWbmN5TS04M0JSeUlVTFdvNmpJRk1paWxQSW9Sdm9vcDVrdw?oc=5) (New India Abroad)
+- [World Homoeopathy Day 2026: History, principles and growth of homoeopathy in India](https://news.google.com/rss/articles/CBMiqgFBVV95cUxONWxSQXl3YkZXNDdacy16Sml1R0hwZ1FzRHNmMFZyeEZ0M3ZBVWhMMEFxSEk5YUxTZFkzRW1NOGJvQ1MwSzBySUFjc1JFM0NySnkyWmY3R1hYSG9qMUxYeF96a3V2VDZISEpJeVNsU3lqNjh2XzVraERIeW5qZjNhR3pwNFM3Q3ZkT1lGVkFNOE9WZWNZUS1uS2tibjVuTHlfNUpOOWtEdXk5Zw?oc=5) (DD News)
+- [Homeopathy Medicines At More Pharmacies? What India's New Proposal Means](https://news.google.com/rss/articles/CBMiqwFBVV95cUxQOWVzOS1OS1JyWjVjNEZjWGhISFRjb1VNaXJvYzdVVjRnV05QU3FHbmR0ZVMxeDktdGluRjlvRmVORkNfLXV1VmVDS2J0RFVkTjVXNnpyRWQ5YkU0MEJ2eE1OSEJQc2thWndTV011cGtaRnFlWVZVcTU5QjR5ZjRhSENlblk5REF4bllsNWJwenpxVkpmZFF3c0dOVWNsNTJhWTE3Y28zb1ZoMTA?oc=5) (NDTV)
+- [AMA hosts conclave on accelerating homeopathy research efforts](https://news.google.com/rss/articles/CBMirAFBVV95cUxOeVg2SEFLRmktM3lYMGZFMkcwTjRmc21mZGxhNlZuR21uNDJoaEdxM0hVZlIxbmZEQXZkaURNZm9WeWUwcVNQNlVUa3pkUEtVZGQyTTUzYzVuQU1FekFOTDM5RzN4RUtXNFFlZGhyZnlNVVQtN2JqcTNtT19wNUJKSjNkS1dHLWJlOV9vSFY1dlUxMVZqQW1tY0VoMnBlX0ZDNG9YY1ZKLWI4ZTc0?oc=5) (Ahmedabad Mirror)
+- [Homeopathy for Everyone November 2026](https://hpathy.com/journal/homeopathy-for-everyone-november-2026/) (Hpathy)
+- [Homeopathy and ADHD by Heiner Frei – reviewed by Rochelle Marsden](https://hpathy.com/book-reviews/homeopathy-and-adhd-by-heiner-frei-reviewed-by-rochelle-marsden/) (Hpathy)
+- [A Discussion About Schizophrenia, Myths and Reality Plus Keynotes of Some Homeopathic Remedies](https://hpathy.com/homeopathy-papers/a-discussion-about-schizophrenia-myths-and-reality-plus-keynotes-of-some-homeopathic-remedies/) (Hpathy)
+- [Homoeopathic Management of a Large Calculus with Gross Hematuria](https://hpathy.com/clinical-cases/homoeopathic-management-of-a-large-calculus-with-gross-hematuria/) (Hpathy)
+- [More Research into Homeopathy – Nov 2026](https://hpathy.com/scientific-research/more-research-into-homeopathy-nov-2026/) (Hpathy)
+- [The California Homeopath Connecting the Past to the Future](https://hpathy.com/homeopathy-papers/the-california-homeopath-connecting-the-past-to-the-future/) (Hpathy)
+
+---
+Curated links, not medical advice. Please consult a qualified doctor about your health.

@@ -22,3 +22,9 @@
   }).catch(function () { upd.textContent = ''; list.innerHTML = '<li class="empty">Could not load the feed. Please try again later.</li>'; });
   q.addEventListener('input', render);
 })();
+(function () {
+  var u = (window.HD_NEWSLETTER || '').trim(), f = document.getElementById('su-form'), s = document.getElementById('su-soon');
+  if (!f || !/^[A-Za-z0-9_-]+$/.test(u)) return;
+  f.action = 'https://buttondown.com/api/emails/embed-subscribe/' + u;
+  f.hidden = false; s.hidden = true;
+})();
