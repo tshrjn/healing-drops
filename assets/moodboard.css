@@ -1,0 +1,586 @@
+/* Healing Drops — News Moodboard
+ * Ink & watercolor pinboard inspired by pins-xi.vercel.app, Microsoft FreeHand, and Carefree.
+ * Squared notebook paper + subtle grain, wobbly ink frames, offset watercolor washes,
+ * handwritten display typography, botanical SVG doodles, and dark chalkboard mode.
+ */
+
+:root {
+  --bg: #fffdf7;
+  --paper: #ffffff;
+  --grid: rgba(173, 198, 232, 0.34);
+  --fg: #1b241f;
+  --ink: #1b241f;
+  --mute: #5a665f;
+  --hair: #d7dfd5;
+
+  /* Vibrant watercolor washes */
+  --mint: #68c39f;
+  --coral: #f26450;
+  --blue: #5d92d6;
+  --ochre: #f0b849;
+  --plum: #b585d6;
+  --hl: #ffe872;
+  --green: #168a3c;
+
+  --wash: 68%;
+  --tl: 24%;
+  --lift: 0%;
+
+  --hand: 'Gaegu', 'Caveat', cursive;
+  --sketch: 'Caveat', 'Gaegu', cursive;
+  --serif: 'Newsreader', Georgia, serif;
+  --ui: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 .38 0 0 0 0 .34 0 0 0 0 .28 0 0 0 .35 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='.22'/%3E%3C/svg%3E");
+  --cardgrain: var(--grain);
+}
+
+/* Dark chalkboard mode (Pins inspired) */
+.dark {
+  --bg: #151917;
+  --paper: #1d2320;
+  --grid: rgba(124, 196, 168, 0.08);
+  --fg: #f1efe9;
+  --ink: rgba(241, 239, 233, 0.84);
+  --mute: #a3afa8;
+  --hair: #2e3833;
+  --hl: rgba(240, 184, 73, 0.28);
+  --wash: 0%;
+  --tl: 12%;
+  --lift: 28%;
+  --cardgrain: none;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background-color: var(--bg);
+  background-image:
+    var(--grain),
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 180px 180px, 26px 26px, 26px 26px;
+  color: var(--fg);
+  font-family: var(--serif);
+  font-size: 17px;
+  line-height: 1.5;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.wrap {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 20px clamp(16px, 4vw, 38px) 72px;
+}
+
+/* Shared site topbar */
+.site-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  padding-bottom: 16px;
+  border-bottom: 2px dashed var(--hair);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  padding: 4px 10px 4px 4px;
+  border-radius: 12px;
+  background: transparent;
+}
+.dark .brand {
+  background: rgba(255, 253, 247, 0.94);
+  padding: 5px 12px;
+}
+.brand img {
+  height: 40px;
+  width: auto;
+  display: block;
+}
+.nav-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px clamp(14px, 3vw, 28px);
+  font-family: var(--ui);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.tabs a {
+  color: var(--mute);
+  text-decoration: none;
+  padding: 5px 0;
+  border-bottom: 2px solid transparent;
+  transition: color 0.18s, border-color 0.18s;
+}
+.tabs a:hover,
+.tabs a[aria-current="page"] {
+  color: var(--coral);
+  border-color: var(--coral);
+}
+
+/* Light / Dark chalkboard toggle */
+.tog {
+  cursor: pointer;
+  font: 700 18px/1 var(--hand);
+  color: var(--fg);
+  padding: 7px 14px;
+  border: 2px solid var(--fg);
+  border-radius: 20px 14px 22px 12px / 14px 22px 12px 20px;
+  background: var(--paper);
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+.tog:hover { transform: rotate(-2deg); }
+.tog::after { content: "chalkboard"; }
+.dark .tog::after { content: "paper"; }
+
+/* Moodboard Hero Header (FreeHand + Pins fusion) */
+.board-head {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 20px 28px;
+  padding: 36px 0 24px;
+  border-bottom: 2.5px solid var(--fg);
+  border-radius: 0 0 42% 58% / 0 0 6px 4px;
+}
+.title-col {
+  position: relative;
+  max-width: 640px;
+}
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pinsvg {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  transform: rotate(-10deg);
+}
+.board-head h1 {
+  font-family: var(--sketch);
+  font-weight: 700;
+  font-size: clamp(46px, 7.5vw, 78px);
+  line-height: 0.94;
+  display: inline-block;
+  position: relative;
+  transform: rotate(-1.5deg);
+}
+.board-head h1::before {
+  content: "";
+  position: absolute;
+  inset: 44% -10px 2px -8px;
+  background: var(--hl);
+  opacity: 0.85;
+  border-radius: 40% 55% 45% 60% / 60% 40% 55% 45%;
+  z-index: -1;
+}
+.board-tag {
+  font-family: var(--hand);
+  font-weight: 700;
+  font-size: clamp(20px, 2.5vw, 25px);
+  line-height: 1.25;
+  color: var(--fg);
+  margin-top: 10px;
+}
+.board-meta {
+  font-family: var(--ui);
+  font-size: 13px;
+  color: var(--mute);
+  margin-top: 6px;
+}
+
+/* Search & Filter Chips */
+.controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+  flex: 1 1 340px;
+}
+.search-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 340px;
+}
+.search-wrap input {
+  width: 100%;
+  padding: 10px 16px 10px 38px;
+  font-family: var(--hand);
+  font-weight: 700;
+  font-size: 20px;
+  color: var(--fg);
+  background: var(--paper);
+  border: 2px solid var(--fg);
+  border-radius: 22px 14px 20px 12px / 14px 20px 12px 22px;
+  outline: none;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+.search-wrap input::placeholder { color: var(--mute); }
+.search-wrap input:focus {
+  transform: rotate(-0.5deg);
+  box-shadow: 4px 4px 0 var(--mint);
+}
+.search-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  stroke: var(--mute);
+  pointer-events: none;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 9px;
+}
+.chip {
+  cursor: pointer;
+  color: var(--fg);
+  font: 700 18px/1 var(--hand);
+  padding: 7px 13px;
+  border: 2px solid var(--fg);
+  border-radius: 22px 14px 20px 12px / 14px 20px 12px 22px;
+  background: var(--paper);
+  transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.chip:hover { transform: rotate(-2deg); }
+.chip i {
+  font-style: normal;
+  padding: 0 6px;
+  margin-left: 4px;
+  border-radius: 40% 55% 45% 60% / 60% 40% 55% 45%;
+  background: color-mix(in srgb, var(--w, var(--mint)) 52%, transparent);
+}
+.chip.on {
+  background: var(--fg);
+  color: var(--bg);
+}
+.chip.on i {
+  background: color-mix(in srgb, var(--w, var(--mint)) 75%, transparent);
+  color: #151917;
+}
+.sources-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 7px;
+  width: 100%;
+}
+.sources-row:empty { display: none; }
+.sources-row .chip { font-size: 15.5px; padding: 5px 10px; }
+
+/* Original Ink-and-Watercolor Botanical Doodles (.dd) */
+.dd {
+  position: absolute;
+  display: inline-block;
+  pointer-events: none;
+  z-index: 2;
+  overflow: visible;
+}
+.dd * {
+  stroke: var(--fg);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dd .f,
+.dd .f * { stroke: none; }
+.dark .dd * { stroke: color-mix(in srgb, #fff 30%, var(--c)); }
+.dark .dd svg {
+  filter: drop-shadow(0 0 3px var(--c)) drop-shadow(0 0 10px color-mix(in srgb, var(--c) 55%, transparent));
+}
+.dark .dd .f { opacity: 0.28; }
+
+/* Balanced Multi-Column Pinterest Masonry Board */
+.board {
+  display: flex;
+  gap: 26px;
+  align-items: flex-start;
+  margin-top: 34px;
+}
+.board > .col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Ink & Watercolor Pin Card (Pins technique) */
+.pin {
+  position: relative;
+  display: block;
+  margin-bottom: 28px;
+  text-decoration: none;
+  color: var(--fg);
+  border: 0;
+  background: transparent;
+  isolation: isolate;
+  padding: 18px 18px 16px;
+  transform: rotate(var(--r, 0deg));
+  transition: transform 0.2s ease-out;
+}
+.pin:hover {
+  transform: rotate(0deg) translateY(-4px);
+  z-index: 3;
+}
+/* Wobbly ink border + paper face */
+.pin::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2.5px solid var(--ink);
+  border-radius: 24px 14px 26px 12px / 14px 26px 12px 24px;
+  background: var(--paper) var(--cardgrain);
+  filter: url(#wob);
+  z-index: -1;
+}
+/* Offset watercolor spill block behind card */
+.pin::after {
+  content: "";
+  position: absolute;
+  inset: var(--o, 12px -12px -12px 12px);
+  background: color-mix(in srgb, color-mix(in srgb, #fff var(--lift), var(--w, var(--mint))) var(--wash), transparent);
+  border-radius: 30px 18px 34px 16px;
+  filter: url(#wash);
+  z-index: -2;
+  opacity: 0.85;
+}
+/* Dark chalkboard mode: colored chalk borders, no watercolor block */
+.dark .pin::before {
+  border-color: color-mix(in srgb, #fff var(--lift), var(--w, var(--mint)));
+}
+.dark .pin::after { display: none; }
+
+.pin-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.pin-tag {
+  display: inline-block;
+  font: 700 16px/1.15 var(--hand);
+  padding: 2px 10px;
+  border-radius: 40% 55% 45% 60% / 60% 40% 55% 45%;
+  background: color-mix(in srgb, var(--w, var(--mint)) 46%, transparent);
+  color: var(--fg);
+}
+.dark .pin-tag {
+  background: color-mix(in srgb, var(--w, var(--mint)) 24%, transparent);
+  border: 1px solid color-mix(in srgb, #fff 20%, var(--w, var(--mint)));
+}
+.pin-date {
+  font-family: var(--ui);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mute);
+  white-space: nowrap;
+}
+
+.pin-title {
+  display: block;
+  font-family: var(--hand);
+  font-weight: 700;
+  font-size: clamp(22px, 2.2vw, 25px);
+  line-height: 1.12;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+  margin-bottom: 10px;
+}
+.pin.featured .pin-title {
+  font-size: clamp(25px, 2.5vw, 29px);
+}
+
+.pin-note {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  font-family: var(--serif);
+  font-size: 14.5px;
+  line-height: 1.48;
+  color: var(--fg);
+  background: color-mix(in srgb, color-mix(in srgb, #fff var(--lift), var(--w, var(--ochre))) var(--tl), transparent);
+  border-radius: 14px 10px 16px 9px / 10px 15px 9px 14px;
+}
+.dark .pin-note {
+  border: 1.5px solid color-mix(in srgb, #fff var(--lift), var(--w, var(--ochre)));
+}
+.pin-note strong {
+  font-family: var(--hand);
+  font-size: 18px;
+  margin-right: 4px;
+}
+
+.pin-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1.5px dashed var(--hair);
+}
+.pin-src {
+  font-family: var(--hand);
+  font-weight: 700;
+  font-size: 17px;
+  color: var(--mute);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pin-arrow {
+  font-family: var(--hand);
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--fg);
+  opacity: 0.7;
+  flex: none;
+}
+.pin:hover .pin-arrow { opacity: 1; }
+
+/* Mini botanical stamp on selected cards */
+.pin-stamp {
+  float: right;
+  width: 44px;
+  height: 44px;
+  margin: -4px -2px 4px 8px;
+  opacity: 0.9;
+}
+
+/* Inline pinned HomeoHeals scrapbook signup card inside the board */
+.pin-signup {
+  cursor: default;
+}
+.pin-signup .tape {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-2deg);
+  width: 74px;
+  height: 22px;
+  background: color-mix(in srgb, var(--hl) 85%, transparent);
+  border: 1.5px solid rgba(27, 36, 31, 0.25);
+  border-radius: 3px;
+  pointer-events: none;
+}
+.pin-signup h2 {
+  font-family: var(--sketch);
+  font-weight: 700;
+  font-size: 32px;
+  line-height: 1;
+  margin-bottom: 8px;
+}
+.pin-signup p {
+  font-family: var(--serif);
+  font-size: 14.5px;
+  color: var(--mute);
+  margin-bottom: 12px;
+}
+.pin-signup input[type="email"] {
+  width: 100%;
+  padding: 9px 12px;
+  font-family: var(--ui);
+  font-size: 14px;
+  color: var(--fg);
+  background: var(--bg);
+  border: 2px solid var(--fg);
+  border-radius: 14px 10px 16px 9px / 10px 15px 9px 14px;
+  margin-bottom: 8px;
+}
+.pin-signup button {
+  width: 100%;
+  cursor: pointer;
+  padding: 9px 14px;
+  font-family: var(--hand);
+  font-weight: 700;
+  font-size: 20px;
+  color: #ffffff;
+  background: var(--green);
+  border: 2px solid var(--fg);
+  border-radius: 16px 12px 18px 10px / 12px 18px 10px 16px;
+  transition: transform 0.15s ease;
+}
+.pin-signup button:hover { transform: rotate(-1deg); }
+
+.empty-state {
+  margin: 48px auto;
+  max-width: 440px;
+  text-align: center;
+  font-family: var(--hand);
+  font-size: 26px;
+  color: var(--mute);
+}
+
+/* Footer */
+.board-footer {
+  margin-top: 52px;
+  padding-top: 22px;
+  border-top: 2px dashed var(--hair);
+}
+.disclaimer {
+  font-size: 13.5px;
+  color: var(--mute);
+  margin-bottom: 14px;
+  max-width: 780px;
+}
+.foot-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-family: var(--ui);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+.foot-row a {
+  color: var(--green);
+  text-decoration: none;
+}
+
+/* Responsive */
+@media (max-width: 1120px) {
+  .board-head .dd { display: none; }
+}
+@media (max-width: 900px) {
+  .controls { align-items: flex-start; }
+  .chips, .sources-row { justify-content: flex-start; }
+}
+@media (max-width: 600px) {
+  .board-head .dd { display: none; }
+  .board { gap: 14px; margin-top: 24px; }
+  .pin { margin-bottom: 18px; padding: 12px 11px 11px; }
+  .pin::after { inset: 7px -6px -6px 7px; }
+  .pin-title { font-size: 18px; }
+  .pin.featured .pin-title { font-size: 20px; }
+  .pin-note { font-size: 12.5px; padding: 7px 9px; margin-bottom: 8px; }
+  .pin-tag { font-size: 13.5px; padding: 1px 7px; }
+  .pin-src { font-size: 14px; }
+  .pin-stamp { display: none; }
+  .brand img { height: 34px; }
+  .chip { font-size: 15.5px; padding: 6px 10px; }
+}
