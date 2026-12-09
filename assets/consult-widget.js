@@ -85,7 +85,7 @@
         '<div class="hd-composer">' +
           '<div class="hd-seg" role="tablist" aria-label="Choose how to reach out">' +
             '<button type="button" class="hd-seg-btn is-active" role="tab" aria-selected="true" data-tab="wa">' + WA_SM_SVG + 'WhatsApp</button>' +
-            '<button type="button" class="hd-seg-btn" role="tab" aria-selected="false" data-tab="web">' + MAIL_SM_SVG + 'Website / Email</button>' +
+            '<button type="button" class="hd-seg-btn" role="tab" aria-selected="false" data-tab="web">' + MAIL_SM_SVG + 'Contact</button>' +
           '</div>' +
 
           '<div class="hd-panel" id="hd-panel-wa" role="tabpanel">' +
@@ -99,7 +99,7 @@
             '<button type="button" class="hd-send-btn hd-send-wa" id="hd-wa-send">' + WA_SM_SVG + 'Send on WhatsApp</button>' +
             '<div class="hd-alt-row">' +
               '<button type="button" class="hd-reset-btn" id="hd-wa-reset" hidden>Reset template</button>' +
-              '<button type="button" class="hd-alt-link" id="hd-switch-web">Prefer Website / Email &rarr;</button>' +
+              '<button type="button" class="hd-alt-link" id="hd-switch-web">Use Contact form &rarr;</button>' +
             '</div>' +
           '</div>' +
 
@@ -143,7 +143,7 @@
       '<footer class="hd-chat-foot">Clinic hours: 10 AM &ndash; 1 PM &amp; 5 PM &ndash; 8 PM IST &middot; Tuesday Closed</footer>' +
     '</section>' +
 
-    '<button type="button" class="hd-wa-fab" id="hd-wa-fab" aria-label="Consult Now on WhatsApp or Email" aria-expanded="false" aria-controls="hd-chat">' +
+    '<button type="button" class="hd-wa-fab" id="hd-wa-fab" aria-label="Consult Now via WhatsApp or Contact" aria-expanded="false" aria-controls="hd-chat">' +
       WA_SVG + CLOSE_SVG +
     '</button>' +
     '<span class="hd-wa-tip" aria-hidden="true">Consult with Healing Drops</span>';

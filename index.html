@@ -90,12 +90,20 @@
   .brand-link {
     display: inline-flex;
     align-items: center;
+    gap: 11px;
     text-decoration: none;
   }
-  .brand-link img {
-    height: 44px;
+  .brand-link .brand-mark {
+    height: 42px;
     width: auto;
     display: block;
+    flex-shrink: 0;
+  }
+  .brand-link .brand-wordmark {
+    height: 24px;
+    width: auto;
+    display: block;
+    margin-top: 2px;
   }
   .nav-group {
     display: flex;
@@ -665,7 +673,9 @@
   @media (max-width: 600px) {
     .stats { grid-template-columns: 1fr; gap: 14px; }
     .pillars { grid-template-columns: 1fr; }
-    .brand-link img { height: 38px; }
+    .brand-link { gap: 8px; }
+    .brand-link .brand-mark { height: 34px; }
+    .brand-link .brand-wordmark { height: 19px; }
     .detail-list li { grid-template-columns: 1fr; gap: 3px; }
     .site-header { padding: 14px 0; gap: 12px; }
     .nav-group .btn-sm { display: none; }
@@ -682,7 +692,8 @@
 <div class="wrap">
   <header class="site-header">
     <a class="brand-link" href="index.html" aria-label="Healing Drops Homoeopathic Clinic — Home">
-      <img src="assets/logo-horizontal.svg" alt="Healing Drops Homoeopathic Clinic — Dr Sheetal Jain" />
+      <img class="brand-mark" src="assets/logo-mark.svg" alt="" />
+      <img class="brand-wordmark" src="assets/logo-wordmark.svg" alt="Healing Drops" />
     </a>
     <div class="nav-group">
       <nav class="tabs" aria-label="Site">
