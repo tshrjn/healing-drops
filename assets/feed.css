@@ -4,7 +4,8 @@ body{font-family:'Cormorant Garamond',Georgia,serif;background:var(--paper);colo
  background-image:radial-gradient(ellipse at top,rgba(28,51,38,.06),transparent 60%),radial-gradient(ellipse at bottom,rgba(28,51,38,.10),transparent 65%);background-attachment:fixed;min-height:100vh}
 .wrap{max-width:780px;margin:0 auto;padding:32px clamp(20px,5vw,40px) 40px}
 .top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;font-family:'Fraunces',serif}
-.brand{font-size:20px;color:var(--ink);text-decoration:none;font-weight:500}
+.brand{display:inline-flex;align-items:center;font-size:20px;color:var(--ink);text-decoration:none;font-weight:500}
+.brand img{height:40px;width:auto;display:block}
 .brand em{color:var(--terracotta);font-style:italic}
 .tabs{display:flex;flex-wrap:wrap;gap:8px clamp(16px,4vw,36px);font-size:11px;letter-spacing:.32em;text-transform:uppercase}
 .tabs a{color:var(--ink-soft);text-decoration:none;padding:6px 0;border-bottom:1px solid transparent}
