@@ -104,7 +104,7 @@
               '<button type="button" class="modal-nav-btn" id="modal-prev">&larr; Previous</button>' +
               '<button type="button" class="modal-nav-btn" id="modal-next">Next &rarr;</button>' +
             '</div>' +
-            '<a class="modal-cta" href="https://qr.drsheetaljain.com">Consult Now on WhatsApp &rarr;</a>' +
+            '<a class="modal-cta" id="modal-consult" href="https://qr.drsheetaljain.com" data-consult>Consult Now</a>' +
           '</footer>' +
         '</div>' +
       '</div>' +
@@ -120,6 +120,7 @@
   var closeBtn = overlay.querySelector('#modal-close');
   var prevBtn = overlay.querySelector('#modal-prev');
   var nextBtn = overlay.querySelector('#modal-next');
+  var modalConsult = overlay.querySelector('#modal-consult');
 
   var activeCard = null;
   var isClosing = false;
@@ -132,6 +133,7 @@
     modalTitle.textContent = card.title;
     modalBody.innerHTML = card.html;
     modalBody.scrollTop = 0;
+    if (modalConsult) modalConsult.setAttribute('data-consult-topic', card.label);
   }
 
   function computeFromCardTransform(cardEl) {
