@@ -1,6 +1,6 @@
 # Healing Drops
 
-Static site for Dr Sheetal Jain (drsheetaljain.com). Pages: Home, News, Research.
+Static site for Dr Sheetal Jain (drsheetaljain.com). Pages: Home, Treatments, News, Research.
 
 News and Research are filled from `data/news.json` and `data/research.json`.
 `scripts/build_feed.py` (stdlib only) builds them from Google News RSS, Hpathy RSS, PubMed and Europe PMC.

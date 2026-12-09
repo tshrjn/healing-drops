@@ -94,13 +94,19 @@ def pubmed():
         abst = " ".join("".join(t.itertext()) for t in a.iterfind(".//Abstract/AbstractText"))
         journal = a.findtext(".//Journal/Title") or "PubMed"
         d = None
+        months = {"jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
+                  "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12}
         for path in (".//ArticleDate", ".//PubDate", ".//DateCompleted"):
             e = a.find(path)
             if e is not None and e.findtext("Year"):
+                m_raw = (e.findtext("Month") or "1").strip()
+                m = int(m_raw) if m_raw.isdigit() else months.get(m_raw[:3].lower(), 1)
+                day_raw = (e.findtext("Day") or "1").strip()
+                day = int(day_raw) if day_raw.isdigit() else 1
                 try:
-                    d = datetime(int(e.findtext("Year")), int(e.findtext("Month") or 1) if (e.findtext("Month") or "1").isdigit() else 1, int(e.findtext("Day") or 1))
+                    d = datetime(int(e.findtext("Year")), m, day)
                 except Exception:
-                    d = datetime(int(e.findtext("Year")), 1, 1)
+                    d = datetime(int(e.findtext("Year")), m, 1)
                 break
         if not d:
             continue
