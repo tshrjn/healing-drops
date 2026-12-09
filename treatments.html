@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500;9..144,600&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="assets/feed.css" />
+<link rel="stylesheet" href="assets/treatments.css" />
 </head>
 <body>
 <div class="wrap">
@@ -25,8 +26,18 @@
   <section class="intro"><div class="eyebrow">Treatments</div><h1>Know more about Diseases and Cures</h1></section>
 <main class="treat">
 
-
-<p class="consult"><a class="btn" href="https://qr.drsheetaljain.com">Consult Now</a></p>
+<div class="t-toolbar">
+  <div class="t-search">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" />
+    </svg>
+    <input id="tq" type="search" placeholder="Search 37 conditions or symptoms…" aria-label="Search treatments" />
+  </div>
+  <div class="t-meta">
+    <span class="t-count" id="t-count">37 conditions</span>
+    <a class="btn" href="https://qr.drsheetaljain.com">Consult Now</a>
+  </div>
+</div>
 <ul class="toc"><li><a href="#anaemia"><img src="assets/treatments/red-blood-cells-300x300.png" alt="" width="64" height="64" loading="lazy"><span>ANAEMIA</span></a></li>
 <li><a href="#anxiety"><img src="assets/treatments/fear-300x300.png" alt="" width="64" height="64" loading="lazy"><span>ANXIETY</span></a></li>
 <li><a href="#adhd"><img src="assets/treatments/adhd-300x300.png" alt="" width="64" height="64" loading="lazy"><span>ADHD</span></a></li>
@@ -64,6 +75,8 @@
 <li><a href="#vitiligo"><img src="assets/treatments/herpes-1-300x300.png" alt="" width="64" height="64" loading="lazy"><span>VITILIGO</span></a></li>
 <li><a href="#varicoseveins"><img src="assets/treatments/varicose-veins-300x300.png" alt="" width="64" height="64" loading="lazy"><span>VARICOSE VEINS</span></a></li>
 <li><a href="#warts"><img src="assets/treatments/wart-1-300x300.png" alt="" width="64" height="64" loading="lazy"><span>WARTS</span></a></li></ul>
+<p class="t-empty" id="t-empty" hidden>No matching conditions found. Try another symptom or condition name.</p>
+<div class="cond-archive" id="cond-archive">
 <a id="anaemia"></a>
 <h2 class="cond-title">ANAEMIA</h2>
 <div class="te">
@@ -363,10 +376,12 @@ A much less common sign of jaundice, specifically during childhood, is yellowish
 <div class="fls"><div class="fl"><h3>TYPES</h3><p></p></div></div>
 <div class="te">
 <p>A range of types of the wart has been identified, varying in shape and site affected, as well as the type of human papillomavirus involved. These include:</p><ul><li>Common wart (<i>verruca Vulgaris</i>), a raised wart with roughened surface, most common on hands, but can grow anywhere on the body. Sometimes known as a Palmer wart or Junior wart.</li><li>Flat wart (<i>verruca plana</i>), a small, smooth flattened wart, flesh-coloured, can occur in large numbers; most common on the face, neck, hands, wrists, and knees.</li><li>Filiform or digitate wart, a thread- or finger-like wart, most common on the face, especially near the eyelids and lips.</li><li>Genital wart (venereal wart, <i>condyloma acuminatum</i>, <i>verruca acuminata</i>), a wart that occurs on the genitalia.</li><li>Periungual wart is a cauliflower-like cluster of warts around the nails.</li><li>Plantar wart (<i>verruca</i>, <i>verruca plantaris</i>), a hard, sometimes painful lump, often with multiple black specks in the center; usually only found on pressure points on the soles of the feet.</li><li>Mosaic wart, a group of tightly clustered plantar-type warts, commonly on the hands or soles of the feet.</li></ul> </div>
+</div>
 <p class="consult"><a class="btn" href="https://qr.drsheetaljain.com">Consult Now</a></p>
 </main>
   <p class="disclaimer">General health information, not medical advice. Please consult a qualified homoeopathic physician or doctor about your health.</p>
   <footer class="foot"><div>© Healing Drops</div><div>Dr Sheetal Jain · Delhi</div></footer>
 </div>
+<script src="assets/treatments.js"></script>
 </body>
 </html>
