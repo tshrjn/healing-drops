@@ -1,8 +1,9 @@
-## New research
 
-- [A Retrospective Comparative Study of Concordance Between Artificial Intelligence Remedy Suggestion and Synthesis Repertory Results in Urinary Tract Infection Cases.](https://pubmed.ncbi.nlm.nih.gov/42660521/) (Homeopathy : the journal of the Faculty of Homeopathy)
-  Homeopathic prescribing traditionally relies on detailed case taking, repertorization, and consultation of the materia medica to identify the most appropriate simillimum. With the emergence of artificial intelligence (AI)-based tools, it has become possible to obtain rapid...
+## In the news
 
+- [68-year-old homeopath held for molesting patient in Ramgarh](https://news.google.com/rss/articles/CBMizgFBVV95cUxOTzlyVGZXbXN2NkpkVjQ0UmVEcU1mT01fUFZram1lajFZcTNtMzNQUTRtNWZaR3pmN0RCN0U2bnU0dUNQSUQzeGJhbmlwQ0xnZS1ESS1UVGVrNG4yMzNSOWEwcmlTaDZHem5CMXJfSVVTX1lUVUhtQUZmUndPVGlQMXRDbDFFOHM1ZnR0RTQ5SEEtaEQxZXhJN1d2eVNyejZsV2hVOWVhUm5ISTdJSXQ1VUJRSnRGR3ZhanZ4bmZ0MUNEQ2M3X2ZCZUZXaGhvUdIB0wFBVV95cUxQZ2pDWkdtSWJIUTFBc3JZTm1UZWVybUpFaXpINmQtdk5lX0ZGaHNzNlo2c28tbnNKWU5ZQ1dhRUZVeUlMUVBfZ2ZtN1pSdkJ2bG5iUFlYSEhnQ3ZHdkdLYkRNaWVUaF9zak9OWWs1eW9yT2VaaXhNTk1QWkczLV9tNEluVHNMei1CRG8xcVdtMlhnYkpxb1NGTGkyZVlPRDZ2Y0R2LWxtRnJBa2hoYUxkVDdvTUkyVnE5N2tMT19pZS1HbGVJOXNsZm4tbHpMalpoY1Q0?oc=5) (The Times of India)
+- [Indian experts share clinical insights at UK homeopathy congress](https://news.google.com/rss/articles/CBMiuwFBVV95cUxOeUdSMnZybnMyUDhPUE44UEZOeGdzSlpsRm43ZzQ4ZWdJcjhWVU03eW5wd0tzMFpYZl8yVWowYUU2aHlickMxUWNsQTdzc21aQVAxcFJIUkgyV2ViczNJUW1fQTRRTjF2RUx4S082QWVaSTRkZlg2TkF6eExtczg3bUl4YTFQcmI1eDFVdGkzYnhaNDUwbk5VRW91R2RRTEs0dTdHTHUxYlZvOEt5SDZPT0o2d1RqT3Uxc3ZR?oc=5) (New India Abroad)
+- [Eswarappa Homeo Clinic | Dr.Dandepu Baswanandam | Call : 94409 30317 | Hyderabad | AP | RTV](https://news.google.com/rss/articles/CBMiVkFVX3lxTFBBSXRkcnFHdXpXMXg2ZVRlcjk2eXVFN3RhMjF2a3Q5ckNzc01LVUU2TFNrSXJyRHEzcFNwakRPcFpRN1hDbXdKSzJQSWhZMVoybWRrXzFB?oc=5) (Instagram)
 
 ---
 Curated links, not medical advice. Please consult a qualified doctor about your health.
