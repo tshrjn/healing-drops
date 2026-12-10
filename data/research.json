@@ -1,20 +1,20 @@
 {
- "updated": "2026-12-09T00:49:04Z",
+ "updated": "2026-12-10T00:57:50Z",
  "items": [
+  {
+   "title": "Datura metel in Homoeopathy: Novel Therapeutic Insights from an Open-Label Multicenter Clinical Verification Study.",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/43122941/",
+   "source": "Complementary medicine research",
+   "date": "2026-12-02T00:00:00Z",
+   "blurb": "Clinical verification in homoeopathy is a systematic scientific procedure that confirms the therapeutic utility of homoeopathic medicines. Despite its referencing in homoeopathic literature, Datura metel remains fragmentarily verified and rarely prescribed. To address this gap,...",
+   "first_seen": "2026-12-06T20:49:15Z"
+  },
   {
    "title": "The Management of Rheumatoid Arthritis by Registered Homeopaths in South Africa: A Qualitative Study.",
    "url": "https://pubmed.ncbi.nlm.nih.gov/43119036/",
    "source": "Homeopathy : the journal of the Faculty of Homeopathy",
    "date": "2026-12-01T00:00:00Z",
    "blurb": "Rheumatoid arthritis (RA) is the predominant, chronic autoimmune disease, characterized by synovitis, affecting cartilage, ligaments, heart, kidneys and eyes, causing varying degrees of disability. The psychosocial and economic impact of RA includes increased morbidity, poor...",
-   "first_seen": "2026-12-06T20:49:15Z"
-  },
-  {
-   "title": "Datura metel in Homoeopathy: Novel Therapeutic Insights from an Open-Label Multicenter Clinical Verification Study.",
-   "url": "https://pubmed.ncbi.nlm.nih.gov/43122941/",
-   "source": "Complementary medicine research",
-   "date": "2026-12-01T00:00:00Z",
-   "blurb": "IntroductionClinical verification in homoeopathy is a systematic scientific procedure that confirms the therapeutic utility of homoeopathic medicines. Despite its referencing in homoeopathic literature, Datura metel remains fragmentarily verified and rarely prescribed. To...",
    "first_seen": "2026-12-06T20:49:15Z"
   },
   {
@@ -242,6 +242,14 @@
    "first_seen": "2026-12-06T20:49:15Z"
   },
   {
+   "title": "Mechanistic Insights into the Anticancer Effects of Homeopathic Arsenicum Iodatum: Apoptosis Induction, Cell-Cycle Arrest, and Caspase Activation in A549 Lung Cancer Cells.",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/42706828/",
+   "source": "Cellular physiology and biochemistry : international journal of experimental cellular physiology, biochemistry, and pharmacology",
+   "date": "2026-09-03T00:00:00Z",
+   "blurb": "Homeopathic medicines, including Arsenicum iodatum, have attracted increasing interest as potential adjunctive approaches in cancer research. However, the cellular mechanisms underlying their reported biological effects remain poorly understood. This study investigated the...",
+   "first_seen": "2026-12-06T20:49:15Z"
+  },
+  {
    "title": "A Retrospective Comparative Study of Concordance Between Artificial Intelligence Remedy Suggestion and Synthesis Repertory Results in Urinary Tract Infection Cases.",
    "url": "https://pubmed.ncbi.nlm.nih.gov/42660521/",
    "source": "Homeopathy : the journal of the Faculty of Homeopathy",
@@ -359,14 +367,6 @@
    "source": "Homeopathy : the journal of the Faculty of Homeopathy",
    "date": "2026-02-20T00:00:00Z",
    "blurb": "IntroductionHomeopathic treatments for hypothyroidism have shown clinical efficacy in reducing dependency on levothyroxine, but there is no reported activation of thyroxine (T4) or reduction in thyroid-stimulating hormone (TSH) in animal models. In crude form, somatostatin...",
-   "first_seen": "2026-12-06T20:49:15Z"
-  },
-  {
-   "title": "Mechanistic Insights into the Anticancer Effects of Homeopathic Arsenicum Iodatum: Apoptosis Induction, Cell-Cycle Arrest, and Caspase Activation in A549 Lung Cancer Cells.",
-   "url": "https://pubmed.ncbi.nlm.nih.gov/42706828/",
-   "source": "Cellular physiology and biochemistry : international journal of experimental cellular physiology, biochemistry, and pharmacology",
-   "date": "2026-01-03T00:00:00Z",
-   "blurb": "Homeopathic medicines, including Arsenicum iodatum, have attracted increasing interest as potential adjunctive approaches in cancer research. However, the cellular mechanisms underlying their reported biological effects remain poorly understood. This study investigated the...",
    "first_seen": "2026-12-06T20:49:15Z"
   }
  ]
