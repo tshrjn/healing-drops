@@ -1,8 +1,8 @@
 
 ## In the news
 
-- [NaturalCare Updates Ingredient Profile for A PLUS ATTENTION Homeopathic Tablets](https://news.google.com/rss/articles/CBMiqwFBVV95cUxQTWJEYlI4eUlJeW5mQlZlRjZGSjBIbDlJVC1ncGFtSHlOeTdFU21qVl8yejFjLTB2QzFDTHNCdUtmMW9aakdEZ3pXcjV5ZU5LTldvcnFfaVdza2MwVF94aHlMLXgwX0N4RHFIQ2VMdXVmcTgwZmk0elFkbHJ0WnNBU2xoWkUta043SWpmcWxJY3lTZ1RmdnNycXJtTk8tVXdPbjhnYnUzTlBuWnc?oc=5) (GeneOnline)
-- [National Commission for Homoeopathy Approves Four Major Initiatives to Strengthen Homoeopathic Education and Student Development](https://news.google.com/rss/articles/CBMiekFVX3lxTE5tYTZkdTd6cW5yNmtWRkxLRXVaSWd2OU9VMTBNMFNpalpsNE5DVzY1UDhReUVqX05leVNzTlpTZTFLQ2JSWndvall6c3dwcUtRcGMzU3Q0RkEzcE5SelZ5ZHA4WE5PM1dCQ242UksxaTRpSGRRWXMzMlp3?oc=5) (Press Information Bureau)
+- [Eswarappa Homeo Clinic | Dr.Dandepu Baswanandam | Call : 94409 30317 | Hyderabad | AP | RTV](https://news.google.com/rss/articles/CBMiVkFVX3lxTFAta2hGUG5MVUNEMXhDdlZ5ckpoQVNCNEpMcmlhN2FnbUpQVDd5MnNoZDZqWkx3Yks2TUtxVGM4eU5KeksxRV9wdUJRM3FlSi03VDVBdGVR?oc=5) (Instagram)
+- [Homeopathy Medicine Treatment Market Report Covers Key Segments, Regional Developments, and Leading Competitors](https://news.google.com/rss/articles/CBMi7AFBVV95cUxObnJJTnRzd1RNQkdEV0lVVzg2TUlScTJtM3hkQWZUSnlQamhyY0hJZ0VPMzd3TU0wdk5zR3BfSmV4NVFUak9Nc2g2cExmUGNrd3ltZDA2X1VCVFZhOVpULWswUTZZSkhGdFItT3ZMdU1fQkdtSDFvb1hnTk53RzFLUkZUVnVsWmNPYjZWdjhyQWlkeGNYc0s3aEdYOE5kOUxGV2VkblFnT0d1cnhtODVmb2FVQk53QVBGWGJOSFlZNDNYTmhpQjBuaU5FRU9ScU9uVVlyeFFENzlScmNlamFzaHlWa1AyOV9oR3hpTA?oc=5) (EIN Presswire)
 
 ---
 Curated links, not medical advice. Please consult a qualified doctor about your health.
