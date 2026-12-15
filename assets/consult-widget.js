@@ -140,7 +140,7 @@
         '</div>' +
       '</div>' +
 
-      '<footer class="hd-chat-foot">Clinic hours: 10 AM &ndash; 1 PM &amp; 5 PM &ndash; 8 PM IST &middot; Tuesday Closed</footer>' +
+      '<footer class="hd-chat-foot">Clinic hours: 10 AM &ndash; 1 PM &amp; 5 PM &ndash; 8 PM IST &middot; Sunday Closed</footer>' +
     '</section>' +
 
     '<button type="button" class="hd-wa-fab" id="hd-wa-fab" aria-label="Consult Now via WhatsApp or Contact" aria-expanded="false" aria-controls="hd-chat">' +

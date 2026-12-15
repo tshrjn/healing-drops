@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { build as p01 } from './scripts/p01-apothecary-daylight.mjs';
 import { build as p02 } from './scripts/p02-botanical-atelier.mjs';
 import { build as p03 } from './scripts/p03-living-sketchbook.mjs';
+import { build as p04 } from './scripts/p04-pouring-spots.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -20,6 +21,7 @@ const proposals = [
   ['01', '01-apothecary-daylight', p01],
   ['02', '02-botanical-atelier', p02],
   ['03', '03-living-sketchbook', p03],
+  ['04', '04-pouring-diagram-spots', p04],
 ];
 
 for (const [code, slug, build] of proposals) {
