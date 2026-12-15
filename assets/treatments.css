@@ -5,7 +5,7 @@
  */
 
 /* Wider container for airy card grid on treatments page */
-.wrap { max-width: 1060px; }
+.wrap { max-width: 1160px; }
 
 /* Hide archive text blocks once interactive modal JS is ready (kept in DOM for SEO/no-JS) */
 .js-cards .cond-archive { display: none; }
@@ -27,18 +27,18 @@
 .t-search input {
   width: 100%;
   padding: 11px 16px 11px 38px;
-  border: 1px solid var(--sage);
+  border: 1.5px solid var(--sage);
   border-radius: 999px;
   background: #fffdf8;
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: 18px;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 14.5px;
   color: var(--ink);
   outline: none;
   transition: border-color 0.18s, box-shadow 0.18s;
 }
 .t-search input:focus {
-  border-color: var(--terracotta);
-  box-shadow: 0 0 0 3px rgba(179, 92, 62, 0.12);
+  border-color: var(--royal);
+  box-shadow: 0 0 0 3px rgba(25, 62, 138, 0.14);
 }
 .t-search svg {
   position: absolute;
@@ -57,10 +57,9 @@
   gap: 12px 18px;
 }
 .t-count {
-  font-family: 'Fraunces', serif;
-  font-size: 12px;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 13.5px;
+  font-weight: 500;
   color: var(--muted);
 }
 
@@ -111,9 +110,10 @@
   transform: scale(1.06);
 }
 .treat .toc a span {
-  font-size: 11.5px;
-  letter-spacing: 0.11em;
-  line-height: 1.35;
+  font-size: 13.5px;
+  letter-spacing: 0;
+  text-transform: none;
+  line-height: 1.32;
 }
 .js-cards .treat .toc a::after {
   content: "Tap to read";

@@ -3,49 +3,167 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Research | Healing Drops, Dr Sheetal Jain</title>
-<meta name="description" content="New homoeopathy papers from PubMed and Europe PMC, refreshed daily." />
+<title>Research Notebook | Healing Drops, Dr. Sheetal Jain</title>
+<meta name="description" content="New homoeopathy clinical trials and systematic reviews from PubMed and Europe PMC, refreshed daily." />
 <link rel="icon" type="image/svg+xml" href="assets/logo-mark.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500;9..144,600&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="assets/feed.css" />
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=DM+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Plus+Jakarta+Sans:wght@500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="assets/research-notebook.css" />
 <link rel="stylesheet" href="assets/consult-widget.css" />
 </head>
 <body>
 <div class="wrap">
-  <header class="top">
-    <a class="brand" href="index.html" aria-label="Healing Drops Homoeopathic Clinic — Home"><img class="brand-mark" src="assets/logo-mark.svg" alt="" /><img class="brand-wordmark" src="assets/logo-wordmark.svg" alt="Healing Drops" /></a>
-    <nav class="tabs" aria-label="Site">
-      <a href="treatments.html">Treatments</a>
-      <a href="index.html">Home</a>
-      <a href="news.html">News</a>
-      <a href="research.html" aria-current="page">Research</a>
-    </nav>
+  <header class="site-top">
+    <a class="brand" href="index.html" aria-label="Healing Drops Homoeopathic Clinic — Home">
+      <img class="brand-mark" src="assets/logo-mark.svg" alt="" />
+      <img class="brand-wordmark" src="assets/logo-wordmark.svg" alt="Healing Drops" />
+    </a>
+    <div class="nav-right">
+      <nav class="tabs" aria-label="Site">
+        <a href="index.html">Home</a>
+        <a href="treatments.html">Treatments</a>
+        <a href="news.html">News</a>
+        <a href="research.html" aria-current="page">Research</a>
+        <a href="index.html#contact">Contact</a>
+      </nav>
+      <a class="nav-cta" href="https://qr.drsheetaljain.com" data-consult>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+        Consult Now
+      </a>
+    </div>
   </header>
-  <section class="intro">
-    <div class="eyebrow">From the Journals</div>
-    <h1>Research</h1>
-    <p>New homoeopathy papers from PubMed and Europe PMC, refreshed daily.</p>
-    <p class="meta" id="updated">Loading...</p>
-  </section>
-  <div class="tools"><input id="q" type="search" placeholder="Filter by keyword" aria-label="Filter" /></div>
-  <ol class="feed" id="feed" data-src="data/research.json"></ol>
-  <section class="signup" id="signup" aria-labelledby="su-h">
-    <h2 id="su-h">Get HomeoHeals, the daily digest</h2>
-    <p>HomeoHeals brings new homeopathy research and news to your inbox every day. Free, unsubscribe any time. We use your email only for this newsletter.</p>
-    <form id="su-form" method="post" target="_blank" hidden>
-      <input type="email" name="email" placeholder="Your email address" required aria-label="Email address" />
-      <input type="hidden" name="tag" value="website" />
-      <button type="submit">Subscribe</button>
-    </form>
-    <p class="soon" id="su-soon">The newsletter is coming soon.</p>
-  </section>
-  <p class="disclaimer">Curated links, not medical advice. Headlines and abstract excerpts belong to their publishers and link to the original source. Inclusion is not an endorsement by Dr Sheetal Jain or Healing Drops. Please consult a qualified doctor about your health.</p>
-  <footer class="foot"><div>© Healing Drops</div><div>Updated daily</div></footer>
+
+  <main class="notebook">
+    <div class="holes" aria-hidden="true"><span></span><span></span><span></span></div>
+
+    <section class="nb-head">
+      <div>
+        <h1>Research</h1>
+        <p class="nb-sub">New clinical trials, systematic reviews, and papers from PubMed and Europe PMC, newest first.</p>
+        <p class="nb-meta" id="updated">Loading research log&hellip;</p>
+      </div>
+      <div class="nb-controls">
+        <input class="nb-search" id="q" type="search" placeholder="Filter by keyword..." aria-label="Filter research papers" />
+        <button type="button" class="tog" id="theme-tog" aria-label="Switch between Paper and Chalkboard mode" aria-pressed="false">
+          <span class="tog-opt tog-paper">Paper</span>
+          <span class="tog-opt tog-chalk">Chalkboard</span>
+        </button>
+      </div>
+    </section>
+
+    <ol class="nb-list" id="feed" data-src="data/research.json"></ol>
+
+    <section class="nb-signup" aria-labelledby="su-h">
+      <div>
+        <h2 id="su-h">HomeoHeals, daily</h2>
+        <p>Every morning at 6 AM IST: fresh homoeopathy news and new PubMed research in your inbox. Free, unsubscribe any time.</p>
+      </div>
+      <form id="su-form" method="post" target="_blank" action="https://buttondown.com/api/emails/embed-subscribe/healingdrops">
+        <input type="email" name="email" placeholder="you@example.com" required aria-label="Email address" />
+        <input type="hidden" name="tag" value="website-research" />
+        <button type="submit">Subscribe</button>
+      </form>
+    </section>
+
+    <p class="nb-margin-signoff">curated fresh every morning at 6 AM IST</p>
+  </main>
+
+  <footer class="nb-footer">
+    <p class="nb-disclaimer">Curated links, not medical advice. Headlines and abstract excerpts belong to their publishers and link to the original source. Inclusion is not an endorsement by Dr. Sheetal Jain or Healing Drops. Please consult a qualified doctor about your health.</p>
+    <div class="nb-foot-row">
+      <div>&copy; Healing Drops &mdash; Dr. Sheetal Jain, North Delhi</div>
+      <div><a href="https://qr.drsheetaljain.com" data-consult>Consult Now</a></div>
+    </div>
+  </footer>
 </div>
+
 <script src="assets/config.js"></script>
-<script src="assets/feed.js"></script>
+<script>
+  (function () {
+    // Sync Paper / Chalkboard mode with News moodboard
+    var tog = document.getElementById('theme-tog');
+    function applyTheme(dark) {
+      document.documentElement.classList.toggle('dark', dark);
+      if (tog) tog.setAttribute('aria-pressed', dark ? 'true' : 'false');
+    }
+    try { applyTheme(localStorage.getItem('hd-mood-dark') === '1'); } catch (e) {}
+    if (tog) {
+      tog.addEventListener('click', function () {
+        var dark = !document.documentElement.classList.contains('dark');
+        applyTheme(dark);
+        try { localStorage.setItem('hd-mood-dark', dark ? '1' : '0'); } catch (e) {}
+      });
+    }
+
+    // Configure Buttondown username
+    var u = (window.HD_NEWSLETTER || '').trim();
+    var form = document.getElementById('su-form');
+    if (form && /^[A-Za-z0-9_-]+$/.test(u)) {
+      form.action = 'https://buttondown.com/api/emails/embed-subscribe/' + encodeURIComponent(u);
+    }
+
+    var list = document.getElementById('feed');
+    var qEl = document.getElementById('q');
+    var upd = document.getElementById('updated');
+    var items = [];
+
+    function esc(s) {
+      return String(s || '').replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+    function safeUrl(u) { return /^https?:\/\//i.test(u) ? u : '#'; }
+    function fmtDate(d) {
+      var dt = new Date(d);
+      if (isNaN(dt)) return '';
+      return dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+
+    function render(filter) {
+      var needle = (filter || '').trim().toLowerCase();
+      var shown = needle ? items.filter(function (it) {
+        return ((it.title || '') + ' ' + (it.source || '') + ' ' + (it.blurb || '')).toLowerCase().indexOf(needle) > -1;
+      }) : items;
+
+      if (!shown.length) {
+        list.innerHTML = '<li class="nb-empty">No matching papers in the notebook yet.</li>';
+        return;
+      }
+
+      list.innerHTML = shown.map(function (it, idx) {
+        return (
+          '<li class="nb-item">' +
+            '<div class="nb-num">' + (idx + 1) + '.</div>' +
+            '<div>' +
+              '<div class="nb-journal"><strong>' + esc(it.source || 'PubMed') + '</strong><span>' + esc(fmtDate(it.date)) + '</span></div>' +
+              '<a class="nb-title" href="' + safeUrl(it.url) + '" target="_blank" rel="noopener noreferrer">' + esc(it.title) + '</a>' +
+              (it.blurb ? '<p class="nb-blurb">' + esc(it.blurb) + '</p>' : '') +
+              '<div class="nb-actions"><a href="' + safeUrl(it.url) + '" target="_blank" rel="noopener noreferrer">Read source paper</a></div>' +
+            '</div>' +
+          '</li>'
+        );
+      }).join('');
+    }
+
+    fetch(list.dataset.src, { cache: 'no-cache' })
+      .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+      .then(function (d) {
+        items = d.items || [];
+        var dt = d.generated ? new Date(d.generated) : null;
+        upd.textContent = (dt && !isNaN(dt))
+          ? ('Updated ' + dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) + ' — ' + items.length + ' papers')
+          : (items.length + ' papers');
+        render('');
+      })
+      .catch(function () {
+        upd.textContent = '';
+        list.innerHTML = '<li class="nb-empty">Unable to load the research feed right now.</li>';
+      });
+
+    if (qEl) qEl.addEventListener('input', function () { render(qEl.value); });
+  })();
+</script>
 <script src="assets/consult-widget.js"></script>
 </body>
 </html>

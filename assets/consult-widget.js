@@ -52,7 +52,7 @@
       'Hello Dr. Sheetal, I would love to book a consultation at Healing Drops.\n\n' +
       concernLine + '\n' +
       'Age / Date of Birth: \n' +
-      'Preferred mode: Delhi Clinic / Online\n' +
+      'Preferred mode: In-person (North Delhi) / Online\n' +
       'Preferred day & time: '
     );
   }
@@ -71,7 +71,7 @@
         '<div class="hd-chat-avatar"><img src="assets/logo-mark.svg" alt="" /></div>' +
         '<div class="hd-chat-id">' +
           '<div class="hd-chat-name">Healing Drops</div>' +
-          '<div class="hd-chat-sub"><span class="hd-chat-dot" aria-hidden="true"></span>Dr. Sheetal Jain &middot; Delhi &amp; Online</div>' +
+          '<div class="hd-chat-sub"><span class="hd-chat-dot" aria-hidden="true"></span>Dr. Sheetal Jain &mdash; North Delhi &amp; Online</div>' +
         '</div>' +
         '<button type="button" class="hd-chat-close" id="hd-chat-close" aria-label="Close consultation window">&times;</button>' +
       '</header>' +
@@ -379,6 +379,20 @@
     var topic = trigger.getAttribute('data-consult-topic') || '';
     openWidget({ topic: topic, tab: 'wa' });
   });
+
+  // Sync default country code subtly when implicit IP geo resolves
+  var GEO_TO_IDX = { IN: 0, US: 1, GB: 2, CA: 3, AU: 4, AE: 5, SG: 6, DE: 7, NZ: 8 };
+  var ccTouched = false;
+  webCc.addEventListener('change', function () { ccTouched = true; });
+  function syncCountryFromGeo(geo) {
+    if (ccTouched || !geo || !geo.country) return;
+    var idx = GEO_TO_IDX[geo.country];
+    if (typeof idx === 'number' && webCc.options[idx]) {
+      webCc.selectedIndex = idx;
+    }
+  }
+  if (window.HD_GEO) syncCountryFromGeo(window.HD_GEO);
+  window.addEventListener('hd:geo-ready', function (ev) { syncCountryFromGeo(ev.detail); });
 
   // Public helper for other scripts (e.g. Treatments modal)
   window.HDConsult = {

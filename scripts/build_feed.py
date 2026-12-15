@@ -54,11 +54,11 @@ def safe(fn, *a):
         return []
 
 TOPIC = re.compile(r"homeo?path|homoeo?path|homoeo|homeo", re.I)
-BLOCK = re.compile(r"\b(arrest\w*|police|crime|murder|drug\w*|mephedrone|narcotic\w*|court|high court|supreme court|verdict|lawsuit|bail|fir|seniority|admission\w*|counsel+ing|vacant seats?|cut-?off|neet|recruitment|vacanc\w*|registration|tender|quack\w*|pseudo-?scien\w*|debunk\w*|fraud\w*|scam\w*|fake|bogus|ban(ned)?|misinformation|unethical|dangerous|death|dies|died|killed|ima raises|allopathy|mbbs|bams|bums|bhms admissions?|protest\w*|strike|salary|pay scale|hc|case|class|certified|seats?|intake|modern medicine|wholesale\w*|poison\w*|allopathic|practise|practice to|view [A-Za-z0-9]{8,})\b", re.I)
+BLOCK = re.compile(r"\b(arrest\w*|held for|molest\w*|rape\w*|assault\w*|harass\w*|police|crime|murder|drug\w*|mephedrone|narcotic\w*|court|high court|supreme court|verdict|lawsuit|bail|fir|seniority|admission\w*|counsel+ing|vacant seats?|cut-?off|neet|recruitment|vacanc\w*|registration|tender|quack\w*|pseudo-?scien\w*|debunk\w*|fraud\w*|scam\w*|fake|bogus|ban(ned)?|misinformation|unethical|dangerous|death|dies|died|killed|ima raises|allopathy|mbbs|bams|bums|bhms admissions?|protest\w*|strike|salary|pay scale|hc|case|class|certified|seats?|intake|modern medicine|wholesale\w*|poison\w*|allopathic|practise|practice to|call\s*:\s*\d|view [A-Za-z0-9]{8,})\b", re.I)
 
 def relevant(it):
     t = it["title"]
-    if it.get("source") in ("Legal 500", "European Open Science"):
+    if (it.get("source") or "").strip().lower() in ("legal 500", "european open science", "instagram", "facebook", "youtube", "justdial", "practo"):
         return False
     return bool(TOPIC.search(t)) and not BLOCK.search(t)
 
