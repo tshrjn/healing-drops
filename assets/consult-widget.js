@@ -128,9 +128,22 @@
           '</form>' +
 
           '<div class="hd-sent" id="hd-sent" hidden>' +
-            '<div class="hd-sent-badge" aria-hidden="true">&#10003;</div>' +
+            '<div class="hd-sent-arch" aria-hidden="true">' +
+              '<span class="hd-sent-beam b1"></span>' +
+              '<span class="hd-sent-beam b2"></span>' +
+              '<img class="hd-sent-bottle" src="assets/logo-mark.svg" alt="" />' +
+              '<svg class="hd-sent-svg" viewBox="0 0 180 194" fill="none">' +
+                '<ellipse cx="118" cy="176" rx="60" ry="10" fill="#13803a" fill-opacity="0.09" />' +
+                '<ellipse class="hd-ring r1" cx="118" cy="176" rx="40" ry="7" stroke="#13803a" stroke-width="1.1" stroke-opacity="0.72" />' +
+                '<ellipse class="hd-ring r2" cx="118" cy="176" rx="26" ry="4.5" stroke="#13803a" stroke-width="1.1" stroke-opacity="0.54" />' +
+                '<circle class="hd-drop d1" cx="118" cy="122" r="2.8" fill="#13803a" />' +
+                '<circle class="hd-drop d2" cx="118" cy="134" r="2.4" fill="#13803a" fill-opacity="0.82" />' +
+                '<circle class="hd-drop d3" cx="118" cy="148" r="2.0" fill="#13803a" fill-opacity="0.58" />' +
+                '<circle class="hd-drop d4" cx="118" cy="162" r="1.7" fill="#13803a" fill-opacity="0.34" />' +
+              '</svg>' +
+            '</div>' +
             '<h3 id="hd-sent-title">Thank you for reaching out.</h3>' +
-            '<p id="hd-sent-copy">Your consultation note is ready for Dr. Sheetal Jain&rsquo;s clinic. If your email app didn&rsquo;t open automatically, you can copy your note or send it directly on WhatsApp.</p>' +
+            '<p id="hd-sent-copy">Your consultation note is ready for Dr. Sheetal Jain&rsquo;s clinic. We&rsquo;ll reply gently during clinic hours (Mon&ndash;Sat, 10 AM &ndash; 1 PM &amp; 5 PM &ndash; 8 PM IST).</p>' +
             '<div class="hd-sent-actions">' +
               '<button type="button" class="hd-send-btn hd-send-wa" id="hd-sent-wa">' + WA_SM_SVG + 'Send this note on WhatsApp</button>' +
               '<button type="button" class="hd-ghost-btn" id="hd-sent-copy-btn">Copy message details</button>' +
@@ -153,6 +166,8 @@
   var fab = root.querySelector('#hd-wa-fab');
   var chat = root.querySelector('#hd-chat');
   var closeBtn = root.querySelector('#hd-chat-close');
+  var bubbleEl = root.querySelector('.hd-bubble');
+  var segEl = root.querySelector('.hd-seg');
   var segBtns = Array.prototype.slice.call(root.querySelectorAll('.hd-seg-btn'));
   var panelWa = root.querySelector('#hd-panel-wa');
   var panelWeb = root.querySelector('#hd-panel-web');
@@ -188,6 +203,8 @@
 
   function setTab(tab) {
     sentBox.hidden = true;
+    if (bubbleEl) bubbleEl.hidden = false;
+    if (segEl) segEl.hidden = false;
     segBtns.forEach(function (b) {
       var active = b.dataset.tab === tab;
       b.classList.toggle('is-active', active);
@@ -300,10 +317,12 @@
     function showSent(deliveredViaApi) {
       panelWa.hidden = true;
       panelWeb.hidden = true;
+      if (bubbleEl) bubbleEl.hidden = true;
+      if (segEl) segEl.hidden = true;
       sentTitle.textContent = 'Thank you, ' + name + '.';
       sentCopy.textContent = deliveredViaApi
-        ? 'Your message has been sent to Dr. Sheetal Jain\'s clinic. We will reach out to you gently during clinic hours.'
-        : 'Your consultation email draft to ' + CONTACT_EMAIL + ' has been prepared. If your email app did not open, you can copy your note or send it straight on WhatsApp.';
+        ? 'Your message has been sent to Dr. Sheetal Jain\'s clinic. We will reply gently during clinic hours (Mon\u2013Sat, 10 AM \u2013 1 PM & 5 PM \u2013 8 PM IST).'
+        : 'Your consultation note to ' + CONTACT_EMAIL + ' is ready. We reply during clinic hours (Mon\u2013Sat, 10\u20131 & 5\u20138 IST) \u2014 or send it straight on WhatsApp below.';
       sentBox.hidden = false;
     }
 
