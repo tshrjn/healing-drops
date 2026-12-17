@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="assets/consult-widget.css" />
 <style>
   :root {
     --paper: #f6f1e7;
@@ -89,12 +90,20 @@
   .brand-link {
     display: inline-flex;
     align-items: center;
+    gap: 11px;
     text-decoration: none;
   }
-  .brand-link img {
-    height: 44px;
+  .brand-link .brand-mark {
+    height: 42px;
     width: auto;
     display: block;
+    flex-shrink: 0;
+  }
+  .brand-link .brand-wordmark {
+    height: 24px;
+    width: auto;
+    display: block;
+    margin-top: 2px;
   }
   .nav-group {
     display: flex;
@@ -664,7 +673,9 @@
   @media (max-width: 600px) {
     .stats { grid-template-columns: 1fr; gap: 14px; }
     .pillars { grid-template-columns: 1fr; }
-    .brand-link img { height: 38px; }
+    .brand-link { gap: 8px; }
+    .brand-link .brand-mark { height: 34px; }
+    .brand-link .brand-wordmark { height: 19px; }
     .detail-list li { grid-template-columns: 1fr; gap: 3px; }
     .site-header { padding: 14px 0; gap: 12px; }
     .nav-group .btn-sm { display: none; }
@@ -675,13 +686,14 @@
 
 <div class="announce">
   In-Clinic in Shalimar Bagh, Delhi &middot; Online Consultations Worldwide
-  <a href="https://qr.drsheetaljain.com">Book on WhatsApp &rarr;</a>
+  <a href="https://qr.drsheetaljain.com" data-consult>Consult Now</a>
 </div>
 
 <div class="wrap">
   <header class="site-header">
     <a class="brand-link" href="index.html" aria-label="Healing Drops Homoeopathic Clinic — Home">
-      <img src="assets/logo-horizontal.svg" alt="Healing Drops Homoeopathic Clinic — Dr Sheetal Jain" />
+      <img class="brand-mark" src="assets/logo-mark.svg" alt="" />
+      <img class="brand-wordmark" src="assets/logo-wordmark.svg" alt="Healing Drops" />
     </a>
     <div class="nav-group">
       <nav class="tabs" aria-label="Site">
@@ -690,7 +702,7 @@
         <a href="news.html">News</a>
         <a href="research.html">Research</a>
       </nav>
-      <a class="btn btn-primary btn-sm" href="https://qr.drsheetaljain.com">Consult Now</a>
+      <a class="btn btn-primary btn-sm" href="https://qr.drsheetaljain.com" data-consult>Consult Now</a>
     </div>
   </header>
 
@@ -703,7 +715,7 @@
           Personalized, safe, and holistic homoeopathic treatment for acute and chronic concerns &mdash; rooted in attentive clinical case-taking at <strong>Healing Drops Homoeopathic Clinic</strong>, Delhi and online.
         </p>
         <div class="hero-actions">
-          <a class="btn btn-green" href="https://qr.drsheetaljain.com">Consult Now on WhatsApp &rarr;</a>
+          <a class="btn btn-green" href="https://qr.drsheetaljain.com" data-consult>Consult Now</a>
           <a class="btn btn-outline" href="treatments.html">Explore 37+ Conditions</a>
         </div>
         <p class="hero-note">
@@ -856,7 +868,7 @@
             </ul>
           </div>
           <div>
-            <a class="btn btn-green" href="https://qr.drsheetaljain.com">Start WhatsApp Consultation &rarr;</a>
+            <a class="btn btn-green" href="https://qr.drsheetaljain.com" data-consult>Consult Now</a>
           </div>
         </div>
       </div>
@@ -902,6 +914,7 @@
 </div>
 
 <script src="assets/config.js"></script>
+<script src="assets/consult-widget.js"></script>
 <script>
 (function () {
   var u = (window.HD_NEWSLETTER || '').trim();
