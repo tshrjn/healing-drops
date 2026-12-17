@@ -71,8 +71,8 @@
     return '<svg viewBox="' + vb + '" style="--c:' + colorVar + '"><g class="f" filter="url(#wsh)" transform="translate(-4 4)" opacity=".85">' + wash + '</g><g filter="url(#wob)" fill="none">' + ink + '</g></svg>';
   }
   function mountHeaderDoodles() {
-    var hd = document.querySelector('.board-head');
-    if (!hd) return;
+    var row = document.querySelector('.title-row');
+    if (!row) return;
     // Happy remedy bottle with leaf + droplets
     var bottle = makeDoodle('0 0 130 130', 'var(--mint)',
       '<rect fill="var(--mint)" x="34" y="42" width="54" height="66" rx="14"/><rect fill="var(--ochre)" x="46" y="20" width="30" height="16" rx="5"/><circle fill="var(--coral)" cx="104" cy="40" r="8"/><circle fill="var(--blue)" cx="110" cy="64" r="6"/>',
@@ -83,8 +83,7 @@
       '<path fill="var(--ochre)" d="M22 48 L27 100 Q54 108 81 100 L86 48 Q54 56 22 48 Z"/>',
       '<path d="M22 46 L27 100 Q54 108 81 100 L86 46"/><path d="M22 46 Q54 55 86 46 Q54 37 22 46"/><path d="M86 58 Q106 58 102 78 Q98 92 82 88"/><path d="M42 32 Q36 22 44 14 Q50 7 44 0 M64 32 Q58 22 66 14 Q72 7 66 0"/>'
     );
-    hd.insertAdjacentHTML('beforeend', '<span class="dd d-bottle" style="width:76px;left:565px;top:24px;transform:rotate(8deg)">' + bottle + '</span>');
-    hd.insertAdjacentHTML('beforeend', '<span class="dd d-tea" style="width:66px;left:636px;top:98px;transform:rotate(-8deg)">' + tea + '</span>');
+    row.insertAdjacentHTML('beforeend', '<span class="dd-inline"><span class="dd d-bottle">' + bottle + '</span><span class="dd d-tea">' + tea + '</span></span>');
   }
 
   function buildSignupPin() {
@@ -96,7 +95,7 @@
     div.style.setProperty('--r', '1.1deg');
     div.style.setProperty('--o', '12px -12px -12px 12px');
     var formHtml = enabled
-      ? '<form method="post" target="_blank" action="https://buttondown.com/api/emails/embed-subscribe/' + esc(u) + '">' +
+      ? '<form method="post" target="_blank" rel="noopener noreferrer" action="https://buttondown.com/api/emails/embed-subscribe/' + esc(u) + '">' +
           '<input type="email" name="email" placeholder="you@example.com" required aria-label="Email address" />' +
           '<input type="hidden" name="tag" value="website-news-board" />' +
           '<button type="submit">Pin HomeoHeals to my inbox &rarr;</button>' +
@@ -166,11 +165,14 @@
   }
 
   var currentCards = [];
+  var lastCols = 0;
 
-  function layoutBoard() {
+  function layoutBoard(force) {
+    if (!currentCards.length) return;
     var width = board.clientWidth || window.innerWidth;
-    var cols = width < 640 ? 2 : (width < 980 ? 2 : 3);
-    if (width < 340) cols = 1;
+    var cols = width < 540 ? 1 : (width < 980 ? 2 : 3);
+    if (!force && cols === lastCols) return;
+    lastCols = cols;
     var colEls = [];
     for (var c = 0; c < cols; c++) {
       var div = document.createElement('div');
@@ -196,10 +198,11 @@
 
     var cards = shown.map(function (it, idx) {
       var h = hash((it.url || '') + (it.title || ''));
+      var srcHash = hash((it.source || 'web').toLowerCase());
       var cat = classify(it);
-      var wash = WASHES[h % WASHES.length];
+      var wash = WASHES[srcHash % WASHES.length];
       var offset = OFFSETS[h % OFFSETS.length];
-      var rot = (((h % 25) - 12) / 10).toFixed(2) + 'deg';
+      var rot = (((h % 21) - 10) / 10).toFixed(2) + 'deg';
 
       var a = document.createElement('a');
       a.className = 'pin' + (idx < 2 ? ' featured' : '');
@@ -234,7 +237,7 @@
     var insertAt = Math.min(3, cards.length);
     cards.splice(insertAt, 0, buildSignupPin());
     currentCards = cards;
-    layoutBoard();
+    layoutBoard(true);
   }
 
   /* Interactions */
@@ -266,31 +269,44 @@
     render();
   });
 
-  window.addEventListener('resize', layoutBoard);
+  window.addEventListener('resize', function () { layoutBoard(false); });
 
-  /* Theme toggle (paper <-> chalkboard) */
+  /* Theme toggle (paper <-> chalkboard, single shared key with Research notebook) */
   var tog = document.getElementById('theme-tog');
+  function applyDark(dark) {
+    document.documentElement.classList.toggle('dark', dark);
+    if (tog) tog.setAttribute('aria-pressed', dark ? 'true' : 'false');
+  }
   try {
-    if (localStorage.getItem('hd-news-theme') === 'dark') {
-      document.documentElement.classList.add('dark');
+    var stored = localStorage.getItem('hd-mood-dark');
+    if (stored === null && localStorage.getItem('hd-news-theme') === 'dark') {
+      stored = '1';
+      localStorage.setItem('hd-mood-dark', '1');
     }
+    applyDark(stored === '1');
   } catch (e) {}
   if (tog) {
     tog.addEventListener('click', function () {
-      var isDark = document.documentElement.classList.toggle('dark');
-      try { localStorage.setItem('hd-news-theme', isDark ? 'dark' : 'light'); } catch (e) {}
+      var isDark = !document.documentElement.classList.contains('dark');
+      applyDark(isDark);
+      try {
+        localStorage.setItem('hd-mood-dark', isDark ? '1' : '0');
+        localStorage.removeItem('hd-news-theme');
+      } catch (e) {}
     });
   }
 
   /* Boot */
   mountHeaderDoodles();
   fetch(board.dataset.src, { cache: 'no-cache' })
-    .then(function (r) { return r.json(); })
+    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
     .then(function (d) {
       items = (d.items || []).slice(0, 150);
-      if (updEl && d.updated) {
-        updEl.textContent = items.length + ' pinned stories \u00b7 updated ' +
-          new Date(d.updated).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+      if (updEl) {
+        updEl.textContent = d.updated
+          ? (items.length + ' pinned stories \u00b7 updated ' +
+              new Date(d.updated).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }))
+          : (items.length + ' pinned stories');
       }
       render();
     })

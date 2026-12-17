@@ -13,7 +13,7 @@
   var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // 1. Parse #cond-archive into a map of id -> { title, html, plainText }
-  var detailsById = {};
+  var detailsById = Object.create(null);
   var children = Array.prototype.slice.call(archive.children);
   var pendingIds = [];
   var currentIds = [];
@@ -72,7 +72,7 @@
     };
   });
 
-  var cardById = {};
+  var cardById = Object.create(null);
   cards.forEach(function (c) { cardById[c.id] = c; });
 
   // Enable progressive enhancement class once parsed cleanly
@@ -98,7 +98,7 @@
             '</div>' +
             '<button type="button" class="modal-close" id="modal-close" aria-label="Close treatment details">&times;</button>' +
           '</header>' +
-          '<div class="modal-body" id="modal-body"></div>' +
+          '<div class="modal-body" id="modal-body" tabindex="0"></div>' +
           '<footer class="modal-foot">' +
             '<div class="modal-nav">' +
               '<button type="button" class="modal-nav-btn" id="modal-prev">&larr; Previous</button>' +
@@ -240,8 +240,10 @@
     return cards.filter(function (c) { return !c.li.hidden; });
   }
 
+  var stepTimer = null;
+
   function stepCard(delta) {
-    if (!activeCard) return;
+    if (!activeCard || isClosing) return;
     var vis = visibleCards();
     if (vis.length < 2) return;
     var pos = vis.indexOf(activeCard);
@@ -251,14 +253,26 @@
     activeCard.el.classList.add('is-lifted');
     modalBody.classList.add('is-swapping');
     try { history.replaceState(null, '', '#' + next.id); } catch (e) {}
-    setTimeout(function () {
+    if (stepTimer) clearTimeout(stepTimer);
+    stepTimer = setTimeout(function () {
+      stepTimer = null;
+      if (isClosing || activeCard !== next) return;
       populate(next);
       modalBody.classList.remove('is-swapping');
     }, 140);
   }
 
-  // Click card to flip open
+  // Click or Space key on card to flip open
   toc.addEventListener('click', function (e) {
+    var a = e.target.closest('a[href^="#"]');
+    if (!a) return;
+    var id = a.getAttribute('href').slice(1);
+    if (!cardById[id]) return;
+    e.preventDefault();
+    openCard(cardById[id], false);
+  });
+  toc.addEventListener('keydown', function (e) {
+    if (e.key !== ' ') return;
     var a = e.target.closest('a[href^="#"]');
     if (!a) return;
     var id = a.getAttribute('href').slice(1);
@@ -277,9 +291,27 @@
 
   document.addEventListener('keydown', function (e) {
     if (!activeCard) return;
+    // Do not hijack keys while Consult concierge is open above the modal or typing in inputs
+    var cw = document.getElementById('hd-cw-root');
+    if (cw && cw.classList.contains('is-open')) return;
+    var tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
     if (e.key === 'Escape') { e.preventDefault(); closeModal(); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); stepCard(-1); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); stepCard(1); }
+    else if (e.key === 'Tab') {
+      var focusables = Array.prototype.slice.call(
+        shell.querySelectorAll('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')
+      ).filter(function (el) { return !el.closest('[aria-hidden="true"]'); });
+      if (!focusables.length) return;
+      var first = focusables[0], last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault(); last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault(); first.focus();
+      }
+    }
   });
 
   // 4. Instant condition filter bar

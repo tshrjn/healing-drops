@@ -1,0 +1,435 @@
+/* Healing Drops — Lab Notebook Research View (Proposal 3 Board 03)
+ * Squared graph-paper sheet with red vertical margin rule, punched binder holes,
+ * Caveat highlighted heading, numbered PubMed/Europe PMC entries, and Chalkboard dark mode.
+ */
+:root {
+  --bg: #f6f2e8;
+  --sheet: #ffffff;
+  --grid: rgba(173, 198, 232, 0.34);
+  --margin-red: rgba(217, 42, 94, 0.42);
+  --hole: #14213d;
+  --fg: #14213d;
+  --ink-soft: #3d485e;
+  --mute: #5d6a7e;
+  --hair: #dce4ee;
+  --royal: #193e8a;
+  --green: #13803a;
+  --coral: #f26450;
+  --mint: #7cc4a8;
+  --hl: #ffe872;
+  --pen-red: #d92a5e;
+
+  --hand: 'Caveat', cursive;
+  --serif: 'Newsreader', Georgia, serif;
+  --display: 'Fraunces', Georgia, serif;
+  --ui: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --mono: 'DM Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+.dark {
+  --bg: #16201d;
+  --sheet: #1d2925;
+  --grid: rgba(159, 227, 198, 0.09);
+  --margin-red: rgba(255, 154, 136, 0.38);
+  --hole: #0e1512;
+  --fg: #eeebe1;
+  --ink-soft: #cfd8d3;
+  --mute: #a9b8b1;
+  --hair: #31423c;
+  --royal: #a9c0f5;
+  --green: #9fe3c6;
+  --coral: #ff9a88;
+  --mint: #9fe3c6;
+  --hl: rgba(159, 227, 198, 0.24);
+  --pen-red: #ff9a88;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { overflow-x: clip; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--serif);
+  font-size: 17.5px;
+  line-height: 1.58;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+:focus-visible { outline: 2.5px solid var(--royal); outline-offset: 3px; }
+
+.wrap {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 20px clamp(16px, 4vw, 38px) 76px;
+}
+
+/* Shared Proposal 3 Topbar */
+.site-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px 22px;
+  padding-bottom: 18px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--hair);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  padding: 4px 10px 4px 4px;
+  border-radius: 12px;
+}
+.dark .brand {
+  background: rgba(255, 253, 247, 0.94);
+  padding: 6px 12px;
+}
+.brand-mark { height: 40px; width: auto; display: block; flex-shrink: 0; }
+.brand-wordmark { height: 22px; width: auto; display: block; margin-top: 2px; }
+
+.nav-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 26px;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px clamp(16px, 2.8vw, 30px);
+  font-family: var(--serif);
+  font-size: 16px;
+  font-weight: 500;
+}
+.tabs a {
+  position: relative;
+  color: var(--mute);
+  text-decoration: none;
+  padding: 5px 0 9px;
+  transition: color 0.16s ease;
+}
+.tabs a:hover { color: var(--fg); }
+.tabs a[aria-current="page"] { color: var(--fg); font-weight: 600; }
+.tabs a[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  bottom: 0;
+  height: 7px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 8' preserveAspectRatio='none'%3E%3Cpath d='M2 5 Q15 1 30 4.5 T58 4' fill='none' stroke='%23f26450' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center / 100% 100%;
+}
+.dark .tabs a[aria-current="page"]::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 8' preserveAspectRatio='none'%3E%3Cpath d='M2 5 Q15 1 30 4.5 T58 4' fill='none' stroke='%239fe3c6' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+.nav-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  background: var(--fg);
+  color: var(--bg);
+  text-decoration: none;
+  font-family: var(--ui);
+  font-size: 13.5px;
+  font-weight: 600;
+  transition: transform 0.16s ease, opacity 0.16s ease;
+}
+.nav-cta svg { width: 15px; height: 15px; flex-shrink: 0; }
+.nav-cta:hover { transform: translateY(-1px); opacity: 0.92; }
+.dark .nav-cta { background: var(--mint); color: #14211c; }
+
+/* Lab Notebook Sheet */
+.notebook {
+  position: relative;
+  background-color: var(--sheet);
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 26px 26px;
+  border: 1.5px solid var(--hair);
+  border-radius: 14px;
+  box-shadow: 0 22px 48px -30px rgba(20, 33, 61, 0.25);
+  padding: clamp(28px, 4.5vw, 48px) clamp(22px, 4.5vw, 52px) clamp(32px, 5vw, 52px) clamp(62px, 8vw, 108px);
+  overflow: hidden;
+}
+/* Vertical red lab-notebook margin rule */
+.notebook::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: clamp(46px, 6.2vw, 80px);
+  width: 1.5px;
+  background: var(--margin-red);
+  pointer-events: none;
+}
+
+/* Punched binder holes */
+.holes {
+  position: absolute;
+  top: 76px;
+  bottom: 76px;
+  left: clamp(14px, 2.1vw, 28px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.holes span {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1.5px solid var(--hair);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+
+.nb-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  padding-bottom: 22px;
+  border-bottom: 1.5px solid var(--hair);
+}
+.nb-head h1 {
+  font-family: var(--hand);
+  font-weight: 700;
+  font-size: clamp(44px, 6.2vw, 64px);
+  line-height: 0.96;
+  color: var(--fg);
+  display: inline-block;
+  background: linear-gradient(180deg, transparent 50%, var(--hl) 50%, var(--hl) 92%, transparent 92%);
+  padding: 0 12px 0 4px;
+}
+.nb-sub {
+  margin-top: 10px;
+  font-size: 17px;
+  color: var(--ink-soft);
+  max-width: 560px;
+}
+.nb-meta {
+  margin-top: 6px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--mute);
+}
+
+.nb-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.nb-search {
+  padding: 9px 15px;
+  width: min(260px, 100%);
+  border: 1.8px solid var(--fg);
+  border-radius: 999px;
+  background: var(--sheet);
+  color: var(--fg);
+  font-family: var(--ui);
+  font-size: 14px;
+}
+.tog {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1.8px solid var(--fg);
+  border-radius: 999px;
+  background: var(--sheet);
+  font-family: var(--ui);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--fg);
+}
+.tog-opt {
+  padding: 5px 11px;
+  border-radius: 999px;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+.tog-paper { background: var(--fg); color: var(--sheet); }
+.dark .tog-paper { background: transparent; color: var(--fg); }
+.dark .tog-chalk { background: var(--mint); color: #14211c; }
+
+/* Numbered PubMed & Europe PMC entries */
+.nb-list {
+  list-style: none;
+  margin-top: 8px;
+}
+.nb-item {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 6px 14px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--hair);
+}
+.nb-item:last-child { border-bottom: 0; }
+.nb-num {
+  font-family: var(--hand);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--pen-red);
+  padding-top: 2px;
+}
+.nb-journal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-family: var(--ui);
+  font-size: 13px;
+  color: var(--mute);
+  margin-bottom: 5px;
+}
+.nb-journal strong {
+  color: var(--royal);
+  font-weight: 600;
+}
+.nb-title {
+  display: block;
+  font-family: var(--serif);
+  font-size: clamp(19px, 2vw, 21.5px);
+  font-weight: 500;
+  line-height: 1.32;
+  color: var(--fg);
+  text-decoration: none;
+}
+.nb-title:hover { color: var(--royal); text-decoration: underline; text-underline-offset: 3px; }
+.nb-blurb {
+  margin-top: 7px;
+  font-size: 16px;
+  color: var(--ink-soft);
+  line-height: 1.54;
+}
+.nb-actions {
+  margin-top: 9px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-family: var(--ui);
+  font-size: 13px;
+  font-weight: 600;
+}
+.nb-actions a {
+  color: var(--royal);
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+}
+.nb-empty {
+  padding: 28px 0;
+  color: var(--mute);
+  font-style: italic;
+}
+
+/* HomeoHeals taped strip inside notebook */
+.nb-signup {
+  margin-top: 30px;
+  padding: 22px 24px;
+  background: #fffbeb;
+  border: 2px solid var(--fg);
+  border-radius: 18px 12px 20px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+}
+.dark .nb-signup {
+  background: #23312c;
+  border-color: var(--ochre, #f4d08a);
+}
+.nb-signup h2 {
+  font-family: var(--hand);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--fg);
+}
+.nb-signup p {
+  margin-top: 4px;
+  font-size: 15.5px;
+  color: var(--ink-soft);
+  max-width: 440px;
+}
+.nb-signup form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex: 1 1 280px;
+  max-width: 420px;
+}
+.nb-signup input[type="email"] {
+  flex: 1 1 180px;
+  padding: 10px 14px;
+  border: 1.8px solid var(--fg);
+  border-radius: 10px;
+  background: var(--sheet);
+  color: var(--fg);
+  font-family: var(--ui);
+  font-size: 14px;
+}
+.nb-signup button {
+  padding: 10px 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fg);
+  color: var(--sheet);
+  font-family: var(--ui);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dark .nb-signup button { background: var(--mint); color: #14211c; }
+
+.nb-margin-signoff {
+  margin-top: 22px;
+  text-align: right;
+  font-family: var(--hand);
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--pen-red);
+}
+
+.nb-footer {
+  margin-top: 32px;
+  font-family: var(--ui);
+  font-size: 13px;
+  color: var(--mute);
+}
+.nb-disclaimer { line-height: 1.6; margin-bottom: 14px; }
+.nb-foot-row {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hair);
+}
+.nb-foot-row a { color: var(--fg); font-weight: 600; text-decoration: none; }
+
+@media (max-width: 640px) {
+  .brand-mark { height: 34px; }
+  .brand-wordmark { height: 19px; }
+  .notebook { padding: 24px 18px 28px 44px; }
+  .notebook::before { left: 32px; }
+  .holes { left: 8px; }
+  .holes span { width: 12px; height: 12px; }
+  .nb-item { grid-template-columns: 28px minmax(0, 1fr); gap: 4px 10px; }
+  .nb-num { font-size: 24px; }
+  .nb-search, .nb-signup input[type="email"] { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

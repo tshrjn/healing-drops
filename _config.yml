@@ -1,0 +1,6 @@
+# Exclude non-runtime design, docs, and feed-generation files from GitHub Pages publishing
+exclude:
+  - design/
+  - docs/
+  - scripts/
+  - README.md
