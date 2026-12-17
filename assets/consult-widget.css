@@ -43,7 +43,7 @@
   cursor: pointer;
   display: grid;
   place-items: center;
-  background: linear-gradient(145deg, #28d969 0%, #16a34a 100%);
+  background: linear-gradient(145deg, #1b9b49 0%, #127335 100%);
   color: #ffffff;
   box-shadow:
     0 14px 32px -10px rgba(21, 128, 61, 0.55),
@@ -63,7 +63,7 @@
 }
 .hd-wa-fab:focus { outline: none; }
 .hd-wa-fab:focus-visible {
-  outline: 3px solid rgba(22, 138, 60, 0.45);
+  outline: 3px solid #13803a;
   outline-offset: 3px;
 }
 
@@ -152,6 +152,7 @@
   bottom: 76px;
   width: min(396px, calc(100vw - 32px));
   max-height: min(690px, calc(100vh - 100px));
+  max-height: min(690px, calc(100dvh - 100px - env(safe-area-inset-bottom, 0px)));
   display: flex;
   flex-direction: column;
   border-radius: 24px;
@@ -254,6 +255,10 @@
   transition: background 0.16s ease;
 }
 .hd-chat-close:hover { background: rgba(255, 255, 255, 0.18); }
+.hd-chat-close:focus-visible {
+  outline: 2.5px solid #fff9ee;
+  outline-offset: 2px;
+}
 
 /* Scrollable body */
 .hd-chat-body {
@@ -306,6 +311,10 @@
 }
 
 /* Segmented channel tabs: WhatsApp | Website / Email */
+.hd-seg[hidden],
+.hd-bubble[hidden] {
+  display: none;
+}
 .hd-seg {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -478,11 +487,11 @@
 .hd-send-btn svg { width: 17px; height: 17px; flex-shrink: 0; }
 
 .hd-send-wa {
-  background: linear-gradient(135deg, #1fa855 0%, #168a3c 100%);
+  background: linear-gradient(135deg, #15803d 0%, #0f6b2f 100%);
   color: #ffffff;
-  box-shadow: 0 10px 22px -12px rgba(22, 138, 60, 0.65);
+  box-shadow: 0 10px 22px -12px rgba(21, 128, 61, 0.65);
 }
-.hd-send-wa:hover { background: linear-gradient(135deg, #1b994c 0%, #117230 100%); }
+.hd-send-wa:hover { background: linear-gradient(135deg, #116e32 0%, #0d5b28 100%); }
 
 .hd-send-mail {
   background: var(--cw-ink);
@@ -650,18 +659,35 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hd-wa-fab::before { animation: none; }
-  .hd-chat, .hd-bubble, .hd-composer, .hd-wa-fab { transition: none !important; }
+  .hd-wa-fab::before,
+  .hd-panel,
+  .hd-sent { animation: none !important; }
+  .hd-chat, .hd-bubble, .hd-composer, .hd-wa-fab, .hd-wa-fab svg, .hd-wa-tip { transition: none !important; }
+}
+
+@media (max-width: 768px) {
+  .hd-textarea,
+  .hd-input,
+  .hd-cc,
+  .hd-phone-input {
+    font-size: 16px;
+  }
 }
 
 @media (max-width: 480px) {
+  .hd-cw-root {
+    right: 12px;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  }
   .hd-wa-fab { width: 54px; height: 54px; }
   .hd-wa-fab svg { width: 27px; height: 27px; }
   .hd-wa-tip { display: none; }
   .hd-chat {
+    right: 0;
     bottom: 66px;
     width: calc(100vw - 24px);
     max-height: calc(100vh - 94px);
+    max-height: calc(100dvh - 94px - env(safe-area-inset-bottom, 0px));
     border-radius: 20px;
   }
   .hd-chat-head { padding: 15px 16px 14px; }

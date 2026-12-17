@@ -54,7 +54,7 @@ def safe(fn, *a):
         return []
 
 TOPIC = re.compile(r"homeo?path|homoeo?path|homoeo|homeo", re.I)
-BLOCK = re.compile(r"\b(arrest\w*|held for|molest\w*|rape\w*|assault\w*|harass\w*|police|crime|murder|drug\w*|mephedrone|narcotic\w*|court|high court|supreme court|verdict|lawsuit|bail|fir|seniority|admission\w*|counsel+ing|vacant seats?|cut-?off|neet|recruitment|vacanc\w*|registration|tender|quack\w*|pseudo-?scien\w*|debunk\w*|fraud\w*|scam\w*|fake|bogus|ban(ned)?|misinformation|unethical|dangerous|death|dies|died|killed|ima raises|allopathy|mbbs|bams|bums|bhms admissions?|protest\w*|strike|salary|pay scale|hc|case|class|certified|seats?|intake|modern medicine|wholesale\w*|poison\w*|allopathic|practise|practice to|call\s*:\s*\d|view [A-Za-z0-9]{8,})\b", re.I)
+BLOCK = re.compile(r"\b(arrest\w*|held for|molest\w*|rape\w*|assault\w*|harass\w*|police|crime|murder|mephedrone|narcotic\w*|drug bust|drug trafficking|drug seizure|court|high court|supreme court|verdict|lawsuit|bail|fir|seniority|admission\w*|counsel+ing|vacant seats?|cut-?off|neet|recruitment|vacanc\w*|registration|tender|quack\w*|pseudo-?scien\w*|debunk\w*|fraud\w*|scam\w*|fake|bogus|ban(ned)?|misinformation|unethical|dangerous|death|dies|died|killed|ima raises|allopathy|mbbs|bams|bums|bhms admissions?|protest\w*|strike|salary|pay scale|hc|police case|criminal case|court case|certified|seats?|intake|modern medicine|wholesale\w*|poison\w*|allopathic|practice to|call\s*:\s*\d+|view [A-Za-z0-9]{8,})\b", re.I)
 
 def relevant(it):
     t = it["title"]
@@ -62,7 +62,7 @@ def relevant(it):
         return False
     return bool(TOPIC.search(t)) and not BLOCK.search(t)
 
-RBLOCK = re.compile(r"(^correction to|^erratum|letter to the editor|^response to|misinformation|abuses?|unethical|regulat\w*|legal|legislat\w*|polic(y|ies)|law|laws|quack\w*|pseudo-?scien\w*|debunk\w*|fraud\w*|stakeholder\w*|public health system|integration|governance|ethic\w*|traditional and complementary|reimburse\w*|insurance|national health|health ?care system)", re.I)
+RBLOCK = re.compile(r"(^correction to|^erratum|letter to the editor|^response to|\bmisinformation\b|\babuses?\b|\bunethical\b|\bregulat(ion|ory|ing|ed)\b|\blegal\b|\blegislat\w*|\bpolic(y|ies)\b|\blaw\b|\blaws\b|\bquack\w*|\bpseudo-?scien\w*|\bdebunk\w*|\bfraud\w*|\bstakeholder\w*|public health system|\bintegration\b|\bgovernance\b|\bethic\w*|traditional and complementary|\breimburse\w*|\binsurance\b|national health|health ?care system)", re.I)
 
 def research_ok(it):
     if not TOPIC.search(it["title"] + " " + it["blurb"]):
@@ -89,8 +89,11 @@ def pubmed():
         {"db": "pubmed", "id": ",".join(ids), "retmode": "xml"}), 40))
     out = []
     for a in root.iter("PubmedArticle"):
-        pmid = a.findtext(".//PMID")
-        title = clean("".join(a.find(".//ArticleTitle").itertext()), 220)
+        pmid = (a.findtext(".//PMID") or "").strip()
+        title_el = a.find(".//ArticleTitle")
+        if not pmid.isdigit() or title_el is None:
+            continue
+        title = clean("".join(title_el.itertext()), 220)
         abst = " ".join("".join(t.itertext()) for t in a.iterfind(".//Abstract/AbstractText"))
         journal = a.findtext(".//Journal/Title") or "PubMed"
         d = None
@@ -98,15 +101,22 @@ def pubmed():
                   "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12}
         for path in (".//ArticleDate", ".//PubDate", ".//DateCompleted"):
             e = a.find(path)
-            if e is not None and e.findtext("Year"):
+            yr_raw = (e.findtext("Year") or "").strip() if e is not None else ""
+            if yr_raw.isdigit():
+                yr = int(yr_raw)
                 m_raw = (e.findtext("Month") or "1").strip()
                 m = int(m_raw) if m_raw.isdigit() else months.get(m_raw[:3].lower(), 1)
+                if not 1 <= m <= 12:
+                    m = 1
                 day_raw = (e.findtext("Day") or "1").strip()
                 day = int(day_raw) if day_raw.isdigit() else 1
                 try:
-                    d = datetime(int(e.findtext("Year")), m, day)
-                except Exception:
-                    d = datetime(int(e.findtext("Year")), m, 1)
+                    d = datetime(yr, m, day)
+                except ValueError:
+                    try:
+                        d = datetime(yr, m, 1)
+                    except ValueError:
+                        d = None
                 break
         if not d:
             continue
@@ -120,10 +130,11 @@ def europepmc():
         {"query": q, "format": "json", "pageSize": 40, "sort": "P_PDATE_D desc", "resultType": "core"})
     out = []
     for r in json.loads(get(u, 40)).get("resultList", {}).get("result", []):
-        if r.get("source") == "MED" and r.get("pmid"):
-            url = "https://pubmed.ncbi.nlm.nih.gov/%s/" % r["pmid"]
+        pmid_val = str(r.get("pmid") or "").strip()
+        if r.get("source") == "MED" and pmid_val.isdigit():
+            url = "https://pubmed.ncbi.nlm.nih.gov/%s/" % pmid_val
         elif r.get("doi"):
-            url = "https://doi.org/" + r["doi"]
+            url = "https://doi.org/" + urllib.parse.quote(str(r["doi"]).strip(), safe="/:._-()")
         else:
             continue
         d = r.get("firstPublicationDate") or r.get("firstIndexDate")

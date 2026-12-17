@@ -9,7 +9,8 @@
   if (document.getElementById('hd-cw-root')) return;
 
   var WA_NUMBER = (window.HD_WHATSAPP || '919205429871').replace(/[^\d]/g, '');
-  var CONTACT_EMAIL = (window.HD_CONTACT_EMAIL || 'mail@drsheetaljain.com').trim();
+  var RAW_EMAIL = (window.HD_CONTACT_EMAIL || 'mail@drsheetaljain.com').trim();
+  var CONTACT_EMAIL = /^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(RAW_EMAIL) ? RAW_EMAIL : 'mail@drsheetaljain.com';
   var FORM_ENDPOINT = (window.HD_FORM_ENDPOINT || '').trim();
 
   var WA_SVG = '<svg class="ico-wa" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M16.01 3C8.83 3 3 8.82 3 16c0 2.53.73 4.98 2.11 7.09L3.5 29l6.08-1.59A12.94 12.94 0 0 0 16.01 29C23.18 29 29 23.18 29 16S23.18 3 16.01 3zm0 23.62c-2.06 0-4.08-.56-5.84-1.61l-.42-.25-3.61.95.96-3.52-.27-.44A10.58 10.58 0 0 1 5.38 16c0-5.86 4.77-10.62 10.63-10.62 5.86 0 10.62 4.76 10.62 10.62 0 5.86-4.76 10.62-10.62 10.62zm5.82-7.95c-.32-.16-1.88-.93-2.17-1.03-.29-.11-.5-.16-.71.16-.21.32-.82 1.03-1.01 1.24-.19.21-.37.24-.69.08-.32-.16-1.35-.5-2.57-1.58-.95-.85-1.59-1.89-1.78-2.21-.19-.32-.02-.49.14-.65.14-.14.32-.37.48-.56.16-.19.21-.32.32-.53.11-.21.05-.4-.03-.56-.08-.16-.71-1.72-.98-2.36-.26-.62-.52-.54-.71-.55h-.61c-.21 0-.56.08-.85.4-.29.32-1.11 1.09-1.11 2.65 0 1.56 1.14 3.07 1.3 3.29.16.21 2.24 3.42 5.43 4.8.76.33 1.35.52 1.81.67.76.24 1.45.21 2 .13.61-.09 1.88-.77 2.15-1.51.27-.74.27-1.38.19-1.51-.08-.13-.29-.21-.61-.37z"/></svg>';
@@ -84,11 +85,11 @@
 
         '<div class="hd-composer">' +
           '<div class="hd-seg" role="tablist" aria-label="Choose how to reach out">' +
-            '<button type="button" class="hd-seg-btn is-active" role="tab" aria-selected="true" data-tab="wa">' + WA_SM_SVG + 'WhatsApp</button>' +
-            '<button type="button" class="hd-seg-btn" role="tab" aria-selected="false" data-tab="web">' + MAIL_SM_SVG + 'Contact</button>' +
+            '<button type="button" class="hd-seg-btn is-active" id="hd-tab-wa" role="tab" aria-selected="true" aria-controls="hd-panel-wa" data-tab="wa">' + WA_SM_SVG + 'WhatsApp</button>' +
+            '<button type="button" class="hd-seg-btn" id="hd-tab-web" role="tab" aria-selected="false" aria-controls="hd-panel-web" data-tab="web">' + MAIL_SM_SVG + 'Contact</button>' +
           '</div>' +
 
-          '<div class="hd-panel" id="hd-panel-wa" role="tabpanel">' +
+          '<div class="hd-panel" id="hd-panel-wa" role="tabpanel" aria-labelledby="hd-tab-wa">' +
             '<div>' +
               '<div class="hd-field-head">' +
                 '<label class="hd-label" for="hd-wa-msg">Your note</label>' +
@@ -103,7 +104,7 @@
             '</div>' +
           '</div>' +
 
-          '<form class="hd-panel" id="hd-panel-web" role="tabpanel" hidden novalidate>' +
+          '<form class="hd-panel" id="hd-panel-web" role="tabpanel" aria-labelledby="hd-tab-web" hidden novalidate>' +
             '<div>' +
               '<div class="hd-field-head"><label class="hd-label" for="hd-web-name">Your name</label></div>' +
               '<input class="hd-input" id="hd-web-name" type="text" autocomplete="name" placeholder="How may we address you?" required />' +
@@ -127,7 +128,7 @@
             '</div>' +
           '</form>' +
 
-          '<div class="hd-sent" id="hd-sent" hidden>' +
+          '<div class="hd-sent" id="hd-sent" role="status" aria-live="polite" tabindex="-1" hidden>' +
             '<div class="hd-sent-arch" aria-hidden="true">' +
               '<span class="hd-sent-beam b1"></span>' +
               '<span class="hd-sent-beam b2"></span>' +
@@ -195,6 +196,8 @@
   var currentDefault = buildDefaultMessage('');
   var userEdited = false;
   var lastComposedFullText = '';
+  var lastOpener = null;
+  var isCoarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
 
   waMsg.value = currentDefault;
   webMsg.value = currentDefault;
@@ -215,14 +218,23 @@
     webErr.hidden = true;
     if (tab === 'web') {
       webMsg.value = waMsg.value;
-      setTimeout(function () { webName.focus(); }, 60);
+      if (!isCoarsePointer) setTimeout(function () { webName.focus(); }, 60);
     } else {
-      waMsg.value = webMsg.value || currentDefault;
+      if (webMsg.value.trim()) {
+        waMsg.value = webMsg.value;
+      } else {
+        userEdited = false;
+        waMsg.value = currentDefault;
+        webMsg.value = currentDefault;
+        waReset.hidden = true;
+        editHint.textContent = 'Tap to edit in place';
+      }
     }
   }
 
   function openWidget(opts) {
     opts = opts || {};
+    lastOpener = opts.opener || document.activeElement || fab;
     if (opts.topic !== undefined && (!userEdited || opts.topic !== currentTopic)) {
       currentTopic = opts.topic || '';
       currentDefault = buildDefaultMessage(currentTopic);
@@ -231,22 +243,30 @@
         webMsg.value = currentDefault;
       }
     }
-    if (opts.tab) setTab(opts.tab);
+    if (opts.tab) {
+      setTab(opts.tab);
+    } else if (!sentBox.hidden) {
+      setTab('wa');
+    }
     root.classList.add('is-open');
     fab.setAttribute('aria-expanded', 'true');
     chat.setAttribute('aria-hidden', 'false');
-    if (!opts.tab || opts.tab === 'wa') {
+    if ((!opts.tab || opts.tab === 'wa') && !isCoarsePointer) {
       setTimeout(function () { waMsg.focus(); }, 220);
     }
   }
 
   function closeWidget() {
+    var target = (lastOpener && document.contains(lastOpener) && lastOpener !== document.body) ? lastOpener : fab;
+    if (chat.contains(document.activeElement)) {
+      target.focus();
+    }
     root.classList.remove('is-open');
     fab.setAttribute('aria-expanded', 'false');
     chat.setAttribute('aria-hidden', 'true');
   }
 
-  // Keep message synced between WhatsApp & Website/Email tabs
+  // Keep message synced between WhatsApp & Contact tabs
   waMsg.addEventListener('input', function () {
     userEdited = waMsg.value.trim() !== currentDefault.trim();
     waReset.hidden = !userEdited;
@@ -256,6 +276,7 @@
   webMsg.addEventListener('input', function () {
     userEdited = webMsg.value.trim() !== currentDefault.trim();
     waReset.hidden = !userEdited;
+    editHint.textContent = userEdited ? 'Personalized' : 'Tap to edit in place';
     waMsg.value = webMsg.value;
   });
 
@@ -307,12 +328,20 @@
       return;
     }
 
-    var fullPhone = (cc === '+' ? '+' : cc + ' ') + phone;
+    var cleanPhone = cc === '+' ? phone.replace(/^\++/, '') : phone;
+    var fullPhone = (cc === '+' ? '+' : cc + ' ') + cleanPhone;
     var subject = 'Consultation Enquiry — ' + name + (currentTopic ? (' (' + currentTopic + ')') : '');
     lastComposedFullText =
       'Name: ' + name + '\n' +
       'Phone: ' + fullPhone + '\n\n' +
       msg;
+
+    function buildMailtoHref() {
+      var crlfBody = lastComposedFullText.replace(/\r?\n/g, '\r\n');
+      return 'mailto:' + CONTACT_EMAIL +
+        '?subject=' + encodeURIComponent(subject) +
+        '&body=' + encodeURIComponent(crlfBody);
+    }
 
     function showSent(deliveredViaApi) {
       panelWa.hidden = true;
@@ -324,6 +353,7 @@
         ? 'Your message has been sent to Dr. Sheetal Jain\'s clinic. We will reply gently during clinic hours (Mon\u2013Sat, 10 AM \u2013 1 PM & 5 PM \u2013 8 PM IST).'
         : 'Your consultation note to ' + CONTACT_EMAIL + ' is ready. We reply during clinic hours (Mon\u2013Sat, 10\u20131 & 5\u20138 IST) \u2014 or send it straight on WhatsApp below.';
       sentBox.hidden = false;
+      setTimeout(function () { sentBox.focus(); }, 40);
     }
 
     if (FORM_ENDPOINT) {
@@ -336,17 +366,13 @@
         if (!r.ok) throw new Error('status ' + r.status);
         showSent(true);
       }).catch(function () {
-        window.location.href = 'mailto:' + encodeURIComponent(CONTACT_EMAIL) +
-          '?subject=' + encodeURIComponent(subject) +
-          '&body=' + encodeURIComponent(lastComposedFullText);
+        window.location.href = buildMailtoHref();
         showSent(false);
       }).finally(function () {
         webSend.disabled = false;
       });
     } else {
-      window.location.href = 'mailto:' + encodeURIComponent(CONTACT_EMAIL) +
-        '?subject=' + encodeURIComponent(subject) +
-        '&body=' + encodeURIComponent(lastComposedFullText);
+      window.location.href = buildMailtoHref();
       showSent(false);
     }
   });
@@ -357,11 +383,30 @@
 
   sentCopyBtn.addEventListener('click', function () {
     var text = lastComposedFullText || waMsg.value;
+    function markCopied() {
+      sentCopyBtn.textContent = 'Copied to clipboard \u2713';
+      setTimeout(function () { sentCopyBtn.textContent = 'Copy message details'; }, 2200);
+    }
+    function fallbackCopy() {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        markCopied();
+      } catch (e) {
+        sentCopyBtn.textContent = 'Select & copy from WhatsApp';
+      }
+    }
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () {
-        sentCopyBtn.textContent = 'Copied to clipboard \u2713';
-        setTimeout(function () { sentCopyBtn.textContent = 'Copy message details'; }, 2200);
-      });
+      navigator.clipboard.writeText(text).then(markCopied, fallbackCopy);
+    } else {
+      fallbackCopy();
     }
   });
 
@@ -396,17 +441,18 @@
     if (!trigger) return;
     e.preventDefault();
     var topic = trigger.getAttribute('data-consult-topic') || '';
-    openWidget({ topic: topic, tab: 'wa' });
+    openWidget({ topic: topic, tab: 'wa', opener: trigger });
   });
 
   // Sync default country code subtly when implicit IP geo resolves
-  var GEO_TO_IDX = { IN: 0, US: 1, GB: 2, CA: 3, AU: 4, AE: 5, SG: 6, DE: 7, NZ: 8 };
+  var GEO_TO_IDX = { IN: 0, US: 1, GB: 2, UK: 2, CA: 3, AU: 4, AE: 5, SG: 6, DE: 7, NZ: 8 };
   var ccTouched = false;
   webCc.addEventListener('change', function () { ccTouched = true; });
   function syncCountryFromGeo(geo) {
     if (ccTouched || !geo || !geo.country) return;
     var idx = GEO_TO_IDX[geo.country];
-    if (typeof idx === 'number' && webCc.options[idx]) {
+    if (typeof idx !== 'number') idx = geo.isIndia ? 0 : 9;
+    if (webCc.options[idx]) {
       webCc.selectedIndex = idx;
     }
   }

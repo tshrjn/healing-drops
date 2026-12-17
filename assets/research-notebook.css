@@ -428,6 +428,7 @@ body {
   .holes span { width: 12px; height: 12px; }
   .nb-item { grid-template-columns: 28px minmax(0, 1fr); gap: 4px 10px; }
   .nb-num { font-size: 24px; }
+  .nb-search, .nb-signup input[type="email"] { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }

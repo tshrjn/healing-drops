@@ -11,6 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=DM+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Plus+Jakarta+Sans:wght@500;600&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="assets/research-notebook.css" />
 <link rel="stylesheet" href="assets/consult-widget.css" />
+<script>try{if(localStorage.getItem('hd-mood-dark')==='1'||(localStorage.getItem('hd-mood-dark')===null&&localStorage.getItem('hd-news-theme')==='dark'))document.documentElement.classList.add('dark');}catch(e){}</script>
 </head>
 <body>
 <div class="wrap">
@@ -59,7 +60,7 @@
         <h2 id="su-h">HomeoHeals, daily</h2>
         <p>Every morning at 6 AM IST: fresh homoeopathy news and new PubMed research in your inbox. Free, unsubscribe any time.</p>
       </div>
-      <form id="su-form" method="post" target="_blank" action="https://buttondown.com/api/emails/embed-subscribe/healingdrops">
+      <form id="su-form" method="post" target="_blank" rel="noopener noreferrer" action="https://buttondown.com/api/emails/embed-subscribe/healingdrops">
         <input type="email" name="email" placeholder="you@example.com" required aria-label="Email address" />
         <input type="hidden" name="tag" value="website-research" />
         <button type="submit">Subscribe</button>
@@ -87,20 +88,34 @@
       document.documentElement.classList.toggle('dark', dark);
       if (tog) tog.setAttribute('aria-pressed', dark ? 'true' : 'false');
     }
-    try { applyTheme(localStorage.getItem('hd-mood-dark') === '1'); } catch (e) {}
+    try {
+      var stored = localStorage.getItem('hd-mood-dark');
+      if (stored === null && localStorage.getItem('hd-news-theme') === 'dark') {
+        stored = '1';
+        localStorage.setItem('hd-mood-dark', '1');
+      }
+      applyTheme(stored === '1');
+    } catch (e) {}
     if (tog) {
       tog.addEventListener('click', function () {
         var dark = !document.documentElement.classList.contains('dark');
         applyTheme(dark);
-        try { localStorage.setItem('hd-mood-dark', dark ? '1' : '0'); } catch (e) {}
+        try {
+          localStorage.setItem('hd-mood-dark', dark ? '1' : '0');
+          localStorage.removeItem('hd-news-theme');
+        } catch (e) {}
       });
     }
 
     // Configure Buttondown username
     var u = (window.HD_NEWSLETTER || '').trim();
     var form = document.getElementById('su-form');
-    if (form && /^[A-Za-z0-9_-]+$/.test(u)) {
-      form.action = 'https://buttondown.com/api/emails/embed-subscribe/' + encodeURIComponent(u);
+    if (form) {
+      if (/^[A-Za-z0-9_-]+$/.test(u)) {
+        form.action = 'https://buttondown.com/api/emails/embed-subscribe/' + encodeURIComponent(u);
+      } else {
+        form.hidden = true;
+      }
     }
 
     var list = document.getElementById('feed');
@@ -132,14 +147,15 @@
       }
 
       list.innerHTML = shown.map(function (it, idx) {
+        var href = esc(safeUrl(it.url));
         return (
           '<li class="nb-item">' +
             '<div class="nb-num">' + (idx + 1) + '.</div>' +
             '<div>' +
               '<div class="nb-journal"><strong>' + esc(it.source || 'PubMed') + '</strong><span>' + esc(fmtDate(it.date)) + '</span></div>' +
-              '<a class="nb-title" href="' + safeUrl(it.url) + '" target="_blank" rel="noopener noreferrer">' + esc(it.title) + '</a>' +
+              '<a class="nb-title" href="' + href + '" target="_blank" rel="noopener noreferrer">' + esc(it.title) + '</a>' +
               (it.blurb ? '<p class="nb-blurb">' + esc(it.blurb) + '</p>' : '') +
-              '<div class="nb-actions"><a href="' + safeUrl(it.url) + '" target="_blank" rel="noopener noreferrer">Read source paper</a></div>' +
+              '<div class="nb-actions"><a href="' + href + '" target="_blank" rel="noopener noreferrer">Read source paper</a></div>' +
             '</div>' +
           '</li>'
         );
@@ -150,7 +166,7 @@
       .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
       .then(function (d) {
         items = d.items || [];
-        var dt = d.generated ? new Date(d.generated) : null;
+        var dt = d.updated ? new Date(d.updated) : null;
         upd.textContent = (dt && !isNaN(dt))
           ? ('Updated ' + dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) + ' — ' + items.length + ' papers')
           : (items.length + ' papers');

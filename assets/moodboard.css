@@ -50,6 +50,7 @@
   --blue: #a9c0f5;
   --ochre: #f4d08a;
   --plum: #d4b5ee;
+  --green: #9fe3c6;
   --hl: rgba(159, 227, 198, 0.24);
   --wash: 0%;
   --tl: 14%;
@@ -58,6 +59,9 @@
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
+html { overflow-x: clip; }
+:focus-visible { outline: 2.5px solid var(--royal); outline-offset: 3px; }
+.dark :focus-visible { outline-color: var(--mint); }
 
 body {
   background-color: var(--bg);
@@ -340,18 +344,23 @@ body {
 .chip:hover { transform: rotate(-2deg); }
 .chip i {
   font-style: normal;
-  padding: 0 6px;
-  margin-left: 4px;
-  border-radius: 40% 55% 45% 60% / 60% 40% 55% 45%;
-  background: color-mix(in srgb, var(--w, var(--mint)) 52%, transparent);
+  padding: 1px 6px;
+  margin-left: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--w, var(--mint)) 36%, var(--paper));
+  color: var(--fg);
+}
+.dark .chip i {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--fg);
 }
 .chip.on {
   background: var(--fg);
   color: var(--bg);
 }
 .chip.on i {
-  background: color-mix(in srgb, var(--w, var(--mint)) 75%, transparent);
-  color: #151917;
+  background: var(--bg);
+  color: var(--fg);
 }
 .sources-row {
   display: flex;
@@ -495,8 +504,6 @@ body {
 .pin.featured .pin-title {
   font-size: clamp(19.5px, 2vw, 22px);
 }
-  font-size: clamp(25px, 2.5vw, 29px);
-}
 
 .pin-note {
   margin: 0 0 12px;
@@ -607,6 +614,7 @@ body {
   transition: transform 0.15s ease;
 }
 .pin-signup button:hover { transform: rotate(-1deg); }
+.dark .pin-signup button { color: #14211c; }
 
 .empty-state {
   margin: 48px auto;
@@ -670,4 +678,10 @@ body {
   .brand .brand-mark { height: 32px; }
   .brand .brand-wordmark { height: 18px; }
   .chip { font-size: 15.5px; padding: 6px 10px; }
+  .search-wrap input,
+  .pin-signup input[type="email"] { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+  .pin:hover, .pin-signup button:hover, .chip:hover, .nav-cta:hover { transform: none !important; }
 }

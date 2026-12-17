@@ -562,11 +562,16 @@
     line-height: 1;
     color: var(--navy);
     white-space: nowrap;
+    min-width: 78px;
+    text-align: right;
+    opacity: 0;
+    transition: opacity 0.2s ease;
   }
+  .consult-price.is-ready { opacity: 1; }
   .consult-badge {
     font-family: var(--font-mono);
     font-size: 12.5px;
-    color: var(--green);
+    color: #0e632c;
     background: var(--green-soft);
     padding: 5px 11px;
     border-radius: 999px;
@@ -970,6 +975,7 @@
     .journey-grid,
     .pillars-grid { grid-template-columns: 1fr; }
     .consult-top { flex-direction: column; gap: 8px; }
+    .hpin-signup input[type="email"] { font-size: 16px; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation: none !important; }
@@ -1001,6 +1007,7 @@
       </div>
     </header>
 
+    <main>
     <section class="hero" aria-labelledby="hero-h">
       <div>
         <p class="cred-line">Dr. Sheetal Jain &mdash; BHMS (NHMC, Delhi), MD (NHMC, Lucknow)</p>
@@ -1025,7 +1032,7 @@
           <figcaption class="polaroid-caption">open 10&ndash;1 and 5&ndash;8</figcaption>
           <p class="polaroid-sub">North Delhi &amp; online video</p>
         </figure>
-        <p class="margin-note" aria-label="Sunday closed">closed Sundays!</p>
+        <p class="margin-note">closed Sundays!</p>
       </div>
     </section>
   </div>
@@ -1070,7 +1077,7 @@
         <span class="hpin-tape" aria-hidden="true"></span>
         <h3>Get HomeoHeals in your inbox</h3>
         <p>Free daily digest from Healing Drops. Unsubscribe any time.</p>
-        <form id="hh-form" method="post" target="_blank" action="https://buttondown.com/api/emails/embed-subscribe/healingdrops">
+        <form id="hh-form" method="post" target="_blank" rel="noopener noreferrer" action="https://buttondown.com/api/emails/embed-subscribe/healingdrops">
           <input type="email" name="email" placeholder="you@example.com" required aria-label="Email address" />
           <input type="hidden" name="tag" value="website-home" />
           <button type="submit">Subscribe</button>
@@ -1097,7 +1104,7 @@
             <h3>Online video consultation</h3>
             <p class="consult-sub" data-online-duration>60 min video consultation</p>
           </div>
-          <div class="consult-price" data-online-price aria-live="polite">&#8377;1,000</div>
+          <div class="consult-price" data-online-price></div>
         </div>
         <ul class="consult-list">
           <li>60 minutes one-on-one on video call with Dr. Sheetal Jain herself.</li>
@@ -1296,6 +1303,7 @@
     </div>
   </div>
 </section>
+</main>
 
 <footer class="site-footer">
   <div class="wrap foot-inner">
@@ -1333,8 +1341,12 @@
     // Configure Buttondown signup form if configured
     var u = (window.HD_NEWSLETTER || '').trim();
     var form = document.getElementById('hh-form');
-    if (form && /^[A-Za-z0-9_-]+$/.test(u)) {
-      form.action = 'https://buttondown.com/api/emails/embed-subscribe/' + encodeURIComponent(u);
+    if (form) {
+      if (/^[A-Za-z0-9_-]+$/.test(u)) {
+        form.action = 'https://buttondown.com/api/emails/embed-subscribe/' + encodeURIComponent(u);
+      } else {
+        form.hidden = true;
+      }
     }
 
     // Hydrate "Today on HomeoHeals" with 3 live pins from data/news.json + data/research.json
@@ -1388,8 +1400,11 @@
           '<span class="hpin-tag">' + esc(p.tag) + '</span>';
         frag.appendChild(a);
       });
-      frag.appendChild(signupCard);
-      container.replaceChildren(frag);
+      // Replace only the 3 sibling pins before signupCard so typing inside #hh-card is never blurred
+      while (container.firstChild && container.firstChild !== signupCard) {
+        container.removeChild(container.firstChild);
+      }
+      container.insertBefore(frag, signupCard);
     });
   })();
 </script>
