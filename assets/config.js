@@ -11,6 +11,6 @@ window.HD_FORM_ENDPOINT = "";
 
 // Implicit online video consultation fee schedule (selected silently by visitor IP country)
 window.HD_ONLINE_FEES = {
-  IN:   { amount: "\u20B91,000", plain: "Rs 1,000", duration: "60 min video consultation" },
-  INTL: { amount: "$150",        plain: "$150",     duration: "60 min video consultation" }
+  IN:   { amount: "\u20B91,000", plain: "Rs 1,000", duration: "60 min on Google Meet" },
+  INTL: { amount: "$150",        plain: "$150",     duration: "60 min on Google Meet" }
 };
