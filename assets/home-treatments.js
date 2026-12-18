@@ -147,13 +147,8 @@
       name.className = 'cond-card-name';
       name.textContent = item.label;
 
-      var cue = document.createElement('span');
-      cue.className = 'cond-card-cue';
-      cue.textContent = 'Tap to read';
-
       a.appendChild(imgBox);
       a.appendChild(name);
-      a.appendChild(cue);
       rail.appendChild(a);
 
       currentCards.push({

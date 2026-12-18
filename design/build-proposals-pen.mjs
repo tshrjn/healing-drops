@@ -11,6 +11,9 @@ import { build as p01 } from './scripts/p01-apothecary-daylight.mjs';
 import { build as p02 } from './scripts/p02-botanical-atelier.mjs';
 import { build as p03 } from './scripts/p03-living-sketchbook.mjs';
 import { build as p04 } from './scripts/p04-pouring-spots.mjs';
+import { build as p05 } from './scripts/p05-about-and-video.mjs';
+import { build as p06 } from './scripts/p06-hero-stories-treatments.mjs';
+import { build as p07 } from './scripts/p07-healing-stories.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -22,6 +25,9 @@ const proposals = [
   ['02', '02-botanical-atelier', p02],
   ['03', '03-living-sketchbook', p03],
   ['04', '04-pouring-diagram-spots', p04],
+  ['05', '05-about-and-video-proposals', p05],
+  ['06', '06-hero-stories-and-treatments-proposals', p06],
+  ['07', '07-healing-stories-proposals', p07],
 ];
 
 for (const [code, slug, build] of proposals) {
