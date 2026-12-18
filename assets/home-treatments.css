@@ -179,9 +179,10 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   text-align: center;
-  gap: 11px;
-  padding: 22px 14px 16px;
+  gap: 12px;
+  padding: 24px 14px 20px;
   border-radius: 18px;
   background: var(--card);
   border: 1.5px solid var(--rule-strong);
@@ -196,7 +197,7 @@
 }
 .cond-card:hover,
 .cond-card:focus-visible {
-  transform: translateY(-4px);
+  transform: translateY(-5px) scale(1.02);
   border-color: var(--green);
   box-shadow: 0 18px 34px -20px rgba(20, 33, 61, 0.34);
 }
@@ -205,8 +206,8 @@
   pointer-events: none;
 }
 .cond-card-img {
-  width: 76px;
-  height: 76px;
+  width: 80px;
+  height: 80px;
   display: grid;
   place-items: center;
   border-radius: 16px;
@@ -216,11 +217,11 @@
   transition: transform 0.22s ease;
 }
 .cond-card:hover .cond-card-img {
-  transform: scale(1.06);
+  transform: scale(1.08);
 }
 .cond-card-img img {
-  width: 60px;
-  height: 60px;
+  width: 64px;
+  height: 64px;
   object-fit: contain;
   display: block;
 }
@@ -230,17 +231,6 @@
   font-size: 16.5px;
   line-height: 1.24;
   color: var(--navy);
-}
-.cond-card-cue {
-  margin-top: auto;
-  font-family: var(--font-body);
-  font-style: italic;
-  font-size: 13.5px;
-  color: var(--muted);
-  transition: color 0.16s ease;
-}
-.cond-card:hover .cond-card-cue {
-  color: var(--green);
 }
 
 /* End-cap "See all 37" card inside the carousel */
