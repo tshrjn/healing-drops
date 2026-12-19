@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-18T00:44:23Z",
+ "updated": "2026-12-19T00:44:57Z",
  "items": [
   {
    "title": "Assessment of the Likelihood Ratio of the Medicines under the Rubric \"Pain-Knee-Ascending Upstairs, On\" in Kent's Repertory.",
@@ -384,6 +384,14 @@
    "date": "2026-02-20T00:00:00Z",
    "blurb": "IntroductionHomeopathic treatments for hypothyroidism have shown clinical efficacy in reducing dependency on levothyroxine, but there is no reported activation of thyroxine (T4) or reduction in thyroid-stimulating hormone (TSH) in animal models. In crude form, somatostatin...",
    "first_seen": "2026-12-06T20:49:15Z"
+  },
+  {
+   "title": "Combining Order and Consistency Effects in Two-Sided Messages on the Non-Effectiveness of Homeopathy.",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/41677466/",
+   "source": "Personality & social psychology bulletin",
+   "date": "2026-02-12T00:00:00Z",
+   "blurb": "How do people whose beliefs conflict with the scientific consensus respond to two-sided messages that communicate both the belief-challenging consensus and isolated belief-affirming findings? Across three experiments (Ntotal = 1,124), we gave homeopathy supporters...",
+   "first_seen": "2026-12-19T00:44:57Z"
   }
  ]
 }

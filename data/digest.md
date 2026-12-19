@@ -1,16 +1,15 @@
+## New research
+
+- [Combining Order and Consistency Effects in Two-Sided Messages on the Non-Effectiveness of Homeopathy.](https://pubmed.ncbi.nlm.nih.gov/41677466/) (Personality & social psychology bulletin)
+  How do people whose beliefs conflict with the scientific consensus respond to two-sided messages that communicate both the belief-challenging consensus and isolated belief-affirming findings? Across three experiments (Ntotal = 1,124), we gave homeopathy supporters...
 
 ## In the news
 
-- [Bengal medical colleges to get homeopathy outdoor clinics](https://news.google.com/rss/articles/CBMiowFBVV95cUxPaEtaX2E4cGRJMDdKbGZnR052eE9wS1EzZFRfWXdzWHhXTnFHb3l2RWUyRm91SWdxcmxNcGNPRlZ3dTVUanFscHhBQnJrLXFGT2dqWmZ6SjdZM1BoZ2p4UWtieGJqMDk1bWNyM0VSTFQwZmx1OHh1THA0Z0JCWDdjbEdteG1jUGlzNVBUajQwanpXcWRFWkxqcV9vVUVpem9qZTc00gGoAUFVX3lxTE9Ka2ZxNHp4bEpWNlBtVFdzQkFPQ1FrOWVQM3puRkRiUnFGV1ZiWHk1ZWVtX0JhMmN6M2RKdFBhVkxyMDNnWXZHb1VFXzFhT0VzZDFMc25JNENraFRVZk1qRVdIWktFdS05QVQ4bEExUVR4WXJybHFQc25Ta2ZXa1llYUNQQlhQdHlZZ0VPb2ZwdlZhWER0V0wyMldKcGZtb3BvT1YwTzU5RA?oc=5) (MillenniumPost)
-- [Exemplary Homoeopathic Treatment Of MND Gets Dr. A.K. Gupta Star Excellence Award](https://news.google.com/rss/articles/CBMiqwFBVV95cUxQd2gzYzhrRkxQcHFlYkl3dnhaT1czeWtJRV9XZkRSTnpsUm5vUTh2aEdHNk9YdUZGakIwS01ubVZzcl9LY1QwYlJxUl9EaHpnbTB1Rm9vY3JtNEFoY0dkTTRHRVpGTGNzWnMtOEVRM1MzNXAya0xDY25WRmdXZFpTYW0wT01jTVM4NDZjdDdMYTlkYXBNM0NNazNZUXkxOXRzYWgwSWQzX0RNUG8?oc=5) (Sarkaritel.com)
-- [Research into Homeopathy (2026)](https://hpathy.com/homeopathy-papers/research-into-homeopathy-2026/) (Hpathy)
-- [Homeopathy Updated by Terje Wulfsberg – reviewed by Vatsala Sperling](https://hpathy.com/book-reviews/homeopathy-updated-by-terje-wulfsberg-reviewed-by-vatsala-sperling/) (Hpathy)
-- [Fish Remedies in Homeopathy by Dr. Jonathan Hardy – reviewed by Vatsala Sperling](https://hpathy.com/book-reviews/fish-remedies-in-homeopathy-by-dr-jonathan-hardy-reviewed-by-vatsala-sperling/) (Hpathy)
-- [Homoeopathic Approach to Trigeminal Neuralgia](https://hpathy.com/homeopathy-papers/homoeopathic-approach-to-trigeminal-neuralgia/) (Hpathy)
-- [When the Patient Began to Speak: A Long-Term Homeopathic Case with Schizophrenia and Hallucinations](https://hpathy.com/clinical-cases/when-the-patient-began-to-speak-a-long-term-homeopathic-case-with-schizophrenia-and-hallucinations/) (Hpathy)
-- [Therapeutics of Iron Deficiency Anaemia – A Homeopathic Perspective](https://hpathy.com/homeopathy-papers/therapeutics-of-iron-deficiency-anaemia-a-homeopathic-perspective/) (Hpathy)
-- [An Elderly Female with Fracture of Skull – Left Orbital and Left Maxillary Sinus Fractures, Managed with Homeopathic Medicines](https://hpathy.com/clinical-cases/an-elderly-female-with-fracture-of-skull-left-orbital-and-left-maxillary-sinus-fractures-managed-with-homeopathic-medicines/) (Hpathy)
-- [United We Stand, Divided We Fall A Historical Reflection and an Appeal for One Strong National Professional Organisation for Indian Homoeopathy](https://hpathy.com/homeopathy-papers/united-we-stand-divided-we-fall-a-historical-reflection-and-an-appeal-for-one-strong-national-professional-organisation-for-indian-homoeopathy/) (Hpathy)
+- [Homoeopathy OPD services to start at all Govt Medical Colleges: Minister Sharadwat Mukherjee](https://news.google.com/rss/articles/CBMi4gFBVV95cUxNVWI4dmpPem1RbjBCTW9Nb2pLcVFwQWhsWHY0NGRNOTdRYUVjUHFXRXhvWUdocUg0QnRaT2hRLWZJdTkyMzJacl9wbC10RHNVWTh1Sl9BZU9rMnE4a1BEQzVVcloyZ01UZ2ZYTXNfNkt0ajZOUUlmbjN3dE05Smx6czMzLXBsckpIbE90YVdZa2REVUNIN3l1a2FzM0E3Q3QweDZFaWNMWW1oUHN6TGtrZnBwVWhIU1lOR2Zlb1FkdjA0VDRtSnMxOFBwSm9TN29pcUhTbFhQLXRfVHU3MWpGclNn0gHnAUFVX3lxTE1BUDNzcWpSOHV2M05CYlhmSkd2a3VDak94R0F5emZpbGVzdE9mMVo4YTM5bkZ4MkktcWZXUDV2Mnh1Z0dheV9jcVVOU1liZzExU1hDYkR3TEp0RDQ2WEE3OXNTcm9taHBPYloxbmdBa3dUbzV3SmlxcGZBcklOQ2lFdVFQaFZNS05FTS1QM21QeHJVVEZJRzkwUlVkaVZ4b1ZSdzdna3pTWEZHQjgzSTBaNkNfVldmVHRzTE1sa3hGQ1VNejR0OTNZaHVjVzJDdS01b2ZteDVLWGI1Z0F3ai1oSFExYjA5bw?oc=5) (Medical Dialogues)
+- [Homeopathy for Everyone December 2026](https://hpathy.com/journal/homeopathy-for-everyone-december-2026/) (Hpathy)
+- [When Expression Fails: Individualized Homeopathic Management of a Child with Down Syndrome](https://hpathy.com/clinical-cases/when-expression-fails-individualized-homeopathic-management-of-a-child-with-down-syndrome/) (Hpathy)
+- [Ayurveda, Homeopathy hospitals at Sannidhanam give relief to thousands of Sabarimala pilgrims](https://news.google.com/rss/articles/CBMi1gFBVV95cUxNbHZDUUl1NW9rVmZtSGROZkxmQ2VEeEdlZDNFYzdmcGxkMkh3UkY5Ti0tTWllR3pqOWMtVXYtSWlZTGl5NHFfVnREUHg0UDNQa2NXenlQU0xTSm1mNXRNeGY0N2F2Z2NxeC1QallGX0swN0JDTnA0RkR0SXoxNlFYU3pYaFpoajhRZnF6UjQ4akF0UUtjRzZyTmtHTTNGRTZONTdHQ05QU2tzdlNIMWg2cEQwOTFxVDNsNU9qdWdqQkJvRTdYaU96Q1NxMTBsSHhmajRHRmFn?oc=5) (Press Trust of India)
+- [Probe body finds homeopathic college authorities’ indifference](https://news.google.com/rss/articles/CBMib0FVX3lxTE1MbGdudkNveDZjQkplVWFYZl9qZzcyT25jRXRCMTBjVDlsV19ULVBXZ2xIQmozVVRUUUFwOFVfZXZuYV9RaTdEQ2hYVktqeG1sb0RpdnVQd2FmTVk3aEk4NFJValhPd1FTNWp4Y3NSUQ?oc=5) (New Age BD)
 
 ---
 Curated links, not medical advice. Please consult a qualified doctor about your health.
