@@ -14,6 +14,7 @@ import { build as p04 } from './scripts/p04-pouring-spots.mjs';
 import { build as p05 } from './scripts/p05-about-and-video.mjs';
 import { build as p06 } from './scripts/p06-hero-stories-treatments.mjs';
 import { build as p07 } from './scripts/p07-healing-stories.mjs';
+import { build as p08 } from './scripts/p08-stories-sketchbook-v2.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -28,6 +29,7 @@ const proposals = [
   ['05', '05-about-and-video-proposals', p05],
   ['06', '06-hero-stories-and-treatments-proposals', p06],
   ['07', '07-healing-stories-proposals', p07],
+  ['08', '08-stories-sketchbook-v2', p08],
 ];
 
 for (const [code, slug, build] of proposals) {
