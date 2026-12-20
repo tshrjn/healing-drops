@@ -17,7 +17,7 @@
     thyroidism:                { id: 'thyroidism',                label: 'Thyroidism',                  img: 'assets/treatments/thyroid-300x300.png' },
     dermatitis:                { id: 'dermatitis',                label: 'Eczema / Dermatitis',         img: 'assets/treatments/dermatitis-300x300.png' },
     asthma:                    { id: 'asthma',                    label: 'Asthma',                      img: 'assets/treatments/asthma-300x300.png' },
-    pcos:                      { id: 'pcos',                      label: 'PCOS',                        img: 'assets/treatments/ovarian-cancer-300x300.png' },
+    pcos:                      { id: 'pcos',                      label: 'PCOS / PMOS',                 img: 'assets/treatments/ovarian-cancer-300x300.png' },
     anxiety:                   { id: 'anxiety',                   label: 'Anxiety',                     img: 'assets/treatments/fear-300x300.png' },
     rheumatoidarthritis:       { id: 'rheumatoidarthritis',       label: 'Rheumatoid Arthritis',        img: 'assets/treatments/symptoms-300x300.png' },
     crohnsdisease:             { id: 'crohnsdisease',             label: "Crohn's Disease",             img: 'assets/treatments/intestine-1-300x300.png' },
@@ -33,18 +33,19 @@
     adhd:                      { id: 'adhd',                      label: 'ADHD',                        img: 'assets/treatments/adhd-300x300.png' },
     alzheimersdisease:         { id: 'alzheimersdisease',         label: "Alzheimer's Disease",         img: 'assets/treatments/confusion-300x300.png' },
     parkinsonsdisease:         { id: 'parkinsonsdisease',         label: "Parkinson's Disease",         img: 'assets/treatments/nerves-300x300.png' },
-    pneumonia:                 { id: 'pneumonia',                 label: 'Pneumonia',                   img: 'assets/treatments/difficulty-breathing-300x300.png' },
-    tuberculosis:              { id: 'tuberculosis',              label: 'Tuberculosis',                img: 'assets/treatments/tuberculosis-300x300.png' },
+    // pneumonia:              { id: 'pneumonia',                 label: 'Pneumonia',                   img: 'assets/treatments/difficulty-breathing-300x300.png' },
+    // tuberculosis:           { id: 'tuberculosis',              label: 'Tuberculosis',                img: 'assets/treatments/tuberculosis-300x300.png' },
     femalereproductivediseases:{ id: 'femalereproductivediseases',label: 'Women\u2019s Health',         img: 'assets/treatments/uterus-300x300.png' },
     pelvicinflammatorydisease: { id: 'pelvicinflammatorydisease', label: 'Pelvic Inflammatory Disease', img: 'assets/treatments/uterus-1-300x300.png' },
     urinarytractinfection:     { id: 'urinarytractinfection',     label: 'Urinary Tract Infection',     img: 'assets/treatments/urinary-tract-infection-300x300.png' },
-    stone:                     { id: 'stone',                     label: 'Kidney Stones',               img: 'assets/treatments/stones-300x300.png' },
+    stone:                     { id: 'stone',                     label: 'Renal Stone',                 img: 'assets/treatments/stones-300x300.png' },
     ulcerativecolitis:         { id: 'ulcerativecolitis',         label: 'Ulcerative Colitis',          img: 'assets/treatments/intestine-2-300x300.png' },
     haemorrhoids:              { id: 'haemorrhoids',              label: 'Haemorrhoids (Piles)',        img: 'assets/treatments/digestive-system-300x300.png' },
     pepticulcer:               { id: 'pepticulcer',               label: 'Peptic Ulcer',                img: 'assets/treatments/gastric-1-300x300.png' },
     hernia:                    { id: 'hernia',                    label: 'Hernia',                      img: 'assets/treatments/intestine-1-300x300.png' },
-    hepatitis:                 { id: 'hepatitis',                 label: 'Hepatitis',                   img: 'assets/treatments/hepatitis-300x300.png' },
-    jaundice:                  { id: 'jaundice',                  label: 'Jaundice',                    img: 'assets/treatments/jaundice-300x300.png' }
+    livercirrhosis:            { id: 'livercirrhosis',            label: 'Liver ailments',              img: 'assets/treatments/liver-300x300.png' }
+    // hepatitis:              { id: 'hepatitis',                 label: 'Hepatitis',                   img: 'assets/treatments/hepatitis-300x300.png' },
+    // jaundice:               { id: 'jaundice',                  label: 'Jaundice',                    img: 'assets/treatments/jaundice-300x300.png' }
   };
 
   var GROUPS = {
@@ -52,9 +53,9 @@
     chronic:     ['thyroidism', 'rheumatoidarthritis', 'diabetes', 'hypertension', 'anaemia', 'hypotension', 'varicoseveins'],
     skin:        ['dermatitis', 'urticaria', 'vitiligo', 'warts'],
     lifestyle:   ['anxiety', 'headache', 'adhd', 'alzheimersdisease', 'parkinsonsdisease'],
-    respiratory: ['asthma', 'pneumonia', 'tuberculosis'],
+    respiratory: ['asthma' /*, 'pneumonia', 'tuberculosis' */],
     womens:      ['pcos', 'femalereproductivediseases', 'pelvicinflammatorydisease', 'urinarytractinfection', 'stone'],
-    digestive:   ['crohnsdisease', 'ulcerativecolitis', 'haemorrhoids', 'pepticulcer', 'hernia', 'hepatitis', 'jaundice']
+    digestive:   ['crohnsdisease', 'ulcerativecolitis', 'haemorrhoids', 'pepticulcer', 'hernia', 'livercirrhosis' /*, 'hepatitis', 'jaundice' */]
   };
 
   // Lazily load & parse #cond-archive from same-origin treatments.html once
@@ -159,12 +160,12 @@
       });
     });
 
-    // Append end-cap "See all 37" card
+    // Append end-cap "See all 31" card
     var allCard = document.createElement('a');
     allCard.className = 'cond-card-all';
     allCard.href = 'treatments.html';
     allCard.innerHTML =
-      '<span class="cond-card-all-num">37</span>' +
+      '<span class="cond-card-all-num">31</span>' +
       '<span class="cond-card-all-label">See all treatments</span>' +
       '<span class="cond-card-all-sub">Browse full guide &rarr;</span>';
     rail.appendChild(allCard);
