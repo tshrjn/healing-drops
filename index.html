@@ -267,18 +267,38 @@
     pointer-events: none;
   }
   .polaroid-photo {
-    background: var(--green-soft);
+    position: relative;
+    background: linear-gradient(180deg, #e3ecd6 0%, #f3efdf 62%, #e9e1c8 100%);
     aspect-ratio: 1 / 0.92;
-    display: grid;
-    place-items: center;
-    padding: 28px;
     border-radius: 2px;
+    overflow: hidden;
   }
-  .polaroid-photo img {
-    width: 68%;
-    max-width: 190px;
-    height: auto;
-    display: block;
+  .polaroid-photo .pouring-bottle {
+    top: 8%;
+    width: 51%;
+  }
+  .polaroid-photo.is-playing .pouring-bottle {
+    animation: hd-tilt 6.8s ease-in-out infinite;
+  }
+  .polaroid-photo.is-playing .pour-drop {
+    animation: hd-hero-drop 3.4s cubic-bezier(0.32, 0, 0.67, 0) infinite;
+  }
+  .polaroid-photo.is-playing .pour-drop.d2 { animation-delay: 0.68s; }
+  .polaroid-photo.is-playing .pour-drop.d3 { animation-delay: 1.36s; }
+  .polaroid-photo.is-playing .pour-drop.d4 { animation-delay: 2.04s; }
+  .polaroid-photo.is-playing .pour-drop.d5 { animation-delay: 2.72s; }
+  .polaroid-photo.is-playing .pour-ring {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: hd-ripple 3.4s ease-out infinite;
+  }
+  .polaroid-photo.is-playing .pour-ring.r2 { animation-delay: 0.85s; }
+  .polaroid-photo.is-playing .pour-ring.r3 { animation-delay: 1.7s; }
+  @keyframes hd-hero-drop {
+    0%   { transform: translateY(-6px); opacity: 0; }
+    16%  { opacity: 0.95; }
+    84%  { opacity: 0.72; }
+    100% { transform: translateY(72px); opacity: 0; }
   }
   .polaroid-caption {
     margin-top: 16px;
@@ -1191,8 +1211,21 @@
       <div class="polaroid-stage">
         <figure class="polaroid">
           <span class="polaroid-tape" aria-hidden="true"></span>
-          <div class="polaroid-photo">
-            <img src="assets/logo-mark.svg" alt="Healing Drops bottle emblem" />
+          <div class="polaroid-photo" id="hero-pouring-photo">
+            <span class="pouring-beam b1" aria-hidden="true"></span>
+            <span class="pouring-beam b2" aria-hidden="true"></span>
+            <img class="pouring-bottle" src="assets/logo-mark.svg" alt="Healing Drops bottle emblem" />
+            <svg class="pouring-svg" viewBox="0 0 360 331" fill="none" aria-hidden="true">
+              <ellipse cx="235" cy="304" rx="116" ry="18" fill="#13803a" fill-opacity="0.08" />
+              <ellipse class="pour-ring r1" cx="235" cy="304" rx="78" ry="13" stroke="#13803a" stroke-width="1.2" stroke-opacity="0.72" />
+              <ellipse class="pour-ring r2" cx="235" cy="304" rx="55" ry="9.5" stroke="#13803a" stroke-width="1.2" stroke-opacity="0.58" />
+              <ellipse class="pour-ring r3" cx="235" cy="304" rx="32" ry="5.5" stroke="#13803a" stroke-width="1.2" stroke-opacity="0.45" />
+              <circle class="pour-drop d1" cx="235" cy="210" r="4.6" fill="#13803a" />
+              <circle class="pour-drop d2" cx="235" cy="224" r="4.0" fill="#13803a" fill-opacity="0.86" />
+              <circle class="pour-drop d3" cx="235" cy="239" r="3.4" fill="#13803a" fill-opacity="0.68" />
+              <circle class="pour-drop d4" cx="235" cy="254" r="3.0" fill="#13803a" fill-opacity="0.48" />
+              <circle class="pour-drop d5" cx="235" cy="270" r="2.6" fill="#13803a" fill-opacity="0.3" />
+            </svg>
           </div>
           <figcaption class="polaroid-caption">open 10&ndash;1 and 5&ndash;8</figcaption>
           <p class="polaroid-sub">North Delhi &amp; online video</p>
@@ -1576,22 +1609,24 @@
 <script src="assets/geo-pricing.js"></script>
 <script>
   (function () {
-    // Viewport-gated pouring-globule loop in the closing Visit/Footer crest (ARC discipline)
-    var arch = document.getElementById('footer-pouring-arch');
-    if (arch && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // Viewport-gated pouring-globule loops (hero Polaroid + closing Visit/Footer crest)
+    var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    ['hero-pouring-photo', 'footer-pouring-arch'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el || reducedMotion) return;
       var inView = false;
-      function syncArch() { arch.classList.toggle('is-playing', inView && !document.hidden); }
+      function sync() { el.classList.toggle('is-playing', inView && !document.hidden); }
       if ('IntersectionObserver' in window) {
         new IntersectionObserver(function (entries) {
           inView = Boolean(entries[0] && entries[0].isIntersecting);
-          syncArch();
-        }, { threshold: 0.25 }).observe(arch);
+          sync();
+        }, { threshold: 0.25 }).observe(el);
       } else {
         inView = true;
-        syncArch();
+        sync();
       }
-      document.addEventListener('visibilitychange', syncArch);
-    }
+      document.addEventListener('visibilitychange', sync);
+    });
 
     // Configure Buttondown signup form if configured
     var u = (window.HD_NEWSLETTER || '').trim();
