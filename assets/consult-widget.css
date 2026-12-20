@@ -508,6 +508,7 @@
   color: var(--cw-muted);
   padding-top: 2px;
 }
+.hd-alt-row[hidden] { display: none; }
 .hd-alt-link {
   border: 0;
   background: none;

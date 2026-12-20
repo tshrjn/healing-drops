@@ -93,14 +93,12 @@
             '<div>' +
               '<div class="hd-field-head">' +
                 '<label class="hd-label" for="hd-wa-msg">Your note</label>' +
-                '<span class="hd-edit-hint" id="hd-edit-hint">Tap to edit in place</span>' +
               '</div>' +
               '<textarea class="hd-textarea" id="hd-wa-msg" rows="6" aria-label="Reach out message for WhatsApp"></textarea>' +
             '</div>' +
             '<button type="button" class="hd-send-btn hd-send-wa" id="hd-wa-send">' + WA_SM_SVG + 'Send on WhatsApp</button>' +
-            '<div class="hd-alt-row">' +
-              '<button type="button" class="hd-reset-btn" id="hd-wa-reset" hidden>Reset template</button>' +
-              '<button type="button" class="hd-alt-link" id="hd-switch-web">Use Contact form &rarr;</button>' +
+            '<div class="hd-alt-row" id="hd-wa-alt" hidden>' +
+              '<button type="button" class="hd-reset-btn" id="hd-wa-reset">Reset template</button>' +
             '</div>' +
           '</div>' +
 
@@ -124,7 +122,6 @@
             '<button type="submit" class="hd-send-btn hd-send-mail" id="hd-web-send">' + MAIL_SM_SVG + 'Send Message</button>' +
             '<div class="hd-alt-row">' +
               '<span>Private &amp; confidential</span>' +
-              '<button type="button" class="hd-alt-link" id="hd-switch-wa">Switch to WhatsApp &rarr;</button>' +
             '</div>' +
           '</form>' +
 
@@ -177,7 +174,7 @@
   var waMsg = root.querySelector('#hd-wa-msg');
   var waSend = root.querySelector('#hd-wa-send');
   var waReset = root.querySelector('#hd-wa-reset');
-  var editHint = root.querySelector('#hd-edit-hint');
+  var waAlt = root.querySelector('#hd-wa-alt');
 
   var webName = root.querySelector('#hd-web-name');
   var webCc = root.querySelector('#hd-web-cc');
@@ -249,8 +246,7 @@
         userEdited = false;
         waMsg.value = currentDefault;
         webMsg.value = currentDefault;
-        waReset.hidden = true;
-        editHint.textContent = 'Tap to edit in place';
+        if (waAlt) waAlt.hidden = true;
       }
     }
   }
@@ -299,14 +295,12 @@
   // Keep message synced between WhatsApp & Contact tabs
   waMsg.addEventListener('input', function () {
     userEdited = waMsg.value.trim() !== currentDefault.trim();
-    waReset.hidden = !userEdited;
-    editHint.textContent = userEdited ? 'Personalized' : 'Tap to edit in place';
+    if (waAlt) waAlt.hidden = !userEdited;
     webMsg.value = waMsg.value;
   });
   webMsg.addEventListener('input', function () {
     userEdited = webMsg.value.trim() !== currentDefault.trim();
-    waReset.hidden = !userEdited;
-    editHint.textContent = userEdited ? 'Personalized' : 'Tap to edit in place';
+    if (waAlt) waAlt.hidden = !userEdited;
     waMsg.value = webMsg.value;
   });
 
@@ -314,9 +308,8 @@
     userEdited = false;
     waMsg.value = currentDefault;
     webMsg.value = currentDefault;
-    waReset.hidden = true;
-    editHint.textContent = 'Tap to edit in place';
-    waMsg.focus();
+    if (waAlt) waAlt.hidden = true;
+    safeFocus(waMsg);
   });
 
   function launchWhatsApp(text) {
@@ -453,8 +446,6 @@
   segBtns.forEach(function (b) {
     b.addEventListener('click', function () { setTab(b.dataset.tab); });
   });
-  root.querySelector('#hd-switch-web').addEventListener('click', function () { setTab('web'); });
-  root.querySelector('#hd-switch-wa').addEventListener('click', function () { setTab('wa'); });
 
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && isOpen()) {
