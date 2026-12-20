@@ -198,6 +198,29 @@
   var lastComposedFullText = '';
   var lastOpener = null;
   var isCoarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  var hashDismissed = false;
+  var suppressNextHashOpen = false;
+
+  function isTouchViewport() {
+    return isCoarsePointer || (window.innerWidth && window.innerWidth <= 768);
+  }
+
+  function safeFocus(el) {
+    if (!el || typeof el.focus !== 'function') return;
+    try { el.focus({ preventScroll: true }); }
+    catch (e) { try { el.focus(); } catch (e2) {} }
+  }
+
+  function parseContactHash(raw) {
+    var h = (raw == null ? (window.location.hash || '') : String(raw))
+      .replace(/^#/, '')
+      .trim()
+      .replace(/\/+$/, '')
+      .toLowerCase();
+    if (h === 'contact' || h === 'contact-wa') return 'wa';
+    if (h === 'contact-form') return 'web';
+    return '';
+  }
 
   waMsg.value = currentDefault;
   webMsg.value = currentDefault;
@@ -218,7 +241,7 @@
     webErr.hidden = true;
     if (tab === 'web') {
       webMsg.value = waMsg.value;
-      if (!isCoarsePointer) setTimeout(function () { webName.focus(); }, 60);
+      if (!isTouchViewport()) setTimeout(function () { safeFocus(webName); }, 60);
     } else {
       if (webMsg.value.trim()) {
         waMsg.value = webMsg.value;
@@ -234,6 +257,7 @@
 
   function openWidget(opts) {
     opts = opts || {};
+    hashDismissed = false;
     lastOpener = opts.opener || document.activeElement || fab;
     if (opts.topic !== undefined && (!userEdited || opts.topic !== currentTopic)) {
       currentTopic = opts.topic || '';
@@ -251,19 +275,25 @@
     root.classList.add('is-open');
     fab.setAttribute('aria-expanded', 'true');
     chat.setAttribute('aria-hidden', 'false');
-    if ((!opts.tab || opts.tab === 'wa') && !isCoarsePointer) {
-      setTimeout(function () { waMsg.focus(); }, 220);
+    if ((!opts.tab || opts.tab === 'wa') && !isTouchViewport() && !opts.skipFocus) {
+      setTimeout(function () { safeFocus(waMsg); }, 220);
     }
   }
 
   function closeWidget() {
     var target = (lastOpener && document.contains(lastOpener) && lastOpener !== document.body) ? lastOpener : fab;
     if (chat.contains(document.activeElement)) {
-      target.focus();
+      safeFocus(target);
     }
     root.classList.remove('is-open');
     fab.setAttribute('aria-expanded', 'false');
     chat.setAttribute('aria-hidden', 'true');
+    if (parseContactHash()) {
+      hashDismissed = true;
+      try {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+      } catch (e) {}
+    }
   }
 
   // Keep message synced between WhatsApp & Contact tabs
@@ -435,13 +465,91 @@
     }
   }, true);
 
-  // Intercept any "Consult Now" CTA ([data-consult]) across the site to open the smooth widget
+  // Intercept any "Consult Now" CTA ([data-consult]) and in-page #contact links
   document.addEventListener('click', function (e) {
     var trigger = e.target.closest('[data-consult]');
-    if (!trigger) return;
-    e.preventDefault();
-    var topic = trigger.getAttribute('data-consult-topic') || '';
-    openWidget({ topic: topic, tab: 'wa', opener: trigger });
+    if (trigger) {
+      e.preventDefault();
+      var topic = trigger.getAttribute('data-consult-topic') || '';
+      openWidget({ topic: topic, tab: 'wa', opener: trigger });
+      return;
+    }
+
+    var link = e.target.closest('a[href]');
+    if (!link) return;
+    var href = (link.getAttribute('href') || '').trim();
+    if (link.hasAttribute('data-no-modal')) {
+      if (parseContactHash(href.split('#')[1] || '')) {
+        suppressNextHashOpen = true;
+        setTimeout(function () { suppressNextHashOpen = false; }, 600);
+      }
+      return;
+    }
+    var hashIdx = href.indexOf('#');
+    if (hashIdx === -1) return;
+    var targetTab = parseContactHash(href.slice(hashIdx));
+    if (!targetTab) return;
+
+    // Only intercept if this link targets the current page; cross-page links (e.g. treatments.html -> index.html#contact)
+    // navigate normally and trigger openFromHash() on the destination page.
+    var pathPart = href.slice(0, hashIdx);
+    var samePage = !pathPart || (function () {
+      try {
+        var resolved = new URL(href, window.location.href);
+        var norm = function (p) { return p.replace(/\/index\.html$/i, '/'); };
+        return resolved.origin === window.location.origin && norm(resolved.pathname) === norm(window.location.pathname);
+      } catch (err) {
+        return false;
+      }
+    })();
+    if (samePage) {
+      hashDismissed = false;
+      openWidget({ tab: targetTab, opener: link, skipFocus: true });
+    }
+  });
+
+  // Reliably open modal when arriving via #contact (handles initial paint, slow loads, background tabs, and BFCache)
+  function openFromHash(force) {
+    if (suppressNextHashOpen) return;
+    var targetTab = parseContactHash();
+    if (!targetTab) return;
+    if (hashDismissed && !force) return;
+    if (isOpen()) return;
+    openWidget({ tab: targetTab, opener: fab, skipFocus: true });
+  }
+
+  function scheduleHashOpen() {
+    if (!parseContactHash()) return;
+    // Trigger after layout paints (rAF) AND via setTimeout fallback so background tabs never miss it
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () { openFromHash(false); });
+      });
+    }
+    setTimeout(function () { openFromHash(false); }, 60);
+  }
+
+  scheduleHashOpen();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', scheduleHashOpen, { once: true });
+  }
+  window.addEventListener('load', function () { openFromHash(false); });
+  window.addEventListener('hashchange', function () {
+    if (parseContactHash()) {
+      hashDismissed = false;
+      openFromHash(true);
+    }
+  });
+  window.addEventListener('pageshow', function (ev) {
+    if (parseContactHash() && (ev.persisted || !hashDismissed)) {
+      hashDismissed = false;
+      openFromHash(true);
+    }
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && parseContactHash() && !hashDismissed) {
+      openFromHash(false);
+    }
   });
 
   // Sync default country code subtly when implicit IP geo resolves
