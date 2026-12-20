@@ -234,7 +234,7 @@
               '<button type="button" class="modal-nav-btn" id="home-modal-prev">&larr; Previous</button>' +
               '<button type="button" class="modal-nav-btn" id="home-modal-next">Next &rarr;</button>' +
             '</div>' +
-            '<a class="modal-cta" id="home-modal-consult" href="https://qr.drsheetaljain.com" data-consult>Consult Now</a>' +
+            '<a class="modal-cta" id="home-modal-consult" href="https://qr.drsheetaljain.com" data-consult>Schedule a consultation</a>' +
           '</footer>' +
         '</div>' +
       '</div>' +
