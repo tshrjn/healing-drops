@@ -61,10 +61,10 @@ export function HowToRead() {
         <p>Kent graded remedies by how he printed them. Bold is the highest grade, for symptoms he considered best established. Italic comes next. Plain type is the lowest.</p>
         <p>In software and in our worksheet the same grades are written as 3, 2 and 1.</p>
         <h2>Headings and sub-rubrics</h2>
-        <p>Each chapter goes from the general to the particular. “Fear” is a heading. “Fear, of crowds” narrows it down. The narrower the rubric, the fewer the remedies.</p>
+        <p>Each chapter goes from the general to the particular. “Fear” is a heading. “Fear, crowd” narrows it down. The narrower the rubric, the fewer the remedies.</p>
         <p>Two abbreviations are everywhere. “Agg.” means worse from, and “amel.” means better from. We spell them out as worse and better in the lists, and keep Kent’s own form when you copy a rubric.</p>
         <h2>Kent’s words, not ours</h2>
-        <p>The language is from the 1890s. A runny nose is coryza. Low mood is sadness. If a search finds nothing, try the older word or fewer words.</p>
+        <p>The language is from the 1890s. A runny nose is coryza. Low mood is sadness. Our search knows the common ones, so runny nose finds coryza. If it finds nothing, try fewer words.</p>
         <h2>What a grade does not tell you</h2>
         <p>A bold remedy is one Kent rated highly for that symptom. It is not a measure of how often the remedy works, and no trial stands behind the type. When researchers in Kolkata tested the rubric “anger when consoled” on 1,699 patients, the links they found were weak. <Link className="link" href="/notes/anger-consoled-rubric-2026">Read our note on that paper</Link>.</p>
         <p><Link className="btn btn-main font-sans" href="/repertory?open=mind-44656">Open this rubric in the repertory</Link></p>

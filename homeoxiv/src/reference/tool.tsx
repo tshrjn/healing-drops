@@ -4,17 +4,18 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import Link from "@/components/link";
 import { num, plural } from "@/lib/format";
 import { CHAPTERS, CHAPTER_BY_ID, REMEDY_NAMES } from "./chapters";
-import { setAddress, shareAddress } from "./nav";
-import { matchLabels, plainLabel, readKey, readRemedies, rubricKey, tally } from "./rubrics";
+import { readAddress, setAddress, shareAddress } from "./nav";
+import { kentWords, matchLabels, plainLabel, readKey, readRemedies, rubricKey, tally } from "./rubrics";
 import { loadChapter, loadIndex } from "./store";
 import type { Grade, RubricRow } from "./types";
-import { GRADE, Graded } from "./ui";
+import { GRADE, Graded, Support, needsSupport } from "./ui";
 
 type Hit = { chapter: string; id: number; label: string };
 type Open = { chapter: string; row: RubricRow; subs: RubricRow[] };
 const MAX_SHEET = 12, PAGE = 40;
 const EXAMPLES = ["fear crowd", "consolation", "thirst large", "stairs knee"];
 
+/** What the address asked for when the page was requested. */
 export type ToolStart = { open?: string; q?: string; chapter?: string; sheet?: string; remedy?: string };
 
 /** Search on the left, the open rubric on the right, the worksheet underneath. The address keeps all three. */
@@ -28,31 +29,41 @@ export function RepertoryTool({ start, withPages }: { start: ToolStart; withPage
   const [open, setOpen] = useState<Open | null>(null);
   const [sheet, setSheet] = useState<{ chapter: string; row: RubricRow }[]>([]);
   const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [restored, setRestored] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const latest = useRef("");
   const query = useDeferredValue(q);
   const pages = useMemo(() => new Set(withPages), [withPages]);
 
-  const show = useCallback(async (c: string, id: number, focus = true) => {
+  const show = useCallback(async (c: string, id: number, focus = true): Promise<boolean> => {
     const key = (latest.current = rubricKey(c, id));
     try {
       const all = await loadChapter(c), row = all.find((r) => r[0] === id);
-      if (latest.current !== key || !row) return;
+      if (latest.current !== key || !row) return true;
       setOpen({ chapter: c, row, subs: all.filter((r) => r[1].startsWith(`${row[1]}, `)) });
       setError(false);
       if (focus) requestAnimationFrame(() => { panel.current?.focus({ preventScroll: true }); if (window.matchMedia("(max-width: 63.99rem)").matches) panel.current?.scrollIntoView({ block: "start" }); });
-    } catch { setError(true); }
+      return true;
+    } catch { setError(true); return false; }
   }, []);
 
-  // Restore what the address asks for, once.
-  const begun = useRef(false);
+  // Take the state from the address when the page opens, and again when a link leads to a new one. The address is left alone until
+  // everything it names has loaded, so a dropped connection cannot erase a shared worksheet.
+  const run = useRef(0);
   useEffect(() => {
-    if (begun.current) return;
-    begun.current = true;
-    const first = start.open ? readKey(start.open) : null;
-    if (first && CHAPTER_BY_ID.has(first.chapter)) void show(first.chapter, first.id, false);
-    const keys = (start.sheet ?? "").split(".").map(readKey).filter((k) => k && CHAPTER_BY_ID.has(k.chapter)).slice(0, MAX_SHEET) as { chapter: string; id: number }[];
-    if (keys.length) Promise.all(keys.map(async (k) => ({ chapter: k.chapter, row: (await loadChapter(k.chapter)).find((r) => r[0] === k.id) }))).then((x) => setSheet(x.filter((s) => s.row) as { chapter: string; row: RubricRow }[]), () => setError(true));
+    const mine = ++run.current, a: ToolStart = readAddress();
+    const c = a.chapter && CHAPTER_BY_ID.has(a.chapter) ? a.chapter : "";
+    setRestored(false); setQ(a.q ?? ""); setChapter(c); setRemedy(c && a.remedy && REMEDY_NAMES[a.remedy] ? a.remedy : ""); setSheet([]);
+    const first = a.open ? readKey(a.open) : null, keys = [...new Set((a.sheet ?? "").split("."))].map(readKey).filter((k) => k && CHAPTER_BY_ID.has(k.chapter)).slice(0, MAX_SHEET) as { chapter: string; id: number }[];
+    if (!first) { latest.current = ""; setOpen(null); }
+    void (async () => {
+      const [opened, ...rows] = await Promise.all([first && CHAPTER_BY_ID.has(first.chapter) ? show(first.chapter, first.id, false) : true, ...keys.map((k) => loadChapter(k.chapter).then((all) => ({ chapter: k.chapter, row: all.find((r) => r[0] === k.id) }), () => null))]);
+      if (mine !== run.current) return;
+      const found = rows.filter((x): x is { chapter: string; row: RubricRow } => !!x?.row);
+      setSheet((s) => [...found, ...s.filter((x) => !found.some((f) => f.chapter === x.chapter && f.row[0] === x.row[0]))].slice(0, MAX_SHEET));
+      if (opened && rows.every(Boolean)) setRestored(true); else setError(true);
+    })();
   }, [start, show]);
 
   // Wording is searched in the chapter file, or in the index of every chapter's wording.
@@ -63,13 +74,13 @@ export function RepertoryTool({ start, withPages }: { start: ToolStart; withPage
     const source = chapter ? loadChapter(chapter).then((all) => all.map((r) => ({ chapter, id: r[0], label: r[1] }))) : loadIndex().then((all) => Object.entries(all).flatMap(([c, list]) => list.map(([id, label]) => ({ chapter: c, id, label }))));
     source.then((r) => { if (live) { setRows(r); setError(false); } }, () => live && setError(true));
     return () => { live = false; };
-  }, [chapter, wanted]);
+  }, [chapter, wanted, attempt]);
   useEffect(() => {
     if (!remedy || !chapter) { setBold(null); return; }
     let live = true;
     loadChapter(chapter).then((all) => { if (live) setBold(new Set(all.filter((r) => ` ${r[2]} `.includes(` ${remedy}3 `)).map((r) => rubricKey(chapter, r[0])))); }, () => {});
     return () => { live = false; };
-  }, [remedy, chapter]);
+  }, [remedy, chapter, attempt]);
   useEffect(() => setLimit(PAGE), [query, chapter, remedy]);
 
   const { hits, total } = useMemo(() => {
@@ -88,11 +99,15 @@ export function RepertoryTool({ start, withPages }: { start: ToolStart; withPage
     if (sheet.length) p.set("sheet", sheet.map((s) => rubricKey(s.chapter, s.row[0])).join("."));
     return `/repertory${p.size ? `?${p}` : ""}`;
   }, [query, chapter, remedy, open, sheet]);
-  useEffect(() => { if (begun.current) setAddress(address); }, [address]);
+  useEffect(() => {
+    if (!restored) return;
+    const t = setTimeout(() => setAddress(address), 200);
+    return () => clearTimeout(t);
+  }, [address, restored]);
 
   const inSheet = (c: string, id: number) => sheet.some((s) => s.chapter === c && s.row[0] === id);
   const toggle = (c: string, row: RubricRow) => setSheet((s) => (s.some((x) => x.chapter === c && x.row[0] === row[0]) ? s.filter((x) => !(x.chapter === c && x.row[0] === row[0])) : s.length < MAX_SHEET ? [...s, { chapter: c, row }] : s));
-  const crisis = /suicid|kill (my|him|her)self/i.test(query) || /suicid/.test(open?.row[1] ?? "");
+  const kent = total > 0 && query.trim() ? kentWords(query) : null, swapped = kent && !hits[0]?.label.toLowerCase().includes(query.trim().toLowerCase());
 
   return <div>
     <form role="search" aria-label="Search the repertory" onSubmit={(e) => { e.preventDefault(); if (hits[0]) void show(hits[0].chapter, hits[0].id); }} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_14rem]">
@@ -106,17 +121,17 @@ export function RepertoryTool({ start, withPages }: { start: ToolStart; withPage
       {chapter && <label className="flex flex-wrap items-center gap-2">Only rubrics with this remedy in bold
         <select id="rubric-remedy" value={remedy} onChange={(e) => setRemedy(e.target.value)} className="min-h-9 max-w-52 rounded-lg border border-rule-strong bg-card px-2 text-ink pointer-coarse:min-h-11"><option value="">Any remedy</option>{Object.entries(REMEDY_NAMES).sort((a, b) => a[1].localeCompare(b[1])).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>}
     </div>
-    {error && <p role="alert" className="mt-3 rounded-lg bg-warn-soft px-3 py-2 text-warn">That part of the repertory did not load. Check your connection and try again.</p>}
-    {crisis && <p role="note" className="mt-3 max-w-[80ch] rounded-lg border border-rule-strong bg-card px-4 py-3">If this search is about you or someone close to you, please talk to someone now. In India, Tele MANAS answers day and night on <strong>14416</strong>. Elsewhere, call your local emergency number.</p>}
+    {error && <p role="alert" className="mt-3 flex flex-wrap items-center gap-3 rounded-lg bg-warn-soft px-3 py-2 text-warn">Part of the repertory did not load. Check your connection.<button type="button" className="btn" onClick={() => { setError(false); setAttempt((n) => n + 1); if (open && !restored) void show(open.chapter, open.row[0], false); }}>Try again</button></p>}
+    {needsSupport(`${query} ${open?.row[1] ?? ""}`) && <div className="mt-3"><Support /></div>}
 
     <div className={`mt-4 grid items-start gap-x-10 gap-y-8 ${wanted ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]" : ""}`}>
       {wanted && <section aria-label="Matching rubrics" className="min-w-0">
-        <p role="status" className="mb-1 text-sm text-muted">{!rows || (remedy && !bold) ? "Opening the repertory" : total ? plural(total, "rubric") : "No rubric has all of those words. Kent’s wording is old: try sadness for depression, or coryza for a cold."}</p>
+        <p role="status" className="mb-1 text-sm text-muted">{!rows || (remedy && !bold) ? "Opening the repertory" : total ? <>{plural(total, "rubric")}{swapped && <>. Kent’s word for it: <strong className="text-ink">{kent}</strong></>}</> : "No rubric has all of those words. Kent’s wording is old: try fewer words, or an older one."}</p>
         <ul>{hits.map((h) => { const key = rubricKey(h.chapter, h.id), on = !!open && open.chapter === h.chapter && open.row[0] === h.id; return <li key={key} className="border-t border-rule"><button type="button" aria-pressed={on} onClick={() => void show(h.chapter, h.id)} className="flex min-h-11 w-full items-baseline justify-between gap-3 rounded-md px-2 py-2 text-left hover:bg-sunk aria-pressed:bg-green-soft"><span className="font-read text-[1.0625rem] leading-snug">{plainLabel(h.label)}</span>{!chapter && <span className="shrink-0 text-xs text-muted">{CHAPTER_BY_ID.get(h.chapter)?.name}</span>}</button></li>; })}</ul>
         {total > hits.length && <button type="button" className="btn mt-3" onClick={() => setLimit((l) => l + 100)}>Show more</button>}
       </section>}
       <div ref={panel} tabIndex={-1} className="min-w-0 scroll-mt-4 outline-none lg:sticky lg:top-20">
-        {open ? <RubricPanel open={open} pages={pages} added={inSheet(open.chapter, open.row[0])} full={sheet.length >= MAX_SHEET} onToggle={() => toggle(open.chapter, open.row)} onOpen={(id) => void show(open.chapter, id)} />
+        {open ? <RubricPanel open={open} pages={pages} added={inSheet(open.chapter, open.row[0])} noRoom={sheet.length >= MAX_SHEET} onToggle={() => toggle(open.chapter, open.row)} onOpen={(id) => void show(open.chapter, id)} />
           : wanted && <p className="hidden rounded-xl border border-dashed border-rule-strong p-8 text-center text-muted lg:block">Pick a rubric to see its remedies.</p>}
       </div>
     </div>
@@ -124,23 +139,23 @@ export function RepertoryTool({ start, withPages }: { start: ToolStart; withPage
   </div>;
 }
 
-function RemedyName({ id, grade, pages }: { id: string; grade: Grade; pages: Set<string> }) {
-  const text = <Graded grade={grade}>{id}</Graded>;
+function RemedyName({ id, grade, pages, full }: { id: string; grade: Grade; pages: Set<string>; full: boolean }) {
+  const text = <Graded grade={grade}>{full ? REMEDY_NAMES[id] : id}</Graded>;
   return pages.has(id) ? <Link href={`/remedies/${id}`} title={REMEDY_NAMES[id]} className="underline decoration-rule-strong underline-offset-4 hover:decoration-green">{text}</Link> : <abbr title={REMEDY_NAMES[id]} className="no-underline">{text}</abbr>;
 }
 
-function RubricPanel({ open, pages, added, full, onToggle, onOpen }: { open: Open; pages: Set<string>; added: boolean; full: boolean; onToggle: () => void; onOpen: (id: number) => void }) {
+function RubricPanel({ open, pages, added, noRoom, onToggle, onOpen }: { open: Open; pages: Set<string>; added: boolean; noRoom: boolean; onToggle: () => void; onOpen: (id: number) => void }) {
   const entries = readRemedies(open.row[2]), n = (g: Grade) => entries.filter((e) => e.grade === g).length;
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useState(false), [full, setFull] = useState(false);
   useEffect(() => setAll(false), [open]);
   const subs = all ? open.subs : open.subs.slice(0, 12);
   return <section aria-labelledby="open-rubric" className="rounded-xl border border-rule-strong bg-card p-4 sm:p-6">
     <p className="text-sm text-muted">{CHAPTER_BY_ID.get(open.chapter)?.name}</p>
     <h2 id="open-rubric" className="font-display text-[1.625rem] leading-tight font-semibold">{plainLabel(open.row[1])}</h2>
     <p className="mt-1 text-sm text-soft">{plural(entries.length, "remedy", "remedies")}: {num(n(3))} bold, {num(n(2))} italic, {num(n(1))} plain.</p>
-    <p className="mt-4 flex max-h-[26rem] flex-wrap gap-x-3.5 gap-y-1.5 overflow-y-auto font-read text-[1.1875rem] leading-snug" tabIndex={entries.length > 120 ? 0 : undefined}>{entries.map((e) => <RemedyName key={e.remedy} id={e.remedy} grade={e.grade} pages={pages} />)}</p>
-    <div className="mt-5 flex flex-wrap gap-2"><button type="button" className={`btn ${added ? "btn-on" : "btn-main"}`} aria-pressed={added} disabled={!added && full} onClick={onToggle}>{added ? <Check size={16} aria-hidden /> : <ListPlus size={16} aria-hidden />}{added ? "On your worksheet" : full ? `Worksheet is full (${MAX_SHEET})` : "Add to worksheet"}</button>
-      <CopyButton text={`${CHAPTER_BY_ID.get(open.chapter)?.name}: ${open.row[1]}\n${entries.map((e) => `${e.remedy} (${e.grade})`).join(", ")}\n${shareAddress(`/repertory?open=${rubricKey(open.chapter, open.row[0])}`)}`} label="Copy rubric" /></div>
+    <p className="mt-4 flex max-h-[26rem] flex-wrap gap-x-3.5 gap-y-1.5 overflow-y-auto font-read text-[1.1875rem] leading-snug" tabIndex={entries.length > 120 ? 0 : undefined}>{entries.map((e) => <RemedyName key={e.remedy} id={e.remedy} grade={e.grade} pages={pages} full={full} />)}</p>
+    <div className="mt-5 flex flex-wrap gap-2"><button type="button" className={`btn ${added ? "btn-on" : "btn-main"}`} aria-pressed={added} disabled={!added && noRoom} onClick={onToggle}>{added ? <Check size={16} aria-hidden /> : <ListPlus size={16} aria-hidden />}{added ? "On your worksheet" : noRoom ? `Worksheet is full (${MAX_SHEET})` : "Add to worksheet"}</button>
+      <CopyButton text={`${CHAPTER_BY_ID.get(open.chapter)?.name}: ${open.row[1]}\n${entries.map((e) => `${e.remedy} (${e.grade})`).join(", ")}\n${shareAddress(`/repertory?open=${rubricKey(open.chapter, open.row[0])}`)}`} label="Copy rubric" /><button type="button" className="btn" aria-pressed={full} onClick={() => setFull((x) => !x)}>{full ? "Short names" : "Full names"}</button></div>
     {open.subs.length > 0 && <div className="mt-6 border-t border-rule pt-3"><h3 className="text-sm font-bold">{plural(open.subs.length, "sub-rubric")}</h3><ul>{subs.map((s) => <li key={s[0]}><button type="button" className="min-h-9 w-full py-1 text-left font-read text-[1.0625rem] leading-snug hover:text-green pointer-coarse:min-h-11" onClick={() => onOpen(s[0])}>{plainLabel(s[1].slice(open.row[1].length + 2))}</button></li>)}</ul>{!all && open.subs.length > 12 && <button type="button" className="btn mt-2" onClick={() => setAll(true)}>Show all {num(open.subs.length)}</button>}</div>}
   </section>;
 }
@@ -162,8 +177,8 @@ function Worksheet({ sheet, pages, address, onRemove, onClear, onOpen }: { sheet
     {sheet.length > 1 && <>
       <div className="mt-6 overflow-x-auto" tabIndex={0} role="group" aria-label="Remedies compared across your rubrics"><table className="w-full border-collapse text-[0.9375rem]">
         <caption className="sr-only">Grade of each remedy in each rubric: 3 bold, 2 italic, 1 plain</caption>
-        <thead><tr className="border-b border-ink text-left"><th scope="col" className="sticky left-0 bg-paper py-2 pr-3">Remedy</th>{sheet.map((s, i) => <th key={i} scope="col" title={plainLabel(s.row[1])} className="px-1 text-center text-green">{i + 1}</th>)}<th scope="col" className="px-2 text-right">Rubrics</th><th scope="col" className="pl-2 text-right">Grades</th></tr></thead>
-        <tbody>{top.map((t) => <tr key={t.remedy} className="border-b border-rule"><th scope="row" className="sticky left-0 max-w-[9.5rem] bg-paper py-1.5 pr-3 text-left font-medium sm:max-w-none">{pages.has(t.remedy) ? <Link className="link" href={`/remedies/${t.remedy}`}>{REMEDY_NAMES[t.remedy]}</Link> : REMEDY_NAMES[t.remedy]}</th>{t.grades.map((g, i) => <td key={i} className="px-1 text-center tabular-nums">{g ? <span className={GRADE[g].cls}>{g}</span> : <span className="text-rule-strong" aria-label="not listed">·</span>}</td>)}<td className="px-2 text-right tabular-nums">{t.covers}/{sheet.length}</td><td className="pl-2 text-right font-bold tabular-nums">{t.total}</td></tr>)}</tbody></table></div>
+        <thead><tr className="border-b border-ink text-left"><th scope="col" className="sticky left-0 bg-paper py-2 pr-3">Remedy</th>{sheet.map((s, i) => <th key={i} scope="col" title={plainLabel(s.row[1])} className="px-1 text-center text-green"><span className="sr-only">Rubric </span>{i + 1}<span className="sr-only">, {plainLabel(s.row[1])}</span></th>)}<th scope="col" className="px-2 text-right">Rubrics</th><th scope="col" className="pl-2 text-right">Grades</th></tr></thead>
+        <tbody>{top.map((t) => <tr key={t.remedy} className="border-b border-rule"><th scope="row" className="sticky left-0 max-w-[9.5rem] bg-paper py-1.5 pr-3 text-left font-medium sm:max-w-none">{pages.has(t.remedy) ? <Link className="link" href={`/remedies/${t.remedy}`}>{REMEDY_NAMES[t.remedy]}</Link> : REMEDY_NAMES[t.remedy]}</th>{t.grades.map((g, i) => <td key={i} className="px-1 text-center tabular-nums">{g ? <span className={GRADE[g].cls}>{g}</span> : <><span aria-hidden className="text-rule-strong">·</span><span className="sr-only">Not listed</span></>}</td>)}<td className="px-2 text-right tabular-nums">{t.covers}/{sheet.length}</td><td className="pl-2 text-right font-bold tabular-nums">{t.total}</td></tr>)}</tbody></table></div>
       <p className="mt-2 text-sm text-muted">Sorted by how many rubrics list the remedy, then by the sum of its grades. {num(result.length)} remedies appear at least once. {result.length > limit && <button type="button" className="link" onClick={() => setLimit((l) => l + 25)}>Show 25 more</button>}</p>
     </>}
   </section>;

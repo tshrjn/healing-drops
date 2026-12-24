@@ -27,6 +27,9 @@ export function Notice() {
   </p>;
 }
 
+export const needsSupport = (text: string) => /suicid|kill (my|him|her)self|end (my|his|her) life/i.test(text);
+export const Support = () => <p role="note" className="max-w-[80ch] rounded-lg border border-rule-strong bg-card px-4 py-3">If this is about you or someone close to you, please talk to someone now. In India, Tele MANAS answers day and night on <strong>14416</strong>. Elsewhere, call your local emergency number.</p>;
+
 /** Nobody has reviewed these pages yet, and every one of them says so. */
 export function ReviewLine({ source }: { source: React.ReactNode }) {
   return <dl className="grid gap-x-8 gap-y-3 border-t border-rule pt-5 text-sm sm:grid-cols-2 lg:grid-cols-4">

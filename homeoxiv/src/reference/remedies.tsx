@@ -20,7 +20,7 @@ export function RemedyIndex() {
       <h2 aria-hidden className="font-display text-3xl leading-none font-semibold text-green sm:text-5xl">{l}</h2>
       <ul className="grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3">{list.map((r) => <li key={r.id}><Link href={`/remedies/${r.id}`} className="group flex min-h-11 items-start gap-3 py-2"><span className="mt-1 text-muted"><KindIcon kind={r.substance.kind} /></span><span className="min-w-0"><span className="block font-display text-[1.1875rem] leading-tight font-semibold group-hover:text-green">{r.name}</span><span className="text-sm text-muted">{r.substance.common}, <span className="italic">{r.abbr}</span></span></span></Link></li>)}</ul>
     </section>)}</div>
-    <section className="mt-8 max-w-[66ch] space-y-2 text-soft"><h2 className="font-display text-xl font-semibold text-ink">Why only thirty?</h2><p>We added a remedy only after checking its text line by line against a scan of the 1922 book. More will follow the same way. Until then, the <Link className="link" href="/repertory">repertory</Link> covers over 600 remedies.</p></section>
+    <section className="mt-8 max-w-[66ch] space-y-2 text-soft"><h2 className="font-display text-xl font-semibold text-ink">Why only thirty?</h2><p>Each entry was compared with a scan of the 1922 book, sentence by sentence, and anything the scan does not have is marked. More remedies will follow the same way. Until then, the <Link className="link" href="/repertory">repertory</Link> covers over 600 remedies.</p></section>
   </>;
 }
 

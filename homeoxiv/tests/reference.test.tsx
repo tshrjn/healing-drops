@@ -13,7 +13,7 @@ import { RemedyIndex, RemedyView } from "@/reference/remedies";
 import { ChapterView, HowToRead, SPECIMEN } from "@/reference/repertory";
 import { REFERENCE_SECTIONS } from "@/reference/release";
 import { REFERENCE_PATHS } from "@/reference/routes";
-import { matchLabels, readKey, readRemedies, rubricKey, tally } from "@/reference/rubrics";
+import { kentWords, matchLabels, readKey, readRemedies, rubricKey, tally } from "@/reference/rubrics";
 import { searchReference, searchRubrics } from "@/reference/search";
 import type { Heading, RubricRow } from "@/reference/types";
 
@@ -75,7 +75,7 @@ describe("the pages", () => {
     for (const r of REMEDIES) { const t = text(HTML.get(`/remedies/${r.id}`)!); expect(t).toContain("Historical text for practitioners and students, not treatment advice."); expect(t).toContain("Awaiting review by"); expect(t).toContain("Not reviewed yet"); }
   });
   test("give no doses in the old texts", () => {
-    for (const r of REMEDIES) for (const sec of r.sections) { expect(sec.h).not.toBe("Dose"); for (const [line] of sec.p.flat()) expect(line, `${r.id}, ${sec.h}`).not.toMatch(/\bpotenc(y|ies)\b|\b\d+ ?(x|c)\b|\bdrop doses\b|\d grains?\b|\btrituration\b|\bmg\b|\bdrops in\b|times (a day|daily)|every \d+ (days|hours)|intravenous/i); }
+    for (const r of REMEDIES) for (const sec of r.sections) { expect(sec.h).not.toBe("Dose"); for (const [line] of sec.p.flat()) expect(line, `${r.id}, ${sec.h}`).not.toMatch(/\bpotenc(y|ies)\b|\b\d+ ?(x|c)\b|\bdrop doses\b|\d grains?\b|\bmg\b|\btinctur\w+ \d|\b\d+(st|nd|rd|th) potency|\blocally and\b|subcutaneously|use tincture|\b(30|200)\b(?! remedies)|\bdrops in\b|times (a day|daily)|every \d+ (days|hours)|intravenous/i); }
   });
   test("label the retracted trial and its second publication", () => {
     expect(HTML.get("/notes/frass-2020-retracted")).toContain("This paper has been retracted.");
@@ -89,6 +89,11 @@ describe("the tools", () => {
     expect(matchLabels(rows, (r) => r, "crowd fear", 10).hits).toEqual(["fear, crowd", "fear, crowd, in a, public places, of"]);
     expect(matchLabels(rows, (r) => r, "  ", 10).total).toBe(0);
     expect(matchLabels(rows, (r) => r, "(((", 10).total).toBe(0);
+  });
+  test("understand British spelling, everyday words and the spelled-out agg. and amel.", () => {
+    const index = read<Record<string, [number, string][]>>("index"), n = (q: string) => searchRubrics(index, q).total;
+    for (const q of ["diarrhoea", "haemorrhage", "anaemia", "oedema", "tumour", "discolouration", "leucorrhoea", "worse night", "better motion", "runny nose", "insomnia", "menstruation", "fear crowds", "fear of crowds", "headache", "piles", "dizziness", "nose bleed", "sweating", "breathless", "depression", "toothache"]) expect(n(q), q).toBeGreaterThan(0);
+    expect(n("diarrhoea")).toBe(n("diarrhea")); expect(kentWords("runny nose")).toBe("coryza"); expect(kentWords("coryza")).toBeNull();
   });
   test("read only well formed rubric keys", () => {
     expect(readKey(rubricKey("genitalia-male", 48901))).toEqual({ chapter: "genitalia-male", id: 48901 });

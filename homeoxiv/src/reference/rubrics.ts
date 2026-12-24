@@ -11,17 +11,45 @@ export const rubricHref = (chapter: string, id: number) => `/repertory?open=${ru
 export type Entry = { remedy: string; grade: Grade };
 export const readRemedies = (s: string): Entry[] => s.split(" ").filter(Boolean).map((x) => ({ remedy: x.slice(0, -1), grade: Number(x.at(-1)) as Grade }));
 
-const fold = (s: string) => s.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "");
-/** Every word of the query must start a word in the rubric. Exact and shorter wordings come first. */
+/** One spelling for both sides of a search. The rubrics are in American spelling and most readers here are not. */
+const spell = (s: string) => s.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "")
+  .replace(/haem/g, "hem").replace(/anaem/g, "anem").replace(/oedem/g, "edem").replace(/rrhoea/g, "rrhea").replace(/pnoea/g, "pnea").replace(/oesoph/g, "esoph").replace(/foet/g, "fet").replace(/faec/g, "fec").replace(/caec/g, "cec")
+  .replace(/\b(discol|col|tum|od|hum|vap|lab|sav)our/g, "$1or");
+
+/** Everyday words and the ones Kent used. Checked against the rubrics: each word on the right finds something. */
+const KENT: [RegExp, string][] = [
+  [/\b(runny|running) nose\b|\bhead ?cold\b/, "coryza"], [/\binsomnia\b|\bsleepless\b|\bcan(no|')t sleep\b/, "sleeplessness"], [/\bnose ?bleeds?\b/, "epistaxis"], [/\bheadaches?\b/, "head pain"], [/\bbackaches?\b/, "back pain"], [/\btoothaches?\b/, "teeth pain"], [/\bearaches?\b/, "ear pain"],
+  [/\b(menstruation|menstrual|periods?)\b/, "menses"], [/\b(depression|depressed|low mood)\b/, "sadness"], [/\b(dizziness|dizzy|giddiness|giddy)\b/, "vertigo"], [/\bpiles\b/, "hemorrhoids"], [/\b(burps?|burping|belch|belching)\b/, "eructations"], [/\b(sweats?|sweating|sweaty)\b/, "perspiration"], [/\b(crying|cries)\b/, "weeping"],
+  [/\b(tired|tiredness|fatigue)\b/, "weariness"], [/\b(phobia|scared|afraid)\b/, "fear"], [/\banxious\b/, "anxiety"], [/\bangry\b/, "anger"], [/\birritable\b/, "irritability"], [/\bitchy\b/, "itching"], [/\bswollen\b/, "swell"], [/\bconstipated\b/, "constipation"], [/\bcrowds?\b|\bcrowded places\b/, "crowd"], [/\bbreathless(ness)?\b|\bshort(ness)? of breath\b/, "respiration difficult"], [/\bwind\b(?= in)/, "flatus"],
+];
+const SMALL = new Set("a an and at for from i in is it my of on or the to when with".split(" "));
+/** Kent's word for what the reader typed, when it differs. */
+export function kentWords(query: string): string | null {
+  const q = spell(query), k = KENT.reduce((s, [re, to]) => s.replace(re, to), q);
+  return k !== q ? KENT.filter(([re, to]) => re.test(q) && !q.includes(to)).map((x) => x[1]).join(", ") || null : null;
+}
+/** Each word of the query as the list of spellings that count as a match. */
+function terms(query: string, old: boolean): string[][] {
+  const q = old ? KENT.reduce((s, [re, to]) => s.replace(re, to), spell(query)) : spell(query);
+  const all = q.match(/[\p{L}\p{N}]+/gu) ?? [], words = all.filter((w) => !SMALL.has(w));
+  return [...new Set(words.length ? words : all)].slice(0, 12).map((w) => [w, ...(w === "worse" ? ["agg"] : w === "better" ? ["amel"] : w.length > 4 && w.endsWith("s") ? [w.slice(0, -1)] : [])]);
+}
+
+/** Every word of the query must start a word in the text. Exact and shorter wordings come first. */
 export function matchLabels<T>(rows: T[], label: (r: T) => string, query: string, limit: number): { hits: T[]; total: number } {
-  const words = fold(query).match(/[\p{L}\p{N}]+/gu) ?? [];
+  const plain = find(rows, label, terms(query, false), limit);
+  // The reader's own words win. Kent's are tried only when those find nothing.
+  return plain.total || !kentWords(query) ? plain : find(rows, label, terms(query, true), limit);
+}
+function find<T>(rows: T[], label: (r: T) => string, words: string[][], limit: number): { hits: T[]; total: number } {
   if (!words.length) return { hits: [], total: 0 };
   const scored: [number, T][] = [];
   for (const r of rows) {
-    const l = fold(label(r));
+    const l = spell(label(r));
     let score = l.length / 100, from = 0;
-    for (const w of words) {
-      const at = wordStart(l, w);
+    for (const options of words) {
+      let at = -1, w = "";
+      for (w of options) if ((at = wordStart(l, w)) >= 0) break;
       if (at < 0) { score = -1; break; }
       if (at < from) score += 0.4;
       from = at;
