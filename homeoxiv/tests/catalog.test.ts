@@ -20,15 +20,17 @@ function contract(name: string, make: () => Promise<Catalog>) {
     it("sorts by date and by citations", async () => {
       expect(await ids({ sort: "new" })).toEqual(["9001", "9002", "9003", "9005", "9004"]);
       expect((await ids({ sort: "cited" })).slice(0, 3)).toEqual(["9004", "9002", "9001"]);
-      expect((await ids({ sort: "hot" }))[0]).toBe("9001");
     });
     it("filters", async () => {
       expect(await ids({ sort: "new", topic: "skin" })).toEqual(["9003", "9005", "9004"]);
       expect(await ids({ sort: "new", study: "rct" })).toEqual(["9001"]);
-      expect(await ids({ sort: "new", from: "2024-06-01" })).toEqual(["9001", "9002"]);
+      expect(await ids({ sort: "new", from: 2024 })).toEqual(["9001", "9002"]);
+      expect(await ids({ sort: "new", from: 2010, to: 2022 })).toEqual(["9005", "9004"]);
       expect(await ids({ sort: "new", openAccess: true })).toEqual(["9001"]);
       expect(await ids({ sort: "new", institution: "beta-hospital" })).toEqual(["9001", "9003", "9004"]);
-      expect(await ids({ sort: "liked" })).toEqual([]);
+      expect(await ids({ sort: "starred" })).toEqual([]);
+      expect(await ids({ sort: "trending" })).toEqual([]);
+      expect(await ids({ sort: "new", outcome: "no-difference" })).toEqual(["9002"]);
     });
     it("pages", async () => {
       const r = await c.list({ sort: "new", page: 2, pageSize: 2 });
@@ -43,7 +45,7 @@ function contract(name: string, make: () => Promise<Catalog>) {
     });
     it("joins one person's records only when the institution also matches", async () => {
       expect((await c.author("0000-0000-0000-0001"))?.paperCount).toBe(2); // 9001 and 9002, same university
-      expect((await c.author("ana-exemplo"))?.paperCount).toBe(1); // 9004, a different institution
+      expect((await c.author("ana-exemplo-9004"))?.paperCount).toBe(1); // 9004, a different institution
     });
     it("finds people and places, treating % as text", async () => {
       expect((await c.institutions({ q: "beta", limit: 5 })).map((i) => [i.name, i.country, i.paperCount])).toEqual([["Beta Hospital", "India", 3]]);
@@ -79,9 +81,9 @@ if (url) {
     return postgresCatalog(db);
   });
   it("a second load adds nothing and keeps counts", async () => {
-    await db.execute(sql`update papers set vote_count = 7 where id = '9001'`);
+    await db.execute(sql`update papers set star_count = 7 where id = '9001'`);
     expect(await loadCatalogue(db, fixturePapers)).toEqual({ added: 0, total: 5 });
-    expect((await postgresCatalog(db).get("9001"))?.votes).toBe(7);
-    await db.execute(sql`update papers set vote_count = 0 where id = '9001'`);
+    expect((await postgresCatalog(db).get("9001"))?.stars).toBe(7);
+    await db.execute(sql`update papers set star_count = 0 where id = '9001'`);
   });
 } else it.skip("postgres (set TEST_DATABASE_URL to run)", () => {});

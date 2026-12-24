@@ -16,15 +16,16 @@ export const papers = pgTable("papers", {
   institutionIds: text("institution_ids").array().notNull(),
   citedBy: integer("cited_by").notNull().default(0),
   isOpenAccess: boolean("is_open_access").notNull().default(false),
-  voteCount: integer("vote_count").notNull().default(0),
+  /** From the AI summary. Null when there is no summary, or the paper made no comparison. */
+  reportedResult: text("reported_result"),
+  starCount: integer("star_count").notNull().default(0),
   commentCount: integer("comment_count").notNull().default(0),
-  viewCount: integer("view_count").notNull().default(0),
   search: tsvector().notNull(),
   addedAt: at("added_at").notNull().defaultNow(),
 }, (t) => [
   index("papers_published_idx").on(t.publishedAt.desc()),
   index("papers_cited_idx").on(t.citedBy.desc()),
-  index("papers_votes_idx").on(t.voteCount.desc()),
+  index("papers_stars_idx").on(t.starCount.desc()),
   index("papers_topics_idx").using("gin", t.topics),
   index("papers_authors_idx").using("gin", t.authorIds),
   index("papers_institutions_idx").using("gin", t.institutionIds),
@@ -49,11 +50,9 @@ export const users = pgTable("users", {
 const userId = (name = "user_id") => text(name).notNull().references(() => users.id, { onDelete: "cascade" });
 const paperId = () => text("paper_id").notNull().references(() => papers.id, { onDelete: "cascade" });
 
-export const votes = pgTable("votes", { userId: userId(), paperId: paperId(), createdAt: at("created_at").notNull().defaultNow() },
-  (t) => [primaryKey({ columns: [t.userId, t.paperId] }), index("votes_paper_idx").on(t.paperId)]);
-
-export const bookmarks = pgTable("bookmarks", { userId: userId(), paperId: paperId(), createdAt: at("created_at").notNull().defaultNow() },
-  (t) => [primaryKey({ columns: [t.userId, t.paperId] })]);
+/** A star is counted in public and lists the paper in the reader's private library. */
+export const stars = pgTable("stars", { userId: userId(), paperId: paperId(), createdAt: at("created_at").notNull().defaultNow() },
+  (t) => [primaryKey({ columns: [t.userId, t.paperId] }), index("stars_paper_idx").on(t.paperId)]);
 
 export const follows = pgTable("follows", {
   userId: userId(), kind: text({ enum: ["author", "institution", "topic"] }).notNull(), targetId: text("target_id").notNull(), createdAt: at("created_at").notNull().defaultNow(),
@@ -64,7 +63,8 @@ export const comments = pgTable("comments", {
   /** Null once the writer has erased their data. Replies by others stay readable. */
   userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
   parentId: uuid("parent_id").references((): AnyPgColumn => comments.id, { onDelete: "cascade" }),
-  body: text().notNull(), quote: text(), page: smallint(),
+  body: text().notNull(), /** The passage or figure the comment is about, copied when it was written. */
+  anchor: text({ enum: ["abstract", "summary", "figure", "pdf"] }), quote: text(), page: smallint(),
   voteCount: integer("vote_count").notNull().default(0),
   createdAt: at("created_at").notNull().defaultNow(), editedAt: at("edited_at"), deletedAt: at("deleted_at"),
 }, (t) => [index("comments_paper_idx").on(t.paperId, t.createdAt), index("comments_user_idx").on(t.userId, t.createdAt), check("comments_body_len", sql`length(${t.body}) <= 5000`)]);

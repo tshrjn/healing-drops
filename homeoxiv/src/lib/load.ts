@@ -1,15 +1,15 @@
 import { sql } from "drizzle-orm";
 import type { Db } from "../db";
 import { authors, institutions, papers } from "../db/schema";
-import { directory, searchable, unifyAuthors } from "./people";
-import { TOPIC_BY_ID } from "./taxonomy";
+import { directory, searchable, resolveAuthors } from "./people";
+import { resultOf, TOPIC_BY_ID } from "./taxonomy";
 import type { Paper } from "./types";
 
 const chunks = <T,>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 
-/** Upserts the catalogue. Papers are never deleted, so votes and comments always survive a refresh. */
+/** Upserts the catalogue. Papers are never deleted, so stars and comments always survive a refresh. */
 export async function loadCatalogue(db: Db, input: Paper[]): Promise<{ added: number; total: number }> {
-  const list = unifyAuthors(input);
+  const list = resolveAuthors(input);
   return db.transaction(async (tx) => {
     const existing = new Set((await tx.select({ id: papers.id }).from(papers)).map((r) => r.id));
     for (const part of chunks(list, 200)) {
@@ -18,12 +18,12 @@ export async function loadCatalogue(db: Db, input: Paper[]): Promise<{ added: nu
         return {
           id: p.id, data: p, publishedAt: p.publishedAt, studyType: p.studyType, topics: p.topics,
           authorIds: p.authors.map((a) => a.id), institutionIds: p.institutions.map((i) => i.id),
-          citedBy: p.citedBy, isOpenAccess: p.isOpenAccess,
+          citedBy: p.citedBy, isOpenAccess: p.isOpenAccess, reportedResult: resultOf(p),
           search: sql`${w(p.title, "A")} || ${w([...p.authors.map((a) => a.name), ...p.topics.map((t) => TOPIC_BY_ID.get(t)?.name ?? "")].join(" "), "B")} || ${w([p.journal, ...p.institutions.map((i) => i.name), p.doi ?? "", p.id].join(" "), "C")} || ${w([p.summary?.tldr ?? "", ...p.abstract.map((s) => s.text)].join(" "), "D")}`,
         };
       })).onConflictDoUpdate({
         target: papers.id,
-        set: Object.fromEntries((["data", "publishedAt", "studyType", "topics", "authorIds", "institutionIds", "citedBy", "isOpenAccess", "search"] as const).map((k) => [k, sql.raw(`excluded."${papers[k].name}"`)])),
+        set: Object.fromEntries((["data", "publishedAt", "studyType", "topics", "authorIds", "institutionIds", "citedBy", "isOpenAccess", "reportedResult", "search"] as const).map((k) => [k, sql.raw(`excluded."${papers[k].name}"`)])),
       });
     }
 

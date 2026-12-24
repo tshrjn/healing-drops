@@ -54,9 +54,9 @@ describe("PubMed", () => {
       <ArticleTitle>Effect of <i>Testum</i> &amp; water: a case report.</ArticleTitle>
       <Abstract><AbstractText Label="AIM">To <b>test</b> it.</AbstractText><AbstractText Label="RESULT">p &lt; 0.05</AbstractText></Abstract>
       <AuthorList><Author><LastName>Sample</LastName><ForeName>Bo</ForeName><AffiliationInfo><Affiliation>Example Hospital, Delhi, India.</Affiliation></AffiliationInfo></Author></AuthorList>
-      <PublicationTypeList><PublicationType UI="x">Case Reports</PublicationType></PublicationTypeList></Article></MedlineCitation>
+      <PublicationTypeList><PublicationType UI="x">Case Reports</PublicationType></PublicationTypeList></Article><CoiStatement>Bo sells tests.</CoiStatement></MedlineCitation>
       <PubmedData><ArticleIdList><ArticleId IdType="doi">10.1/x</ArticleId><ArticleId IdType="pmc">PMC77</ArticleId></ArticleIdList></PubmedData></PubmedArticle></PubmedArticleSet>`);
-    expect(p).toMatchObject({ id: "77", pmcid: "PMC77", doi: "10.1/x", title: "Effect of Testum & water: a case report", publishedAt: "2025-03-01", studyType: "case-report" });
+    expect(p).toMatchObject({ id: "77", pmcid: "PMC77", doi: "10.1/x", title: "Effect of Testum & water: a case report", publishedAt: "2025-03-01", studyType: "case-report", conflicts: "Bo sells tests." });
     expect(p.abstract).toEqual([{ label: "AIM", text: "To test it." }, { label: "RESULT", text: "p < 0.05" }]);
     expect(p.institutions[0]).toMatchObject({ name: "Example Hospital", country: "India" });
   });
@@ -110,6 +110,7 @@ describe("open access", () => {
     expect(j.body).toContain("We found no effect.");
     const p = applyOa(paper, meta, j);
     expect(p.figure).toEqual({ url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC1.1/f1.jpg", caption: "Flow of participants", license: "CC BY", attribution: "Ana Exemplo et al., Test Journal, 2024" });
+    expect(readJats(`<article><front><funding-group><funding-statement>Paid by <i>X</i>.</funding-statement></funding-group></front><back><fn-group><fn fn-type="COI-statement"><p>None declared.</p></fn></fn-group></back></article>`)).toMatchObject({ funding: "Paid by X.", conflicts: "None declared." });
     expect(p.pdfUrl).toBe("https://pmc-oa-opendata.s3.amazonaws.com/PMC1.1/a.pdf");
   });
   it("skips third-party figures, patient photographs and NC licences", () => {

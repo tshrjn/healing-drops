@@ -31,8 +31,27 @@ function textOf(n: Node): string {
   return ["p", "title", "sec", "list-item"].includes(tag(n)) ? `${inner.trim()}\n` : inner;
 }
 
-export function readJats(xml: string): { body: string; figure: { file: string; caption: string } | null } {
+export type Jats = { body: string; figure: { file: string; caption: string } | null; funding: string | null; conflicts: string | null };
+
+/** Statements are marked up in several ways, so look for the type attribute wherever it is used. */
+function statement(doc: Node[], type: RegExp): string | null {
+  for (const name of ["fn", "notes", "sec"]) for (const n of find(doc, name)) {
+    if (!type.test(attr(n, `${name}-type`) ?? "")) continue;
+    const text = plain(kids(n).filter((k) => !["title", "label"].includes(tag(k))).map(textOf).join(" "));
+    if (text) return text.slice(0, 1200);
+  }
+  return null;
+}
+
+export function readJats(xml: string): Jats {
   const doc = parser.parse(xml) as Node[];
+  const funding = plain(find(doc, "funding-statement").map(textOf).join(" ")).slice(0, 1200) || statement(doc, /financial|funding|supported/i);
+  const conflicts = statement(doc, /coi|conflict|competing/i);
+  const found = readBody(doc);
+  return { ...found, funding, conflicts };
+}
+
+function readBody(doc: Node[]): Pick<Jats, "body" | "figure"> {
   const body = find(doc, "body").map((b) => textOf(b)).join("\n").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
   for (const fig of find(doc, "fig")) {
     const href = find(kids(fig), "graphic").map((g) => attr(g, "xlink:href")).find(Boolean);
@@ -47,7 +66,7 @@ export function readJats(xml: string): { body: string; figure: { file: string; c
   return { body, figure: null };
 }
 
-export function applyOa(paper: Paper, meta: OaMeta, jats: ReturnType<typeof readJats> | null): Paper {
+export function applyOa(paper: Paper, meta: OaMeta, jats: Jats | null): Paper {
   const license = normalizeLicense(meta.license_code) ?? paper.license;
   let figure: Figure | null = null;
   if (jats?.figure && license && canShowFigure(license)) {
@@ -61,6 +80,7 @@ export function applyOa(paper: Paper, meta: OaMeta, jats: ReturnType<typeof read
   }
   return {
     ...paper, license, figure, isOpenAccess: true,
+    funding: jats?.funding ?? paper.funding, conflicts: jats?.conflicts ?? paper.conflicts,
     isRetracted: paper.isRetracted || meta.is_retracted === true,
     pdfUrl: meta.pdf_url && canShowPdf(license) ? s3ToHttps(meta.pdf_url) : null,
   };

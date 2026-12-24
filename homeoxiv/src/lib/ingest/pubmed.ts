@@ -1,5 +1,6 @@
 import { XMLParser } from "fast-xml-parser";
 import { normalizeRecord, type EpmcRecord } from "./europepmc";
+import { plain } from "../text";
 import type { Paper } from "../types";
 
 const parser = new XMLParser({
@@ -46,7 +47,8 @@ export function parsePubmed(xml: string): Paper[] {
       meshHeadingList: { meshHeading: (c.MeshHeadingList?.MeshHeading ?? []).map((m: any) => ({ descriptorName: text(m.DescriptorName) })) },
       keywordList: { keyword: [c.KeywordList ?? []].flat().flatMap((k: any) => k.Keyword ?? []).map(text) },
     };
+    rec.grantsList = { grant: [art.GrantList?.Grant ?? []].flat().map((g: any) => ({ agency: text(g.Agency) })) };
     const p = normalizeRecord(rec);
-    return p ? [p] : [];
+    return p ? [{ ...p, conflicts: plain(text(c.CoiStatement)).slice(0, 1200) || null }] : [];
   });
 }

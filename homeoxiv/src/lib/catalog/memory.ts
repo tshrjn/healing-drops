@@ -1,13 +1,13 @@
-import { directory, searchable, unifyAuthors } from "../people";
-import { TOPIC_BY_ID } from "../taxonomy";
+import { directory, searchable, resolveAuthors } from "../people";
+import { resultOf, TOPIC_BY_ID } from "../taxonomy";
 import type { Paper } from "../types";
-import { HOT, PAGE_SIZE, type Catalog, type Listed, type ListQuery } from "./types";
+import { PAGE_SIZE, type Catalog, type Listed, type ListQuery } from "./types";
 
-const listed = (p: Paper): Listed => ({ ...p, votes: 0, comments: 0 });
+const listed = (p: Paper): Listed => ({ ...p, stars: 0, comments: 0 });
 
 /** Read-only catalogue from the seed file, used when there is no database. */
 export function memoryCatalog(input: Paper[]): Catalog {
-  const papers = unifyAuthors(input);
+  const papers = resolveAuthors(input);
   const byId = new Map(papers.map((p) => [p.id, p]));
   const dir = directory(papers);
   const text = new Map<string, [string, number][]>();
@@ -31,8 +31,6 @@ export function memoryCatalog(input: Paper[]): Catalog {
     }
     return total;
   };
-  const hot = (p: Paper) => HOT.cited * Math.log(1 + p.citedBy) - (Date.now() - Date.parse(p.publishedAt)) / 86_400_000 / HOT.ageDays;
-
   const list = async (q: ListQuery) => {
     const words = searchable(q.q ?? "").replace(/"/g, " ").split(/\s+/).filter(Boolean);
     const scores = new Map<string, number>();
@@ -41,15 +39,17 @@ export function memoryCatalog(input: Paper[]): Catalog {
       if (q.study && p.studyType !== q.study) return false;
       if (q.author && !p.authors.some((a) => a.id === q.author)) return false;
       if (q.institution && !p.institutions.some((i) => i.id === q.institution)) return false;
-      if (q.from && p.publishedAt < q.from) return false;
+      if (q.outcome && resultOf(p) !== q.outcome) return false;
+      const year = Number(p.publishedAt.slice(0, 4));
+      if ((q.from && year < q.from) || (q.to && year > q.to)) return false;
       if (q.openAccess && !p.isOpenAccess) return false;
-      if (q.sort === "liked" || q.follows) return false; // both need accounts, which need a database
+      if (q.sort === "starred" || q.sort === "trending" || q.follows) return false; // both need accounts, which need a database
       if (words.length) { const s = score(p, words); if (!s) return false; scores.set(p.id, s); }
       return true;
     });
     const newest = (a: Paper, b: Paper) => b.publishedAt.localeCompare(a.publishedAt) || a.id.localeCompare(b.id);
     found.sort((a, b) =>
-      (q.sort === "hot" ? hot(b) - hot(a) : q.sort === "cited" ? b.citedBy - a.citedBy : q.sort === "relevance" ? (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) : 0) || newest(a, b));
+      (q.sort === "cited" ? b.citedBy - a.citedBy : q.sort === "relevance" ? (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) : 0) || newest(a, b));
     const size = q.pageSize ?? PAGE_SIZE, start = ((q.page ?? 1) - 1) * size;
     return { items: found.slice(start, start + size).map(listed), total: found.length };
   };
@@ -74,7 +74,7 @@ export function memoryCatalog(input: Paper[]): Catalog {
       return {
         papers: papers.length, authors: dir.authors.size, institutions: dir.institutions.size,
         newest: papers.reduce<string | null>((m, p) => (!m || p.publishedAt > m ? p.publishedAt : m), null),
-        topics: count(papers.flatMap((p) => p.topics)), studyTypes: count(papers.map((p) => p.studyType)),
+        topics: count(papers.flatMap((p) => p.topics)), studyTypes: count(papers.map((p) => p.studyType)), outcomes: count(papers.flatMap((p) => resultOf(p) ?? [])),
       };
     },
   };

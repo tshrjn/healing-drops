@@ -1,19 +1,21 @@
 import type { AuthorEntry, InstitutionEntry } from "../people";
+import type { Outcome } from "../taxonomy";
 import type { Paper, StudyType } from "../types";
 
 export const PAGE_SIZE = 20;
-export type Sort = "hot" | "new" | "cited" | "liked" | "relevance";
+export type Sort = "new" | "trending" | "starred" | "cited" | "relevance";
 export type Follows = { author: string[]; institution: string[]; topic: string[] };
 export type ListQuery = {
   sort: Sort; page?: number; pageSize?: number;
   q?: string; topic?: string; study?: StudyType; author?: string; institution?: string;
-  /** YYYY-MM-DD, inclusive. */
-  from?: string; openAccess?: boolean; follows?: Follows;
+  outcome?: Outcome;
+  /** Years, inclusive. */
+  from?: number; to?: number; openAccess?: boolean; follows?: Follows;
 };
-export type Listed = Paper & { votes: number; comments: number };
+export type Listed = Paper & { stars: number; comments: number };
 export type Stats = {
   papers: number; authors: number; institutions: number; newest: string | null;
-  topics: Record<string, number>; studyTypes: Record<string, number>;
+  topics: Record<string, number>; studyTypes: Record<string, number>; outcomes: Record<string, number>;
 };
 
 export interface Catalog {
@@ -28,5 +30,8 @@ export interface Catalog {
   stats(): Promise<Stats>;
 }
 
-/** Hot = what readers do + citations, minus age. With no activity yet it leans on citations and date. */
-export const HOT = { vote: 3, comment: 4, view: 0.05, cited: 0.3, ageDays: 120 };
+/**
+ * Trending is reader activity only: stars and comments from the last 30 days, fading with a 7-day decay. Each reader counts
+ * once per paper. It says nothing about quality, and study results never affect it.
+ */
+export const TRENDING = { windowDays: 30, decayDays: 7 };

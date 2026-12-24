@@ -1,15 +1,18 @@
-import { and, arrayContains, arrayOverlaps, asc, count, desc, eq, gt, gte, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, arrayContains, arrayOverlaps, asc, count, desc, eq, gt, gte, ilike, inArray, isNotNull, lte, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "../../db";
 import { authors, institutions, papers } from "../../db/schema";
 import { searchable } from "../people";
-import { HOT, PAGE_SIZE, type Catalog, type Listed, type ListQuery, type Stats } from "./types";
+import { PAGE_SIZE, TRENDING, type Catalog, type Listed, type ListQuery, type Stats } from "./types";
 
-const cols = { data: papers.data, votes: papers.voteCount, comments: papers.commentCount };
-const listed = (r: { data: Listed | object; votes: number; comments: number }) => ({ ...r.data, votes: r.votes, comments: r.comments }) as Listed;
+const cols = { data: papers.data, stars: papers.starCount, comments: papers.commentCount };
+const listed = (r: { data: Listed | object; stars: number; comments: number }) => ({ ...r.data, stars: r.stars, comments: r.comments }) as Listed;
 const like = (q: string) => `%${searchable(q).trim().replace(/[\\%_]/g, "\\$&")}%`;
 
-const hot = sql`ln(1 + ${papers.voteCount} * ${HOT.vote}::float + ${papers.commentCount} * ${HOT.comment}::float + ${papers.viewCount} * ${HOT.view}::float)
-  + ${HOT.cited}::float * ln(1 + ${papers.citedBy}) - (current_date - ${papers.publishedAt}) / ${HOT.ageDays}::float`;
+const activity = sql`(select sum(exp(-extract(epoch from now() - a.at) / 86400 / ${TRENDING.decayDays}::float)) from (
+  select user_id, max(created_at) as at from (
+    select user_id, created_at from stars where paper_id = ${papers}.id
+    union all select user_id, created_at from comments where paper_id = ${papers}.id and deleted_at is null
+  ) e where created_at > now() - make_interval(days => ${TRENDING.windowDays}::int) group by user_id) a)`;
 
 export function postgresCatalog(db: Db): Catalog {
   let cached: { at: number; stats: Stats } | null = null;
@@ -21,9 +24,12 @@ export function postgresCatalog(db: Db): Catalog {
       q.study ? eq(papers.studyType, q.study) : undefined,
       q.author ? arrayContains(papers.authorIds, [q.author]) : undefined,
       q.institution ? arrayContains(papers.institutionIds, [q.institution]) : undefined,
-      q.from ? gte(papers.publishedAt, q.from) : undefined,
+      q.outcome ? eq(papers.reportedResult, q.outcome) : undefined,
+      q.from ? gte(papers.publishedAt, `${q.from}-01-01`) : undefined,
+      q.to ? lte(papers.publishedAt, `${q.to}-12-31`) : undefined,
       q.openAccess ? eq(papers.isOpenAccess, true) : undefined,
-      q.sort === "liked" ? gt(papers.voteCount, 0) : undefined,
+      q.sort === "starred" ? gt(papers.starCount, 0) : undefined,
+      q.sort === "trending" ? sql`${activity} is not null` : undefined,
       query ? sql`${papers.search} @@ ${query}` : undefined,
     ];
     if (q.follows) {
@@ -35,7 +41,7 @@ export function postgresCatalog(db: Db): Catalog {
       if (!any.length) return { items: [], total: 0 };
       where.push(or(...any));
     }
-    const lead = q.sort === "hot" ? desc(hot) : q.sort === "cited" ? desc(papers.citedBy) : q.sort === "liked" ? desc(papers.voteCount)
+    const lead = q.sort === "trending" ? desc(activity) : q.sort === "cited" ? desc(papers.citedBy) : q.sort === "starred" ? desc(papers.starCount)
       : q.sort === "relevance" && query ? desc(sql`ts_rank(${papers.search}, ${query})`) : null;
     const size = q.pageSize ?? PAGE_SIZE;
     const [rows, [{ n }]] = await Promise.all([
@@ -77,14 +83,15 @@ export function postgresCatalog(db: Db): Catalog {
     )).orderBy(desc(institutions.paperCount), asc(institutions.name)).limit(o.limit),
     stats: async () => {
       if (cached && Date.now() - cached.at < 300_000) return cached.stats;
-      const [[p], [a], [i], topics, types] = await Promise.all([
+      const [[p], [a], [i], topics, types, outcomes] = await Promise.all([
         db.select({ n: count(), newest: sql<string | null>`max(${papers.publishedAt})::text` }).from(papers),
         db.select({ n: count() }).from(authors), db.select({ n: count() }).from(institutions),
         db.execute<{ k: string; n: number }>(sql`select t as k, count(*)::int as n from ${papers}, unnest(${papers.topics}) t group by t`),
         db.select({ k: papers.studyType, n: count() }).from(papers).groupBy(papers.studyType),
+        db.select({ k: sql<string>`${papers.reportedResult}`, n: count() }).from(papers).where(isNotNull(papers.reportedResult)).groupBy(papers.reportedResult),
       ]);
       const rec = (rows: { k: string; n: number }[]) => Object.fromEntries(rows.map((r) => [r.k, r.n]));
-      cached = { at: Date.now(), stats: { papers: p.n, newest: p.newest, authors: a.n, institutions: i.n, topics: rec(topics.rows), studyTypes: rec(types) } };
+      cached = { at: Date.now(), stats: { papers: p.n, newest: p.newest, authors: a.n, institutions: i.n, topics: rec(topics.rows), studyTypes: rec(types), outcomes: rec(outcomes) } };
       return cached.stats;
     },
   };

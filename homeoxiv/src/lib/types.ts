@@ -11,6 +11,11 @@ export type Summary = {
   tldr: string;
   studyDesign: string;
   sampleSize: string | null;
+  /** The number on its own, for the chip on the card. */
+  participants: number | null;
+  blinding: string | null;
+  control: string | null;
+  primaryOutcome: string | null;
   question: string;
   methods: string;
   findings: string;
@@ -51,6 +56,9 @@ export type Paper = {
   /** Free full text elsewhere, whatever the licence. */
   fullTextUrl: string | null;
   figure: Figure | null;
+  /** Copied from the source record. Null means the record we hold does not say. */
+  funding: string | null;
+  conflicts: string | null;
   sourceUrl: string;
   summary: Summary | null;
 };

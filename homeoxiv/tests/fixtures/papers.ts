@@ -1,5 +1,5 @@
 import { normalizeRecord, type EpmcRecord } from "../../src/lib/ingest/europepmc";
-import type { Paper } from "../../src/lib/types";
+import type { Paper, Summary } from "../../src/lib/types";
 
 /** FIXTURES. Every paper, person and institution here is invented. Never load these into a real database. */
 const person = (first: string, last: string, place?: string, orcid?: string) => ({
@@ -12,9 +12,15 @@ const make = (n: number, title: string, date: string, extra: Partial<EpmcRecord>
   journalInfo: { journal: { title: "Fixture Journal" } }, abstractText: `Invented abstract number ${n}.`, ...extra,
 })!;
 
+const summary = (reportedResult: Summary["reportedResult"]): Summary => ({
+  tldr: "FIXTURE: an invented survey of 40 invented people.", studyDesign: "Survey", sampleSize: "40 participants", participants: 40, blinding: null, control: "Placebo", primaryOutcome: null,
+  question: "Invented question.", methods: "Invented methods.", findings: "Invented findings.", limitations: ["Invented limit."], reportedResult,
+  basis: "abstract", model: "fixture", promptVersion: 0, generatedAt: "2025-01-01T00:00:00.000Z",
+});
+
 export const fixturePapers: Paper[] = [
   make(9001, "Homoeopathy for asthma: a randomised trial", "2025-01-10", { citedByCount: 5, isOpenAccess: "Y", authorList: { author: [person("Ana", "Exemplo", A, "0000-0000-0000-0001"), person("Bo", "Sample", B)] } }),
-  make(9002, "Asthma and allergy survey", "2024-06-01", { citedByCount: 50, authorList: { author: [person("Ana", "Exemplo", A)] } }),
+  { ...make(9002, "Asthma and allergy survey", "2024-06-01", { citedByCount: 50, authorList: { author: [person("Ana", "Exemplo", A)] } }), summary: summary("no-difference") },
   make(9003, "Eczema: a case report", "2023-03-01", { authorList: { author: [person("Cy", "Muster", B)] } }),
   make(9004, "Eczema in children: systematic review", "2010-03-01", { citedByCount: 200, authorList: { author: [person("Ana", "Exemplo", B)] } }),
   make(9005, "Retracted: warts and 100% dilution", "2022-01-01", { pubTypeList: { pubType: ["Retracted Publication"] } }),

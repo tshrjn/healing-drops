@@ -36,34 +36,38 @@ describe.skipIf(!base)("community (postgres)", () => {
     expect(same[0].handle).toBe(same[1].handle);
   });
 
-  it("counts votes once per person", async () => {
-    await s.setVote(db, "ana", "9002", true);
-    await s.setVote(db, "ana", "9002", true);
-    await s.setVote(db, "bo", "9002", true);
-    expect((await cat.get("9002"))!.votes).toBe(2);
-    expect((await cat.list({ sort: "liked" })).items.map((p) => p.id)).toEqual(["9002"]);
-    await s.setVote(db, "bo", "9002", false);
-    expect((await cat.get("9002"))!.votes).toBe(1);
-    await expect(s.setVote(db, "ana", "nope", true)).rejects.toThrow(s.UserError);
+  it("counts one star per person and lists it in their library", async () => {
+    for (const id of ["9002", "9002", "9003"]) await s.setStar(db, "ana", id, true);
+    await s.setStar(db, "bo", "9002", true);
+    expect((await cat.get("9002"))!.stars).toBe(2);
+    expect((await cat.list({ sort: "starred" })).items.map((p) => p.id)).toEqual(["9002", "9003"]);
+    expect(await s.library(db, "ana", 1, 10)).toEqual({ ids: ["9003", "9002"], total: 2 });
+    expect([...(await s.starredAmong(db, "bo", ["9002", "9003"]))]).toEqual(["9002"]);
+    await s.setStar(db, "bo", "9002", false);
+    expect((await cat.get("9002"))!.stars).toBe(1);
+    await expect(s.setStar(db, "ana", "nope", true)).rejects.toThrow(s.UserError);
   });
 
-  it("keeps saves per person, newest first", async () => {
-    await s.setBookmark(db, "ana", "9002", true);
-    await s.setBookmark(db, "ana", "9003", true);
-    expect(await s.savedPapers(db, "ana", 1, 10)).toEqual({ ids: ["9003", "9002"], total: 2 });
-    expect((await s.savedPapers(db, "bo", 1, 10)).total).toBe(0);
-    expect([...(await s.marks(db, "ana", ["9002", "9004"])).saved]).toEqual(["9002"]);
+  it("ranks trending by distinct recent readers", async () => {
+    await db.execute(sql`update stars set created_at = now() - interval '40 days' where paper_id = '9003'`);
+    expect((await cat.list({ sort: "trending" })).items.map((p) => p.id)).toEqual(["9002"]);
+    for (const b of ["a", "b", "c"]) await s.addComment(db, "cy", { paperId: "9005", body: b }); // one reader, three times
+    await s.setStar(db, "bo", "9004", true);
+    await s.setStar(db, "cy", "9004", true);
+    expect((await cat.list({ sort: "trending" })).items[0].id).toBe("9004");
+    await db.execute(sql`delete from comments`);
+    await db.execute(sql`update papers set comment_count = 0`);
   });
 
   it("threads replies, notifies the other person and counts", async () => {
-    const top = await s.addComment(db, "ana", { paperId: "9003", body: " Hello ", quote: "a passage", page: 2 });
+    const top = await s.addComment(db, "ana", { paperId: "9003", body: " Hello ", anchor: "pdf", quote: "a passage", page: 2 });
     const reply = await s.addComment(db, "bo", { paperId: "9003", parentId: top, body: "Hi" });
     await s.addComment(db, "ana", { paperId: "9003", parentId: top, body: "Note to self" });
     expect((await cat.get("9003"))!.comments).toBe(3);
     expect(await s.unreadCount(db, "ana")).toBe(1);
     expect((await s.inbox(db, "ana"))[0]).toMatchObject({ kind: "reply", actor: "bo", commentId: reply });
     const t = await s.thread(db, "9003", "ana");
-    expect(t[0]).toMatchObject({ body: "Hello", quote: "a passage", page: 2, mine: true });
+    expect(t[0]).toMatchObject({ body: "Hello", anchor: "pdf", quote: "a passage", page: 2, mine: true });
     expect(t[1]).toMatchObject({ parentId: top, mine: false });
     await s.markAllRead(db, "ana");
     expect(await s.unreadCount(db, "ana")).toBe(0);
@@ -116,7 +120,7 @@ describe.skipIf(!base)("community (postgres)", () => {
   it("erases an account and corrects the counts", async () => {
     await s.setCommentVote(db, "ana", (await s.thread(db, "9004", null))[0].id, true);
     await s.eraseUser(db, "ana");
-    expect((await cat.get("9002"))!.votes).toBe(0);
+    expect((await cat.get("9002"))!.stars).toBe(0);
     expect((await s.thread(db, "9004", null))[0].votes).toBe(1);
     expect((await db.execute(sql`select count(*)::int n from comments where user_id = 'ana'`)).rows[0].n).toBe(0);
     expect(await s.publicProfile(db, "ana")).toBeNull();

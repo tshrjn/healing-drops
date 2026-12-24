@@ -7,13 +7,6 @@ CREATE TABLE "authors" (
 	"search" text NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "bookmarks" (
-	"user_id" text NOT NULL,
-	"paper_id" text NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "bookmarks_user_id_paper_id_pk" PRIMARY KEY("user_id","paper_id")
-);
---> statement-breakpoint
 CREATE TABLE "chat_usage" (
 	"user_id" text NOT NULL,
 	"day" date NOT NULL,
@@ -33,6 +26,7 @@ CREATE TABLE "comments" (
 	"user_id" text,
 	"parent_id" uuid,
 	"body" text NOT NULL,
+	"anchor" text,
 	"quote" text,
 	"page" smallint,
 	"vote_count" integer DEFAULT 0 NOT NULL,
@@ -78,9 +72,9 @@ CREATE TABLE "papers" (
 	"institution_ids" text[] NOT NULL,
 	"cited_by" integer DEFAULT 0 NOT NULL,
 	"is_open_access" boolean DEFAULT false NOT NULL,
-	"vote_count" integer DEFAULT 0 NOT NULL,
+	"reported_result" text,
+	"star_count" integer DEFAULT 0 NOT NULL,
 	"comment_count" integer DEFAULT 0 NOT NULL,
-	"view_count" integer DEFAULT 0 NOT NULL,
 	"search" "tsvector" NOT NULL,
 	"added_at" timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -93,6 +87,13 @@ CREATE TABLE "reports" (
 	CONSTRAINT "reports_user_id_comment_id_pk" PRIMARY KEY("user_id","comment_id")
 );
 --> statement-breakpoint
+CREATE TABLE "stars" (
+	"user_id" text NOT NULL,
+	"paper_id" text NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "stars_user_id_paper_id_pk" PRIMARY KEY("user_id","paper_id")
+);
+--> statement-breakpoint
 CREATE TABLE "users" (
 	"id" text PRIMARY KEY NOT NULL,
 	"handle" text NOT NULL,
@@ -102,15 +103,6 @@ CREATE TABLE "users" (
 	CONSTRAINT "users_handle_unique" UNIQUE("handle")
 );
 --> statement-breakpoint
-CREATE TABLE "votes" (
-	"user_id" text NOT NULL,
-	"paper_id" text NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "votes_user_id_paper_id_pk" PRIMARY KEY("user_id","paper_id")
-);
---> statement-breakpoint
-ALTER TABLE "bookmarks" ADD CONSTRAINT "bookmarks_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "bookmarks" ADD CONSTRAINT "bookmarks_paper_id_papers_id_fk" FOREIGN KEY ("paper_id") REFERENCES "public"."papers"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "chat_usage" ADD CONSTRAINT "chat_usage_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "comment_votes" ADD CONSTRAINT "comment_votes_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "comment_votes" ADD CONSTRAINT "comment_votes_comment_id_comments_id_fk" FOREIGN KEY ("comment_id") REFERENCES "public"."comments"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -123,8 +115,8 @@ ALTER TABLE "notifications" ADD CONSTRAINT "notifications_paper_id_papers_id_fk"
 ALTER TABLE "notifications" ADD CONSTRAINT "notifications_comment_id_comments_id_fk" FOREIGN KEY ("comment_id") REFERENCES "public"."comments"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "reports" ADD CONSTRAINT "reports_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "reports" ADD CONSTRAINT "reports_comment_id_comments_id_fk" FOREIGN KEY ("comment_id") REFERENCES "public"."comments"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "votes" ADD CONSTRAINT "votes_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "votes" ADD CONSTRAINT "votes_paper_id_papers_id_fk" FOREIGN KEY ("paper_id") REFERENCES "public"."papers"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "stars" ADD CONSTRAINT "stars_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "stars" ADD CONSTRAINT "stars_paper_id_papers_id_fk" FOREIGN KEY ("paper_id") REFERENCES "public"."papers"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "authors_count_idx" ON "authors" USING btree ("paper_count" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "comments_paper_idx" ON "comments" USING btree ("paper_id","created_at");--> statement-breakpoint
 CREATE INDEX "comments_user_idx" ON "comments" USING btree ("user_id","created_at");--> statement-breakpoint
@@ -133,9 +125,9 @@ CREATE INDEX "institutions_count_idx" ON "institutions" USING btree ("paper_coun
 CREATE INDEX "notifications_user_idx" ON "notifications" USING btree ("user_id","created_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "papers_published_idx" ON "papers" USING btree ("published_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "papers_cited_idx" ON "papers" USING btree ("cited_by" DESC NULLS LAST);--> statement-breakpoint
-CREATE INDEX "papers_votes_idx" ON "papers" USING btree ("vote_count" DESC NULLS LAST);--> statement-breakpoint
+CREATE INDEX "papers_stars_idx" ON "papers" USING btree ("star_count" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "papers_topics_idx" ON "papers" USING gin ("topics");--> statement-breakpoint
 CREATE INDEX "papers_authors_idx" ON "papers" USING gin ("author_ids");--> statement-breakpoint
 CREATE INDEX "papers_institutions_idx" ON "papers" USING gin ("institution_ids");--> statement-breakpoint
 CREATE INDEX "papers_search_idx" ON "papers" USING gin ("search");--> statement-breakpoint
-CREATE INDEX "votes_paper_idx" ON "votes" USING btree ("paper_id");
+CREATE INDEX "stars_paper_idx" ON "stars" USING btree ("paper_id");

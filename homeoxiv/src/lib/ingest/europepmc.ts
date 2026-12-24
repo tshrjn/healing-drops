@@ -14,6 +14,7 @@ export type EpmcRecord = {
   pubTypeList?: { pubType?: string[] | string };
   meshHeadingList?: { meshHeading?: { descriptorName?: string }[] };
   keywordList?: { keyword?: string[] };
+  grantsList?: { grant?: { agency?: string; grantId?: string }[] };
   citedByCount?: number; isOpenAccess?: string; license?: string;
   fullTextUrlList?: { fullTextUrl?: { availabilityCode?: string; documentStyle?: string; url?: string }[] };
 };
@@ -59,6 +60,8 @@ export function normalizeAuthors(authors: { name: string; orcid: string | null; 
   return { authors: out, institutions: [...institutions.values()] };
 }
 
+const fundersOf = (r: EpmcRecord) => [...new Set((r.grantsList?.grant ?? []).map((g) => plain(g.agency)).filter(Boolean))].join("; ") || null;
+
 export function normalizeRecord(r: EpmcRecord): Paper | null {
   const title = plain(r.title).replace(/^\[(.+)\]\.?$/, "$1").replace(/(?<!\.)\.$/, "");
   const publishedAt = r.firstPublicationDate ?? (r.pubYear ? `${r.pubYear}-01-01` : null);
@@ -98,6 +101,7 @@ export function normalizeRecord(r: EpmcRecord): Paper | null {
     pdfUrl: null,
     fullTextUrl: r.pmcid ? `https://pmc.ncbi.nlm.nih.gov/articles/${r.pmcid}/` : free?.url ?? null,
     figure: null,
+    funding: fundersOf(r), conflicts: null,
     sourceUrl: r.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${r.pmid}/` : r.doi ? `https://doi.org/${r.doi}` : `https://europepmc.org/article/${r.source}/${r.id}`,
     summary: null,
   };

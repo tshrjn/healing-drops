@@ -5,11 +5,20 @@ const split = (name: string) => { const p = name.trim().split(/\s+/); return { l
 const link = (p: Paper) => (p.doi ? `https://doi.org/${p.doi}` : p.sourceUrl);
 const locator = (p: Paper) => [p.volume && `${p.volume}${p.issue ? `(${p.issue})` : ""}`, p.pages].filter(Boolean).join(":");
 
-export function citation(p: Paper): string {
+export function ama(p: Paper): string {
   const names = p.authors.map((a) => { const { last, first } = split(a.name); return first ? `${last} ${first.split(/[\s-]+/).map((x) => x[0]).join("")}` : last; });
   const who = names.length > 6 ? `${names.slice(0, 6).join(", ")}, et al` : names.join(", ");
   const loc = locator(p);
   return `${who ? `${who}. ` : ""}${p.isRetracted ? "[Retracted] " : ""}${p.title}. ${p.journal}. ${p.publishedAt.slice(0, 4)}${loc ? `;${loc}` : ""}. ${link(p)}`;
+}
+
+export function apa(p: Paper): string {
+  const names = p.authors.map((a) => { const { last, first } = split(a.name); return first ? `${last}, ${first.split(/\s+/).map((x) => `${x[0]}.`).join(" ")}` : last; });
+  const who = names.length > 20 ? `${names.slice(0, 19).join(", ")}, . . . ${names.at(-1)}` : names.length > 1 ? `${names.slice(0, -1).join(", ")}, & ${names.at(-1)}` : names[0];
+  const year = `(${p.publishedAt.slice(0, 4)})`;
+  const title = `${p.title}${p.isRetracted ? " [Retracted]" : ""}`;
+  const where = [p.journal, p.volume && `${p.volume}${p.issue ? `(${p.issue})` : ""}`, p.pages?.replace(/-+/g, "–")].filter(Boolean).join(", ");
+  return `${who ? `${who.replace(/\.$/, "")}. ${year}. ${title}` : `${title}. ${year}`}. ${where}. ${link(p)}`;
 }
 
 const tex = (s: string) => s.replace(/\\/g, "\\textbackslash{}").replace(/([&%$#_{}])/g, "\\$1").replace(/\\textbackslash\\\{\\\}/g, "\\textbackslash{}");

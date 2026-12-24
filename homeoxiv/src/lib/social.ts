@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db";
-import { bookmarks, chatUsage, comments, commentVotes, follows, notifications, papers, reports, users, votes } from "../db/schema";
+import { chatUsage, comments, commentVotes, follows, notifications, papers, reports, stars, users } from "../db/schema";
 import type { Follows } from "./catalog/types";
 import { slug } from "./text";
 
@@ -12,7 +12,7 @@ export const EDIT_MINUTES = 15;
 const PER_MINUTE = 5;
 
 type Tx = Pick<Db, "update">;
-const recountVotes = (tx: Tx, ids: string[]) => tx.update(papers).set({ voteCount: sql`(select count(*) from votes v where v.paper_id = ${papers}.id)` }).where(inArray(papers.id, ids));
+const recountStars = (tx: Tx, ids: string[]) => tx.update(papers).set({ starCount: sql`(select count(*) from stars s where s.paper_id = ${papers}.id)` }).where(inArray(papers.id, ids));
 const recountComments = (tx: Tx, ids: string[]) => tx.update(papers).set({ commentCount: sql`(select count(*) from comments c where c.paper_id = ${papers}.id and c.deleted_at is null)` }).where(inArray(papers.id, ids));
 const recountCommentVotes = (tx: Tx, ids: string[]) => tx.update(comments).set({ voteCount: sql`(select count(*) from comment_votes v where v.comment_id = ${comments}.id)` }).where(inArray(comments.id, ids));
 
@@ -36,19 +36,13 @@ export async function ensureUser(db: Db, id: string, profile: () => Promise<{ na
   throw new Error("could not create a unique handle");
 }
 
-export async function setVote(db: Db, userId: string, paperId: string, on: boolean) {
+export async function setStar(db: Db, userId: string, paperId: string, on: boolean) {
   await paperExists(db, paperId);
   await db.transaction(async (tx) => {
-    if (on) await tx.insert(votes).values({ userId, paperId }).onConflictDoNothing();
-    else await tx.delete(votes).where(and(eq(votes.userId, userId), eq(votes.paperId, paperId)));
-    await recountVotes(tx, [paperId]);
+    if (on) await tx.insert(stars).values({ userId, paperId }).onConflictDoNothing();
+    else await tx.delete(stars).where(and(eq(stars.userId, userId), eq(stars.paperId, paperId)));
+    await recountStars(tx, [paperId]);
   });
-}
-
-export async function setBookmark(db: Db, userId: string, paperId: string, on: boolean) {
-  await paperExists(db, paperId);
-  if (on) await db.insert(bookmarks).values({ userId, paperId }).onConflictDoNothing();
-  else await db.delete(bookmarks).where(and(eq(bookmarks.userId, userId), eq(bookmarks.paperId, paperId)));
 }
 
 export async function setFollow(db: Db, userId: string, kind: FollowKind, targetId: string, on: boolean) {
@@ -66,26 +60,23 @@ export async function followerCount(db: Db, kind: FollowKind, targetId: string) 
   return (await db.select({ n: count() }).from(follows).where(and(eq(follows.kind, kind), eq(follows.targetId, targetId))))[0].n;
 }
 
-/** Which of these papers the reader has upvoted and saved. */
-export async function marks(db: Db, userId: string, ids: string[]) {
-  if (!ids.length) return { voted: new Set<string>(), saved: new Set<string>() };
-  const [v, b] = await Promise.all([
-    db.select({ id: votes.paperId }).from(votes).where(and(eq(votes.userId, userId), inArray(votes.paperId, ids))),
-    db.select({ id: bookmarks.paperId }).from(bookmarks).where(and(eq(bookmarks.userId, userId), inArray(bookmarks.paperId, ids))),
-  ]);
-  return { voted: new Set(v.map((r) => r.id)), saved: new Set(b.map((r) => r.id)) };
+/** Which of these papers the reader has starred. */
+export async function starredAmong(db: Db, userId: string, ids: string[]) {
+  if (!ids.length) return new Set<string>();
+  return new Set((await db.select({ id: stars.paperId }).from(stars).where(and(eq(stars.userId, userId), inArray(stars.paperId, ids)))).map((r) => r.id));
 }
 
-export async function savedPapers(db: Db, userId: string, page: number, size: number) {
+export async function library(db: Db, userId: string, page: number, size: number) {
   const [rows, [{ n }]] = await Promise.all([
-    db.select({ id: bookmarks.paperId }).from(bookmarks).where(eq(bookmarks.userId, userId)).orderBy(desc(bookmarks.createdAt), asc(bookmarks.paperId)).limit(size).offset((page - 1) * size),
-    db.select({ n: count() }).from(bookmarks).where(eq(bookmarks.userId, userId)),
+    db.select({ id: stars.paperId }).from(stars).where(eq(stars.userId, userId)).orderBy(desc(stars.createdAt), asc(stars.paperId)).limit(size).offset((page - 1) * size),
+    db.select({ n: count() }).from(stars).where(eq(stars.userId, userId)),
   ]);
   return { ids: rows.map((r) => r.id), total: n };
 }
 
+export type Anchor = "abstract" | "summary" | "figure" | "pdf";
 export type ThreadComment = {
-  id: string; parentId: string | null; body: string; quote: string | null; page: number | null; votes: number; createdAt: string; editedAt: string | null;
+  id: string; parentId: string | null; body: string; anchor: Anchor | null; quote: string | null; page: number | null; votes: number; createdAt: string; editedAt: string | null;
   deleted: boolean; author: { name: string; handle: string; imageUrl: string | null } | null; mine: boolean; voted: boolean;
 };
 
@@ -99,14 +90,14 @@ export async function thread(db: Db, paperId: string, viewerId: string | null): 
   const parent = new Map(rows.map((r) => [r.c.id, r.c.parentId]));
   for (const r of rows) if (!r.c.deletedAt) for (let id: string | null | undefined = r.c.id; id && !needed.has(id); id = parent.get(id)) needed.add(id);
   return rows.filter((r) => needed.has(r.c.id)).map(({ c, u }) => ({
-    id: c.id, parentId: c.parentId, body: c.deletedAt ? "" : c.body, quote: c.deletedAt ? null : c.quote, page: c.page, votes: c.voteCount,
+    id: c.id, parentId: c.parentId, body: c.deletedAt ? "" : c.body, anchor: c.deletedAt ? null : c.anchor, quote: c.deletedAt ? null : c.quote, page: c.page, votes: c.voteCount,
     createdAt: c.createdAt.toISOString(), editedAt: c.editedAt?.toISOString() ?? null, deleted: !!c.deletedAt,
     author: u && !c.deletedAt ? { name: u.name, handle: u.handle, imageUrl: u.imageUrl } : null,
     mine: !!viewerId && c.userId === viewerId, voted: mine.has(c.id),
   }));
 }
 
-export async function addComment(db: Db, userId: string, input: { paperId: string; parentId?: string | null; body: string; quote?: string | null; page?: number | null }) {
+export async function addComment(db: Db, userId: string, input: { paperId: string; parentId?: string | null; body: string; anchor?: Anchor | null; quote?: string | null; page?: number | null }) {
   const body = input.body.trim();
   if (!body) throw new UserError("Write something first.");
   if (body.length > 5000) throw new UserError("Comments can be up to 5,000 characters.");
@@ -121,7 +112,7 @@ export async function addComment(db: Db, userId: string, input: { paperId: strin
       [parent] = await tx.select().from(comments).where(eq(comments.id, input.parentId));
       if (!parent || parent.paperId !== input.paperId || parent.deletedAt) throw new UserError("The comment you are replying to is no longer there.");
     }
-    const [made] = await tx.insert(comments).values({ paperId: input.paperId, userId, parentId: parent?.id ?? null, body, quote: input.quote?.trim().slice(0, 600) || null, page: input.page ?? null }).returning({ id: comments.id });
+    const [made] = await tx.insert(comments).values({ paperId: input.paperId, userId, parentId: parent?.id ?? null, body, anchor: input.anchor ?? null, quote: input.quote?.trim().slice(0, 600) || null, page: input.page ?? null }).returning({ id: comments.id });
     await recountComments(tx, [input.paperId]);
     if (parent?.userId && parent.userId !== userId) await tx.insert(notifications).values({ userId: parent.userId, kind: "reply", paperId: input.paperId, commentId: made.id });
     return made.id;
@@ -196,15 +187,15 @@ export async function publicProfile(db: Db, handle: string) {
   return { user, comments: list };
 }
 
-/** Deletes the account's data here: votes, saves, follows, notifications, and the text of every comment. */
+/** Deletes the account's data here: stars, follows, notifications, and the text of every comment. */
 export async function eraseUser(db: Db, userId: string) {
   await db.transaction(async (tx) => {
-    const voted = (await tx.select({ id: votes.paperId }).from(votes).where(eq(votes.userId, userId))).map((r) => r.id);
+    const starred = (await tx.select({ id: stars.paperId }).from(stars).where(eq(stars.userId, userId))).map((r) => r.id);
     const liked = (await tx.select({ id: commentVotes.commentId }).from(commentVotes).where(eq(commentVotes.userId, userId))).map((r) => r.id);
     const wrote = await tx.update(comments).set({ body: "", quote: null, deletedAt: sql`coalesce(${comments.deletedAt}, now())` }).where(eq(comments.userId, userId)).returning({ id: comments.id, paperId: comments.paperId });
     if (wrote.length) await tx.delete(notifications).where(inArray(notifications.commentId, wrote.map((r) => r.id)));
     await tx.delete(users).where(eq(users.id, userId));
-    if (voted.length) await recountVotes(tx, voted);
+    if (starred.length) await recountStars(tx, starred);
     if (liked.length) await recountCommentVotes(tx, liked);
     if (wrote.length) await recountComments(tx, [...new Set(wrote.map((r) => r.paperId))]);
   });
@@ -215,8 +206,4 @@ export async function takeChatTurn(db: Db, userId: string, limit: number): Promi
   const [row] = await db.insert(chatUsage).values({ userId, day: sql`current_date`, count: 1 })
     .onConflictDoUpdate({ target: [chatUsage.userId, chatUsage.day], set: { count: sql`${chatUsage.count} + 1` }, setWhere: sql`${chatUsage.count} < ${limit}` }).returning({ n: chatUsage.count });
   return row ? limit - row.n : null;
-}
-
-export async function countView(db: Db, paperId: string) {
-  await db.update(papers).set({ viewCount: sql`${papers.viewCount} + 1` }).where(eq(papers.id, paperId));
 }

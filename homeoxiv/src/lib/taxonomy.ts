@@ -1,4 +1,4 @@
-import type { StudyType } from "./types";
+import type { Paper, StudyType, Summary } from "./types";
 
 export const STUDY_TYPES: Record<StudyType, { label: string; note: string }> = {
   "systematic-review": { label: "Systematic review", note: "Pools or appraises many studies. Its strength depends on the studies it includes." },
@@ -63,3 +63,11 @@ export function classifyTopics(title: string, terms: string[], abstract: string)
   const main = hit(head);
   return (main.length ? main : hit(abstract)).slice(0, 4);
 }
+
+export type Outcome = Exclude<Summary["reportedResult"], "not-applicable">;
+/** What the authors report, in their terms. Never a verdict by this site. */
+export const OUTCOMES: Record<Outcome, string> = {
+  "favours-homeopathy": "Authors report a benefit", "no-difference": "Authors report no difference", mixed: "Authors report mixed results",
+  "favours-comparator": "Authors report the comparison did better", unclear: "Result unclear from the source",
+};
+export const resultOf = (p: Paper): Outcome | null => (p.summary && p.summary.reportedResult !== "not-applicable" ? p.summary.reportedResult : null);

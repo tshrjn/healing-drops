@@ -83,6 +83,18 @@ async function pubmedNewest(known: Set<string>): Promise<Paper[]> {
   return parsePubmed((await get(`${base}efetch.fcgi?${new URLSearchParams({ db: "pubmed", id: ids.join(","), retmode: "xml" })}`, 1)) ?? "");
 }
 
+/** PubMed is the only source of conflict statements for papers without open full text. */
+async function statements(papers: Paper[]): Promise<Map<string, Pick<Paper, "conflicts" | "funding">>> {
+  const out = new Map<string, Pick<Paper, "conflicts" | "funding">>();
+  const ids = papers.flatMap((p) => p.pmid ?? []).sort();
+  for (let i = 0; i < ids.length; i += 200) {
+    const url = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?${new URLSearchParams({ db: "pubmed", id: ids.slice(i, i + 200).join(","), retmode: "xml" })}`;
+    for (const p of parsePubmed((await get(url, 30)) ?? "")) out.set(p.id, { conflicts: p.conflicts, funding: p.funding });
+    console.log(`PubMed statements: ${Math.min(i + 200, ids.length)} of ${ids.length}`);
+  }
+  return out;
+}
+
 async function enrich(p: Paper): Promise<Paper> {
   if (!p.pmcid) return p;
   // Listing first gives the newest version of the article.
@@ -116,6 +128,8 @@ const keep = new Map(byDate.slice(0, Math.ceil(MAX * 0.8)).map((p) => [p.id, p])
 for (const p of [...byDate].sort((a, b) => b.citedBy - a.citedBy)) { if (keep.size >= MAX) break; keep.set(p.id, p); }
 
 const summaries = new Map(readPapers(args.out).map((p) => [p.id, p.summary]));
+const said = await statements([...keep.values()]);
+for (const [id, s] of said) { const p = keep.get(id); if (p) keep.set(id, { ...p, conflicts: s.conflicts ?? p.conflicts, funding: p.funding ?? s.funding }); }
 let done = 0, failed = 0;
 const papers = await pool([...keep.values()], 8, async (p) => {
   let q = p;
@@ -125,4 +139,4 @@ const papers = await pool([...keep.values()], 8, async (p) => {
 });
 writePapers(args.out, papers);
 const n = (f: (p: Paper) => unknown) => papers.filter(f).length;
-console.log(`Wrote ${papers.length} papers to ${args.out}: ${n((p) => p.abstract.length)} with abstract, ${n((p) => p.institutions.length)} with institutions, ${n((p) => p.figure)} with figure, ${n((p) => p.pdfUrl)} with viewable PDF, ${n((p) => p.isRetracted)} retracted, ${n((p) => p.summary)} with summary. ${failed} open-access lookups failed.`);
+console.log(`Wrote ${papers.length} papers to ${args.out}: ${n((p) => p.abstract.length)} with abstract, ${n((p) => p.institutions.length)} with institutions, ${n((p) => p.figure)} with figure, ${n((p) => p.pdfUrl)} with viewable PDF, ${n((p) => p.conflicts)} with conflict statement, ${n((p) => p.funding)} with funding, ${n((p) => p.isRetracted)} retracted, ${n((p) => p.summary)} with summary. ${failed} open-access lookups failed.`);

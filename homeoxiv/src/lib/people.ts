@@ -5,28 +5,48 @@ export type AuthorEntry = { id: string; name: string; orcid: string | null; inst
 export type InstitutionEntry = { id: string; name: string; country: string | null; paperCount: number };
 
 /**
- * A person often has an ORCID on one paper and only a name on another. The two are joined only when
- * the full name matches, exactly one ORCID holder has that name, and they share an institution.
- * A name alone is not enough: many researchers share common names.
+ * Works out which records with the same name are the same person.
+ *
+ * Two records are joined only when they share an ORCID, an institution or a co-author. A matching name alone is never
+ * enough, and two different ORCIDs are never joined. Everyone else gets a page of their own, so work is not credited
+ * to the wrong person. The cost is that some people are split across pages, and the author page says so.
  */
-export function unifyAuthors(papers: Paper[]): Paper[] {
-  const holders = new Map<string, Map<string, Set<string>>>();
-  for (const p of papers) for (const a of p.authors) {
-    if (!a.orcid) continue;
-    const byOrcid = holders.get(slug(a.name)) ?? holders.set(slug(a.name), new Map()).get(slug(a.name))!;
-    const places = byOrcid.get(a.orcid) ?? byOrcid.set(a.orcid, new Set()).get(a.orcid)!;
-    a.institutionIds.forEach((i) => places.add(i));
+export function resolveAuthors(papers: Paper[]): Paper[] {
+  type Rec = { paper: string; orcid: string | null; date: string; keys: string[]; group: number };
+  const byName = new Map<string, Rec[]>();
+  const at = (paper: string, name: string) => `${paper} ${name}`;
+  const recs = new Map<string, Rec>();
+  for (const p of papers) {
+    const names = p.authors.map((a) => slug(a.name));
+    p.authors.forEach((a, i) => {
+      const keys = [...a.institutionIds.map((x) => `i:${x}`), ...names.filter((n) => n !== names[i]).map((n) => `c:${n}`), ...(a.orcid ? [`o:${a.orcid}`] : [])];
+      const list = byName.get(names[i]) ?? byName.set(names[i], []).get(names[i])!;
+      const rec: Rec = { paper: p.id, orcid: a.orcid, date: p.publishedAt, keys, group: list.length };
+      list.push(rec);
+      recs.set(at(p.id, a.id), rec);
+    });
   }
-  return papers.map((p) => ({
-    ...p,
-    authors: p.authors.map((a) => {
-      const match = a.orcid ? undefined : holders.get(slug(a.name));
-      if (match?.size !== 1) return a;
-      const [orcid, places] = [...match][0];
-      if (!a.institutionIds.some((i) => places.has(i)) || p.authors.some((b) => b.id === orcid)) return a;
-      return { ...a, id: orcid, orcid };
-    }),
-  }));
+  const ids = new Map<Rec, { id: string; orcid: string | null }>();
+  for (const [name, list] of byName) {
+    const orcids = new Map(list.map((r) => [r.group, r.orcid]));
+    const join = (a: number, b: number) => {
+      const x = orcids.get(a), y = orcids.get(b);
+      if (a === b || (x && y && x !== y)) return;
+      for (const r of list) if (r.group === b) r.group = a;
+      orcids.set(a, x ?? y ?? null);
+    };
+    // ORCID first, so a weaker link can never pull a record towards the wrong ORCID holder.
+    for (const prefix of ["o:", "i:", "c:"]) {
+      const seen = new Map<string, Rec>();
+      for (const r of list) for (const k of r.keys) if (k.startsWith(prefix)) { const s = seen.get(k); if (s) join(s.group, r.group); else seen.set(k, r); }
+    }
+    for (const r of list) {
+      const orcid = orcids.get(r.group) ?? null;
+      const first = list.filter((x) => x.group === r.group).sort((x, y) => x.date.localeCompare(y.date) || x.paper.localeCompare(y.paper))[0];
+      ids.set(r, { id: orcid ?? `${name}-${first.paper.toLowerCase()}`, orcid });
+    }
+  }
+  return papers.map((p) => ({ ...p, authors: p.authors.map((a) => ({ ...a, ...ids.get(recs.get(at(p.id, a.id))!)! })) }));
 }
 
 export function directory(papers: Paper[]) {

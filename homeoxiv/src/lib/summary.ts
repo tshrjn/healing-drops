@@ -3,12 +3,16 @@ import type { Paper } from "./types";
 
 export const SUMMARY_MODEL = "claude-haiku-5-5";
 /** Raise this when the prompt changes. Papers summarised with an older version are then redone. */
-export const PROMPT_VERSION = 1;
+export const PROMPT_VERSION = 2;
 
 export const SummarySchema = z.object({
   tldr: z.string().describe("One sentence, at most 35 words: study type, sample size if given, what was tested, what was reported."),
   studyDesign: z.string().describe("Study design in a few words, e.g. 'Double-blind randomised trial' or 'Single case report'."),
   sampleSize: z.string().nullable().describe("Sample size as the source gives it, e.g. '120 participants'. Null if not given."),
+  participants: z.number().int().nullable().describe("The number of people analysed or enrolled, as a number. Null for laboratory work, reviews, or if not given."),
+  blinding: z.string().nullable().describe("Who was blinded, in a few words, e.g. 'Double-blind' or 'Open label'. Null if the source does not say."),
+  control: z.string().nullable().describe("What homeopathy was compared with, in a few words, e.g. 'Placebo' or 'No comparison group'. Null if the source does not say."),
+  primaryOutcome: z.string().nullable().describe("The primary outcome measure, in one short phrase. Null if the source does not name one."),
   question: z.string().describe("What the authors set out to learn. One or two sentences."),
   methods: z.string().describe("What was done, including the comparison group, or that there was none. Two to four sentences."),
   findings: z.string().describe("What the authors report, with numbers where given. Two to four sentences."),
