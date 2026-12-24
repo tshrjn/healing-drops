@@ -481,7 +481,7 @@
     var targetTab = parseContactHash(href.slice(hashIdx));
     if (!targetTab) return;
 
-    // Only intercept if this link targets the current page; cross-page links (e.g. treatments.html -> index.html#contact)
+    // Only intercept if this link targets the current page; cross-page links (e.g. treatments.html -> /#contact)
     // navigate normally and trigger openFromHash() on the destination page.
     var pathPart = href.slice(0, hashIdx);
     var samePage = !pathPart || (function () {
