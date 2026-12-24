@@ -16,16 +16,16 @@ export function classifyStudy(pubTypes: string[], title: string, abstract: strin
   const pt = pubTypes.join(" | ").toLowerCase();
   const t = title.toLowerCase();
   const a = abstract.toLowerCase();
+  // A protocol has no results yet, so it is never shown as the review or trial it plans.
+  if (/protocol/.test(pt) || /\bprotocol (for|of)\b|\b(study|trial|review) protocol\b/.test(t)) return "other";
   if (/systematic review|meta-analysis/.test(pt) || /systematic review|meta-?analys/.test(t)) return "systematic-review";
   if (/editorial|comment|letter|news|erratum/.test(pt) || /^(correction|erratum|response) to|letter to the editor|editorial/.test(t)) return "commentary";
-  // A protocol or design paper has no results, so it is not shown as a trial.
-  if (/protocol/.test(pt) || /\bprotocol\b/.test(t)) return "other";
   if (/randomi[sz]ed controlled trial/.test(pt) || /randomi[sz]ed/.test(t)) return "rct";
   if (/case reports?/.test(pt) || /\bcase (report|series|stud(y|ies))\b|: a case\b/.test(t)) return "case-report";
-  if (/clinical trial/.test(pt)) return "clinical-trial";
+  if (/clinical trial/.test(pt) || /open-label|(clinical|controlled|pilot) trial/.test(t)) return "clinical-trial";
+  if (/\breview\b/.test(pt) || /\breview\b|overview/.test(t)) return "review";
   if (/observational study/.test(pt) || /observational|cohort|cross-sectional|survey|retrospective|prevalence|questionnaire/.test(t)) return "observational";
   if (/in vitro|in vivo|\bmice\b|\bmouse\b|\brats?\b|cell line|nanoparticle|spectroscop|zebrafish|ultra-?dilut|cytotoxic|seedling/.test(t)) return "laboratory";
-  if (/\breview\b/.test(pt) || /\breview\b|overview/.test(t)) return "review";
   if (/(were|was) randomi[sz]ed|randomly (assigned|allocated)/.test(a)) return "rct";
   if (/cross-sectional|observational study|cohort study|questionnaire/.test(a)) return "observational";
   if (/\bin vitro\b|\bcell lines?\b|\bwistar\b|\bmice\b/.test(a)) return "laboratory";
@@ -49,7 +49,7 @@ export const TOPICS: TopicDef[] = [
   { id: "remedies-provings", name: "Remedies & provings", group: "Field", blurb: "Materia medica, pathogenetic trials, repertory and prescribing.", re: /proving|pathogenetic trial|materia medica|repertor|individuali[sz]ed|constitutional|homeopathic medicine|nosode|prognostic factor/i },
   { id: "veterinary-plants", name: "Animals & plants", group: "Field", blurb: "Veterinary use, livestock and agriculture.", re: /veterinar|livestock|\bcattle\b|\bcows?\b|\bdogs?\b|\bpigs?\b|poultry|mastitis|\bplants?\b growth|agricultur|\bcrops?\b|seedling|\bfish\b|organic farm/i },
   { id: "safety-quality", name: "Safety & quality", group: "Field", blurb: "Adverse events, product quality, toxicity and regulation.", re: /adverse|safety|toxic|poison|contamin|quality control|pharmacovigil|regulat|side effect|standardi[sz]ation/i },
-  { id: "evidence-debate", name: "Evidence & debate", group: "Field", blurb: "Critical appraisal, research methods, placebo and scepticism.", re: /placebo|critical apprais|scepti|skepti|pseudosc|misinformation|evidence-based|risk of bias|quality of evidence|reporting quality|controvers|plausib|ethic|research method/i },
+  { id: "evidence-debate", name: "Evidence & debate", group: "Field", blurb: "Critical appraisal, research methods, placebo and scepticism.", re: /placebo (effect|response)|critical apprais|scepti|skepti|pseudosc|misinformation|risk of bias|quality of evidence|reporting quality|controvers|plausib|ethic|research method/i },
   { id: "use-education-history", name: "Use, education & history", group: "Field", blurb: "Who uses it, how it is taught, policy and history.", re: /prevalence|attitude|perception|utili[sz]ation|\bsurvey|education|student|histor|hahnemann|policy|health system|integrative|complementary and alternative|traditional medicine/i },
 ];
 

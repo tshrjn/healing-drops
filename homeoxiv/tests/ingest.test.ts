@@ -76,6 +76,8 @@ describe("classification", () => {
   it("study types", () => {
     expect(classifyStudy(["Journal Article"], "Homeopathy for warts: study protocol for a randomised trial", "")).toBe("other");
     expect(classifyStudy(["Systematic Review", "Randomized Controlled Trial"], "x", "")).toBe("systematic-review");
+    expect(classifyStudy([], "Homeopathy for hemorrhoids: protocol for a systematic review", "")).toBe("other");
+    expect(classifyStudy([], "Medicines and nanoparticles: a critical narrative review", "")).toBe("review");
     expect(classifyStudy(["Letter"], "On a randomised trial", "")).toBe("commentary");
     expect(classifyStudy([], "Something", "Patients were randomly assigned to two groups.")).toBe("rct");
     expect(classifyStudy([], "Something", "Nothing said.")).toBe("other");
