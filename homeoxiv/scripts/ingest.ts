@@ -1,7 +1,7 @@
 /**
  * Builds the paper catalogue from Europe PMC, PubMed and the PMC open-access bucket.
  *
- *   npm run ingest                 full run, writes data/papers.ndjson (newest 1200 + 300 most cited)
+ *   npm run ingest                 full run, writes data/papers.ndjson (newest 1200 + 300 most cited, plus every paper already there)
  *   npm run ingest -- --max 4000   keep more papers
  *   npm run ingest -- --fresh      ignore cached responses
  *
@@ -13,7 +13,8 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { normalizeRecord, QUERY, type EpmcRecord } from "../src/lib/ingest/europepmc";
-import { applyOa, BUCKET, readJats, s3ToHttps, type OaMeta } from "../src/lib/ingest/pmc-oa";
+import { keepIds } from "../src/lib/ingest/carry";
+import { applyOa, hasFullText, openArticle } from "../src/lib/ingest/pmc-oa";
 import { parsePubmed } from "../src/lib/ingest/pubmed";
 import { readPapers, writePapers } from "../src/lib/store";
 import type { Paper } from "../src/lib/types";
@@ -97,17 +98,10 @@ async function statements(papers: Paper[]): Promise<Map<string, Pick<Paper, "con
 
 async function enrich(p: Paper): Promise<Paper> {
   if (!p.pmcid) return p;
-  // Listing first gives the newest version of the article.
-  const listing = await get(`${BUCKET}/?${new URLSearchParams({ "list-type": "2", prefix: `metadata/${p.pmcid}.` })}`, 30);
-  const versions = [...(listing ?? "").matchAll(/<Key>(metadata\/PMC\d+\.(\d+)\.json)<\/Key>/g)].sort((a, b) => Number(b[2]) - Number(a[2]));
-  if (!versions.length) return p;
-  const raw = await get(`${BUCKET}/${versions[0][1]}`, 30);
-  if (!raw) return p;
-  const meta = JSON.parse(raw) as OaMeta;
-  const xml = meta.xml_url ? await get(s3ToHttps(meta.xml_url), 365) : null;
-  const jats = xml ? readJats(xml) : null;
-  if (jats && jats.body.length > 1500) writeFileSync(join(TEXT, `${p.id}.txt`), jats.body);
-  return applyOa(p, meta, jats);
+  const found = await openArticle(p.pmcid, get);
+  if (!found) return p;
+  if (hasFullText(found.jats)) writeFileSync(join(TEXT, `${p.id}.txt`), found.jats.body);
+  return applyOa(p, found.meta, found.jats);
 }
 
 async function pool<T, R>(items: T[], size: number, fn: (t: T, i: number) => Promise<R>): Promise<R[]> {
@@ -120,14 +114,20 @@ async function pool<T, R>(items: T[], size: number, fn: (t: T, i: number) => Pro
 const all = new Map<string, Paper>();
 for (const p of await europePmc()) all.set(p.id, p);
 if (!all.size) throw new Error("Europe PMC returned no papers, so the existing catalogue was left alone.");
-for (const p of await pubmedNewest(new Set(all.keys()))) all.set(p.id, p);
-console.log(`${all.size} papers found`);
+for (const p of await pubmedNewest(new Set([...all.values()].flatMap((p) => p.pmid ?? [])))) all.set(p.id, p);
+const previous = readPapers(args.out);
+const found = keepIds(previous, [...all.values()]);
+console.log(`${found.length} papers found`);
 
-const byDate = [...all.values()].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+const byDate = found.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
 const keep = new Map(byDate.slice(0, Math.ceil(MAX * 0.8)).map((p) => [p.id, p]));
 for (const p of [...byDate].sort((a, b) => b.citedBy - a.citedBy)) { if (keep.size >= MAX) break; keep.set(p.id, p); }
 
-const summaries = new Map(readPapers(args.out).map((p) => [p.id, p.summary]));
+// Anything already in the catalogue stays and is refreshed, even past the limit, because people may have linked to it.
+const had = new Map(previous.map((p) => [p.id, p]));
+for (const p of byDate) if (had.has(p.id)) keep.set(p.id, p);
+const unseen = previous.filter((p) => !keep.has(p.id));
+
 const said = await statements([...keep.values()]);
 for (const [id, s] of said) { const p = keep.get(id); if (p) keep.set(id, { ...p, conflicts: s.conflicts ?? p.conflicts, funding: p.funding ?? s.funding }); }
 let done = 0, failed = 0;
@@ -135,8 +135,10 @@ const papers = await pool([...keep.values()], 8, async (p) => {
   let q = p;
   try { q = await enrich(p); } catch (e) { failed++; console.warn(`open-access details skipped for ${p.id}: ${(e as Error).message}`); }
   if (++done % 100 === 0) console.log(`open access: ${done} of ${keep.size}`);
-  return { ...q, summary: summaries.get(p.id) ?? null };
+  return { ...q, summary: had.get(p.id)?.summary ?? null };
 });
+papers.push(...unseen);
 writePapers(args.out, papers);
+if (unseen.length) console.log(`${unseen.length} papers were not found this time and were kept as they were.`);
 const n = (f: (p: Paper) => unknown) => papers.filter(f).length;
 console.log(`Wrote ${papers.length} papers to ${args.out}: ${n((p) => p.abstract.length)} with abstract, ${n((p) => p.institutions.length)} with institutions, ${n((p) => p.figure)} with figure, ${n((p) => p.pdfUrl)} with viewable PDF, ${n((p) => p.conflicts)} with conflict statement, ${n((p) => p.funding)} with funding, ${n((p) => p.isRetracted)} retracted, ${n((p) => p.summary)} with summary. ${failed} open-access lookups failed.`);

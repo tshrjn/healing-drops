@@ -85,3 +85,16 @@ export function applyOa(paper: Paper, meta: OaMeta, jats: Jats | null): Paper {
     pdfUrl: meta.pdf_url && canShowPdf(license) ? s3ToHttps(meta.pdf_url) : null,
   };
 }
+
+/** Reads the newest version of an open-access article. `get` returns null when a file is not there. */
+export async function openArticle(pmcid: string, get: (url: string, maxAgeDays: number) => Promise<string | null>): Promise<{ meta: OaMeta; jats: Jats | null } | null> {
+  const listing = await get(`${BUCKET}/?${new URLSearchParams({ "list-type": "2", prefix: `metadata/${pmcid}.` })}`, 30);
+  const versions = [...(listing ?? "").matchAll(/<Key>(metadata\/PMC\d+\.(\d+)\.json)<\/Key>/g)].sort((a, b) => Number(b[2]) - Number(a[2]));
+  const raw = versions.length ? await get(`${BUCKET}/${versions[0][1]}`, 30) : null;
+  if (!raw) return null;
+  const meta = JSON.parse(raw) as OaMeta;
+  const xml = meta.xml_url ? await get(s3ToHttps(meta.xml_url), 365) : null;
+  return { meta, jats: xml ? readJats(xml) : null };
+}
+/** Shorter than this is a stub, not a paper. */
+export const hasFullText = (j: Jats | null): j is Jats => !!j && j.body.length > 1500;

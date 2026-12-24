@@ -15,7 +15,7 @@ const make = (n: number, title: string, date: string, extra: Partial<EpmcRecord>
 const summary = (reportedResult: Summary["reportedResult"]): Summary => ({
   tldr: "FIXTURE: an invented survey of 40 invented people.", studyDesign: "Survey", sampleSize: "40 participants", participants: 40, blinding: null, control: "Placebo", primaryOutcome: null,
   question: "Invented question.", methods: "Invented methods.", findings: "Invented findings.", limitations: ["Invented limit."], reportedResult,
-  basis: "abstract", model: "fixture", promptVersion: 0, generatedAt: "2025-01-01T00:00:00.000Z",
+  basis: "abstract", model: "fixture", sourceHash: "", promptVersion: 0, generatedAt: "2025-01-01T00:00:00.000Z",
 });
 
 export const fixturePapers: Paper[] = [

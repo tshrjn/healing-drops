@@ -1,6 +1,6 @@
-import { and, arrayContains, arrayOverlaps, asc, count, desc, eq, gt, gte, ilike, inArray, isNotNull, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, arrayContains, arrayOverlaps, asc, count, desc, eq, getTableColumns, gt, gte, ilike, inArray, isNotNull, lte, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "../../db";
-import { authors, institutions, papers } from "../../db/schema";
+import { authorAliases, authors, institutions, papers } from "../../db/schema";
 import { searchable } from "../people";
 import { PAGE_SIZE, TRENDING, type Catalog, type Listed, type ListQuery, type Stats } from "./types";
 
@@ -11,7 +11,7 @@ const like = (q: string) => `%${searchable(q).trim().replace(/[\\%_]/g, "\\$&")}
 const activity = sql`(select sum(exp(-extract(epoch from now() - a.at) / 86400 / ${TRENDING.decayDays}::float)) from (
   select user_id, max(created_at) as at from (
     select user_id, created_at from stars where paper_id = ${papers}.id
-    union all select user_id, created_at from comments where paper_id = ${papers}.id and deleted_at is null
+    union all select user_id, created_at from comments where paper_id = ${papers}.id and deleted_at is null and hidden_at is null
   ) e where created_at > now() - make_interval(days => ${TRENDING.windowDays}::int) group by user_id) a)`;
 
 export function postgresCatalog(db: Db): Catalog {
@@ -72,7 +72,7 @@ export function postgresCatalog(db: Db): Catalog {
       )).orderBy(desc(score), desc(papers.publishedAt)).limit(n);
       return rows.map(listed);
     },
-    author: async (id) => (await db.select().from(authors).where(eq(authors.id, id)))[0] ?? null,
+    author: async (id) => (await db.select(getTableColumns(authors)).from(authors).leftJoin(authorAliases, eq(authorAliases.authorId, authors.id)).where(or(eq(authors.id, id), eq(authorAliases.id, id))).limit(1))[0] ?? null,
     institution: async (id) => (await db.select().from(institutions).where(eq(institutions.id, id)))[0] ?? null,
     authors: (o) => db.select().from(authors).where(and(
       o.q?.trim() ? ilike(authors.search, like(o.q)) : undefined, o.ids ? inArray(authors.id, o.ids) : undefined,

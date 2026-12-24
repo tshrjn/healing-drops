@@ -49,6 +49,18 @@ export function resolveAuthors(papers: Paper[]): Paper[] {
   return papers.map((p) => ({ ...p, authors: p.authors.map((a) => ({ ...a, ...ids.get(recs.get(at(p.id, a.id))!)! })) }));
 }
 
+/** Old id to new id, for everyone whose id differs between two versions of the catalogue. The earliest paper decides. */
+export function renamedAuthors(before: Paper[], after: Paper[]): Map<string, string> {
+  const now = new Map(after.map((p) => [p.id, new Map(p.authors.map((a) => [slug(a.name), a.id]))]));
+  const out = new Map<string, string>();
+  for (const p of [...before].sort((a, b) => a.publishedAt.localeCompare(b.publishedAt))) for (const a of p.authors) {
+    const id = now.get(p.id)?.get(slug(a.name));
+    if (id && !out.has(a.id)) out.set(a.id, id);
+  }
+  for (const [old, id] of out) if (old === id) out.delete(old);
+  return out;
+}
+
 export function directory(papers: Paper[]) {
   const authors = new Map<string, AuthorEntry>();
   const institutions = new Map<string, InstitutionEntry>();

@@ -1,0 +1,56 @@
+"use client";
+import { Menu as MenuIcon } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { eraseMe, markRead } from "@/lib/act";
+import { signInHref } from "./client";
+
+/** Sends the reader back to the page they were on. */
+export function SignInLink() {
+  const router = useRouter();
+  return <Link href="/sign-in" className="btn btn-main ml-1" onClick={(e) => { if (e.metaKey || e.ctrlKey || location.pathname.startsWith("/sign-")) return; e.preventDefault(); router.push(signInHref()); }}>Sign in</Link>;
+}
+
+/** The small-screen menu. It also holds the links the wide header leaves out. */
+export function NavMenu({ links }: { links: { href: string; label: string }[] }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  const path = usePathname();
+  useEffect(() => { if (ref.current) ref.current.open = false; }, [path]);
+  useEffect(() => {
+    const close = (e: Event) => {
+      const d = ref.current;
+      if (!d?.open) return;
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !d.contains(e.target as Node)) { d.open = false; if (e instanceof KeyboardEvent) d.querySelector("summary")?.focus(); }
+    };
+    document.addEventListener("click", close); document.addEventListener("keydown", close);
+    return () => { document.removeEventListener("click", close); document.removeEventListener("keydown", close); };
+  }, []);
+  return <details ref={ref} className="relative md:hidden"><summary className="quiet list-none px-2.5" aria-label="Menu"><MenuIcon size={19} aria-hidden /></summary>
+    <nav aria-label="Menu" className="absolute right-0 z-40 mt-2 w-52 rounded-xl border border-rule bg-card p-1.5 shadow-lg shadow-ink/10">{links.map((l) => <Link key={l.href} href={l.href} aria-current={path === l.href ? "page" : undefined} className="flex min-h-11 items-center rounded-md px-3 font-medium hover:bg-sunk aria-[current]:text-green">{l.label}</Link>)}</nav>
+  </details>;
+}
+
+export function MarkRead() {
+  const router = useRouter();
+  const [busy, start] = useTransition();
+  return <button type="button" className="btn" disabled={busy} onClick={() => start(async () => { await markRead({}).catch(() => {}); router.refresh(); })}>Mark all as read</button>;
+}
+
+export function AccountData({ signOut, external }: { signOut: React.ReactNode; external: boolean }) {
+  const [ask, setAsk] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, start] = useTransition();
+  return (
+    <section aria-labelledby="your-data" className="mt-10 max-w-prose border-t border-rule pt-6">
+      <h2 id="your-data" className="font-display text-xl font-semibold">Your data</h2>
+      <p className="mt-1 text-soft">You can delete everything this site holds about you: stars, follows, notifications and the text of your comments. {external && "Your sign-in itself is managed from the account button at the top."}</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {ask ? <><span>This cannot be undone.</span><button type="button" className="btn border-warn text-warn" disabled={busy} onClick={() => start(async () => { const r = await eraseMe({}).catch(() => ({ ok: false as const, error: "No connection. Try again." })); if (r.ok) location.assign("/"); else setError(r.error); })}>Delete my data</button><button type="button" className="btn" onClick={() => setAsk(false)}>Keep it</button></>
+          : <button type="button" className="btn" onClick={() => setAsk(true)}>Delete my data</button>}
+        {signOut}
+      </div>
+      {error && <p role="alert" className="mt-2 text-sm text-warn">{error}</p>}
+    </section>
+  );
+}

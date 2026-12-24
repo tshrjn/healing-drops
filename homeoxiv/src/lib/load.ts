@@ -1,7 +1,7 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Db } from "../db";
-import { authors, institutions, papers } from "../db/schema";
-import { directory, searchable, resolveAuthors } from "./people";
+import { authorAliases, authors, institutions, papers } from "../db/schema";
+import { directory, renamedAuthors, resolveAuthors, searchable } from "./people";
 import { resultOf, TOPIC_BY_ID } from "./taxonomy";
 import type { Paper } from "./types";
 
@@ -11,7 +11,8 @@ const chunks = <T,>(a: T[], n: number) => Array.from({ length: Math.ceil(a.lengt
 export async function loadCatalogue(db: Db, input: Paper[]): Promise<{ added: number; total: number }> {
   const list = resolveAuthors(input);
   return db.transaction(async (tx) => {
-    const existing = new Set((await tx.select({ id: papers.id }).from(papers)).map((r) => r.id));
+    const before = (await tx.select({ data: papers.data }).from(papers)).map((r) => r.data);
+    const existing = new Set(before.map((p) => p.id));
     for (const part of chunks(list, 200)) {
       await tx.insert(papers).values(part.map((p) => {
         const w = (text: string, weight: string) => sql`setweight(to_tsvector('english', ${searchable(text)}), ${sql.raw(`'${weight}'`)})`;
@@ -29,10 +30,19 @@ export async function loadCatalogue(db: Db, input: Paper[]): Promise<{ added: nu
 
     // The directory covers everything in the database, including papers no longer in the file.
     const { authors: a, institutions: i } = directory((await tx.select({ data: papers.data }).from(papers)).map((r) => r.data));
+    const moved = [...renamedAuthors(before, list)].filter(([old]) => !a.has(old));
     await tx.delete(authors);
     await tx.delete(institutions);
     for (const part of chunks([...a.values()], 1000)) await tx.insert(authors).values(part.map((e) => ({ ...e, search: searchable(e.name) })));
     for (const part of chunks([...i.values()], 1000)) await tx.insert(institutions).values(part.map((e) => ({ ...e, search: searchable(`${e.name} ${e.country ?? ""}`) })));
+
+    // Links and follows made under an author's old id carry over to the new one.
+    for (const [old, now] of moved) {
+      await tx.execute(sql`insert into follows (user_id, kind, target_id, created_at) select user_id, kind, ${now}, created_at from follows where kind = 'author' and target_id = ${old} on conflict do nothing`);
+      await tx.execute(sql`delete from follows where kind = 'author' and target_id = ${old}`);
+      await tx.update(authorAliases).set({ authorId: now }).where(eq(authorAliases.authorId, old));
+      await tx.insert(authorAliases).values({ id: old, authorId: now }).onConflictDoUpdate({ target: authorAliases.id, set: { authorId: now } });
+    }
 
     const added = list.filter((p) => !existing.has(p.id)).map((p) => p.id);
     // Not on the first load, and not for old papers that have only just been indexed.

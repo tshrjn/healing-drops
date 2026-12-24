@@ -23,6 +23,7 @@ export interface Catalog {
   get(id: string): Promise<Listed | null>;
   many(ids: string[]): Promise<Listed[]>;
   related(p: Paper, n: number): Promise<Listed[]>;
+  /** Also finds an author by an id their page used to have. */
   author(id: string): Promise<AuthorEntry | null>;
   institution(id: string): Promise<InstitutionEntry | null>;
   authors(o: { q?: string; ids?: string[]; institution?: string; limit: number }): Promise<AuthorEntry[]>;

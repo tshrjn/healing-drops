@@ -25,6 +25,8 @@ export type Summary = {
   basis: "abstract" | "full-text";
   model: string;
   promptVersion: number;
+  /** Fingerprint of the title, abstract and status the summary was written from. */
+  sourceHash: string;
   generatedAt: string;
 };
 

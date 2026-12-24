@@ -11,7 +11,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { readPapers, writePapers } from "../src/lib/store";
+import { readPapers, sourceHash, writePapers } from "../src/lib/store";
 import { canSummarize, PROMPT_VERSION, sourceText, SUMMARY_MODEL, SummarySchema, SYSTEM } from "../src/lib/summary";
 
 const { values: args } = parseArgs({ options: {
@@ -69,7 +69,7 @@ for await (const r of await client.messages.batches.results(state.batchId)) {
     const text = m.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
     paper.summary = {
       ...SummarySchema.parse(JSON.parse(text)),
-      basis: state.basis[r.custom_id], model: SUMMARY_MODEL, promptVersion: PROMPT_VERSION, generatedAt: new Date().toISOString(),
+      basis: state.basis[r.custom_id], model: SUMMARY_MODEL, promptVersion: PROMPT_VERSION, sourceHash: sourceHash(paper), generatedAt: new Date().toISOString(),
     };
     ok++;
   } catch { problems.push(`${r.custom_id}: reply did not match the schema`); }

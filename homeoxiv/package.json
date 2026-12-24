@@ -13,7 +13,10 @@
     "summarize": "tsx scripts/summarize.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
-    "db:load": "tsx scripts/load.ts"
+    "db:load": "tsx scripts/load.ts",
+    "assets": "node scripts/pdf-assets.mjs",
+    "predev": "npm run -s assets",
+    "prebuild": "npm run -s assets"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

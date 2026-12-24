@@ -66,8 +66,11 @@ export function classifyTopics(title: string, terms: string[], abstract: string)
 
 export type Outcome = Exclude<Summary["reportedResult"], "not-applicable">;
 /** What the authors report, in their terms. Never a verdict by this site. */
-export const OUTCOMES: Record<Outcome, string> = {
-  "favours-homeopathy": "Authors report a benefit", "no-difference": "Authors report no difference", mixed: "Authors report mixed results",
-  "favours-comparator": "Authors report the comparison did better", unclear: "Result unclear from the source",
+export const OUTCOMES: Record<Outcome, { label: string; short: string }> = {
+  "favours-homeopathy": { label: "Authors report a benefit", short: "A benefit" },
+  "no-difference": { label: "Authors report no difference", short: "No difference" },
+  mixed: { label: "Authors report mixed results", short: "Mixed results" },
+  "favours-comparator": { label: "Authors report the comparison did better", short: "The comparison did better" },
+  unclear: { label: "Result unclear from the source", short: "Unclear" },
 };
 export const resultOf = (p: Paper): Outcome | null => (p.summary && p.summary.reportedResult !== "not-applicable" ? p.summary.reportedResult : null);

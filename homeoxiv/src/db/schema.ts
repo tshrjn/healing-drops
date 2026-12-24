@@ -38,6 +38,9 @@ export const authors = pgTable("authors", {
   institutionIds: text("institution_ids").array().notNull(), paperCount: integer("paper_count").notNull(), search: text().notNull(),
 }, (t) => [index("authors_count_idx").on(t.paperCount.desc())]);
 
+/** Ids an author page used to have. An id changes when an ORCID is added or two records turn out to be one person. */
+export const authorAliases = pgTable("author_aliases", { id: text().primaryKey(), authorId: text("author_id").notNull() }, (t) => [index("author_aliases_author_idx").on(t.authorId)]);
+
 export const institutions = pgTable("institutions", {
   id: text().primaryKey(), name: text().notNull(), country: text(),
   paperCount: integer("paper_count").notNull(), search: text().notNull(),
@@ -66,7 +69,7 @@ export const comments = pgTable("comments", {
   body: text().notNull(), /** The passage or figure the comment is about, copied when it was written. */
   anchor: text({ enum: ["abstract", "summary", "figure", "pdf"] }), quote: text(), page: smallint(),
   voteCount: integer("vote_count").notNull().default(0),
-  createdAt: at("created_at").notNull().defaultNow(), editedAt: at("edited_at"), deletedAt: at("deleted_at"),
+  createdAt: at("created_at").notNull().defaultNow(), editedAt: at("edited_at"), deletedAt: at("deleted_at"), /** Set by a moderator. */ hiddenAt: at("hidden_at"),
 }, (t) => [index("comments_paper_idx").on(t.paperId, t.createdAt), index("comments_user_idx").on(t.userId, t.createdAt), check("comments_body_len", sql`length(${t.body}) <= 5000`)]);
 
 export const commentVotes = pgTable("comment_votes", { userId: userId(), commentId: uuid("comment_id").notNull().references(() => comments.id, { onDelete: "cascade" }) },

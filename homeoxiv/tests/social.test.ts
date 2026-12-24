@@ -75,16 +75,31 @@ describe.skipIf(!base)("community (postgres)", () => {
     await expect(s.addComment(db, "bo", { paperId: "9002", body: "   " })).rejects.toThrow(s.UserError);
   });
 
-  it("lets only the writer or an admin delete, and erases the text", async () => {
+  it("lets only the writer edit or delete, and erases the text", async () => {
     const t = await s.thread(db, "9003", null);
-    await expect(s.deleteComment(db, { id: "bo", isAdmin: false }, t[0].id)).rejects.toThrow(s.UserError);
-    await expect(s.editComment(db, "bo", t[0].id, "hacked")).rejects.toThrow(s.UserError);
-    await s.deleteComment(db, { id: "ana", isAdmin: false }, t[0].id);
-    const after = await s.thread(db, "9003", "ana");
-    expect(after[0]).toMatchObject({ deleted: true, body: "", quote: null, author: null }); // kept, because it has replies
+    await expect(s.deleteComment(db, "bo", t[0].id)).rejects.toMatchObject({ status: 403 });
+    await expect(s.editComment(db, "bo", t[0].id, "hacked")).rejects.toMatchObject({ status: 403 });
+    expect((await s.thread(db, "9003", null))[0].body).toBe("Hello");
+    await s.deleteComment(db, "ana", t[0].id);
+    await expect(s.deleteComment(db, "ana", t[0].id)).rejects.toMatchObject({ status: 404 });
+    expect((await s.thread(db, "9003", "ana"))[0]).toMatchObject({ removed: "deleted", body: "", quote: null, author: null }); // kept, because it has replies
     expect((await db.execute(sql`select body from comments where id = ${t[0].id}`)).rows[0].body).toBe("");
-    await s.deleteComment(db, { id: "cy", isAdmin: true }, t[1].id);
-    expect((await cat.get("9003"))!.comments).toBe(1);
+    expect((await cat.get("9003"))!.comments).toBe(2);
+  });
+
+  it("hides a comment everywhere, and can show it again", async () => {
+    const id = await s.addComment(db, "ana", { paperId: "9002", body: "Rude words" });
+    const reply = await s.addComment(db, "bo", { paperId: "9002", parentId: id, body: "Hey" });
+    await s.hideComment(db, id, true);
+    expect(JSON.stringify([await s.thread(db, "9002", "ana"), await s.publicProfile(db, "ana"), await s.inbox(db, "bo")])).not.toContain("Rude words");
+    expect((await s.thread(db, "9002", null))[0].removed).toBe("hidden");
+    expect((await cat.get("9002"))!.comments).toBe(1);
+    await expect(s.editComment(db, "ana", id, "Still rude")).rejects.toThrow(s.UserError);
+    expect((await s.hiddenComments(db)).map((c) => c.body)).toEqual(["Rude words"]);
+    await s.hideComment(db, id, false);
+    expect((await s.thread(db, "9002", null))[0]).toMatchObject({ body: "Rude words", removed: null });
+    await s.deleteComment(db, "bo", reply);
+    await s.deleteComment(db, "ana", id);
   });
 
   it("votes on, edits and reports comments", async () => {
@@ -115,6 +130,15 @@ describe.skipIf(!base)("community (postgres)", () => {
     const today = new Date().toISOString().slice(0, 10);
     expect((await loadCatalogue(db, [{ ...fixturePapers[0], publishedAt: today }])).added).toBe(1);
     expect((await s.inbox(db, "cy")).filter((n) => n.kind === "paper").map((n) => n.paperId)).toEqual(["9001"]);
+  });
+
+  it("keeps an author's page and followers when their id changes", async () => {
+    const before = (await cat.get("9004"))!, old = before.authors[0];
+    await s.setFollow(db, "bo", "author", old.id, true);
+    const orcid = "0000-0000-0000-0009";
+    await loadCatalogue(db, [{ ...before, authors: before.authors.map((a, i) => (i ? a : { ...a, orcid })) }]);
+    expect((await cat.author(old.id))?.id).toBe(orcid);
+    expect((await s.followsOf(db, "bo")).author).toEqual([orcid]);
   });
 
   it("erases an account and corrects the counts", async () => {
