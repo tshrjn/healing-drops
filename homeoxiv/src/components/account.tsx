@@ -37,16 +37,18 @@ export function MarkRead() {
   return <button type="button" className="btn" disabled={busy} onClick={() => start(async () => { await markRead({}).catch(() => {}); router.refresh(); })}>Mark all as read</button>;
 }
 
-export function AccountData({ signOut, external }: { signOut: React.ReactNode; external: boolean }) {
+export function AccountData({ signOut }: { signOut: React.ReactNode }) {
   const [ask, setAsk] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [kept, setKept] = useState(false);
   const [busy, start] = useTransition();
+  if (kept) return <section className="mt-10 max-w-prose border-t border-rule pt-6"><p role="status">Your stars, follows, notifications and comments are deleted. Your sign-in could not be deleted, so your name and email address are still held for it. To have those removed, contact us through the main site.</p><div className="mt-3">{signOut}</div></section>;
   return (
     <section aria-labelledby="your-data" className="mt-10 max-w-prose border-t border-rule pt-6">
       <h2 id="your-data" className="font-display text-xl font-semibold">Your data</h2>
-      <p className="mt-1 text-soft">You can delete everything this site holds about you: stars, follows, notifications and the text of your comments. {external && "Your sign-in itself is managed from the account button at the top."}</p>
+      <p className="mt-1 text-soft">You can delete everything this site holds about you: stars, follows, notifications and the text of your comments, and your sign-in.</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {ask ? <><span>This cannot be undone.</span><button type="button" className="btn border-warn text-warn" disabled={busy} onClick={() => start(async () => { const r = await eraseMe({}).catch(() => ({ ok: false as const, error: "No connection. Try again." })); if (r.ok) location.assign("/"); else setError(r.error); })}>Delete my data</button><button type="button" className="btn" onClick={() => setAsk(false)}>Keep it</button></>
+        {ask ? <><span>This cannot be undone.</span><button type="button" className="btn border-warn text-warn" disabled={busy} onClick={() => start(async () => { const r = await eraseMe({}).catch(() => ({ ok: false as const, error: "No connection. Try again." })); if (!r.ok) setError(r.error); else if (r.id === "data") setKept(true); else location.assign("/"); })}>Delete my data</button><button type="button" className="btn" onClick={() => setAsk(false)}>Keep it</button></>
           : <button type="button" className="btn" onClick={() => setAsk(true)}>Delete my data</button>}
         {signOut}
       </div>

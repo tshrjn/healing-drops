@@ -7,7 +7,7 @@ export type FeedState = {
   sort: Sort | "following"; topic?: string; study?: StudyType; outcome?: Outcome; institution?: string; from?: number; to?: number; oa: boolean; page: number; q?: string;
 };
 
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+export const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 const year = (v: string | undefined) => (v && /^(18|19|20)\d\d$/.test(v) ? Number(v) : undefined);
 
 /** Reads the address bar. Anything unknown falls back to the default. */

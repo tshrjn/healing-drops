@@ -8,6 +8,6 @@ export const paperHref = (id: string) => `/paper/${encodeURIComponent(id)}`;
 export const authorHref = (id: string) => `/author/${encodeURIComponent(id)}`;
 export const institutionHref = (id: string) => `/institution/${encodeURIComponent(id)}`;
 /** Only a path on this site, so a link cannot send someone elsewhere after sign-in. */
-export const localPath = (s: string | undefined) => (s && /^\/(?![/\\])/.test(s) ? s : "/");
+export const localPath = (s: string | undefined) => (s && /^\/(?![/\\])[^\s\\]*$/.test(s) ? s : "/");
 /** Where sign-in starts. The reader comes back to `to`. */
 export const signInPath = (to: string) => `/sign-in?redirect_url=${encodeURIComponent(to)}`;

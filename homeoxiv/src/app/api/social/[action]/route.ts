@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { accountsOpen } from "@/auth/config";
+import { deleteSignIn } from "@/auth/session";
 import { db, type Db } from "@/db";
 import type { Result } from "@/lib/act";
 import { catalog } from "@/lib/catalog";
@@ -30,7 +31,8 @@ const ACTIONS: Record<string, Action> = {
   "hide-comment": action(z.object({ id: commentId, hidden: z.boolean() }), async (d, me, v) => { moderator(me); await social.hideComment(d, v.id, v.hidden); }),
   "dismiss-reports": action(z.object({ id: commentId }), async (d, me, v) => { moderator(me); await social.dismissReports(d, v.id); }),
   "mark-read": action(z.object({}), (d, me) => social.markAllRead(d, me.id)),
-  "erase-me": action(z.object({}), (d, me) => social.eraseUser(d, me.id)),
+  // `id` says whether the sign-in went too.
+  "erase-me": action(z.object({}), async (d, me) => { await social.eraseUser(d, me.id); return (await deleteSignIn().catch(() => false)) ? "all" : "data"; }),
 };
 
 const reply = (status: number, r: Result) => Response.json(r, { status, headers: { "Cache-Control": "no-store" } });
@@ -42,7 +44,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
   const from = req.headers.get("sec-fetch-site");
   if ((from && from !== "same-origin") || !req.headers.get("content-type")?.startsWith("application/json")) return reply(403, { ok: false, error: "That request did not come from this site." });
   if (!accountsOpen || !db) return reply(503, { ok: false, error: "Accounts are not open yet, so this is unavailable." });
-  const me = await getViewer();
+  const me = await getViewer(true).catch((e) => { console.error("who is signed in could not be checked", e); return undefined; });
+  if (me === undefined) return reply(503, { ok: false, error: "The sign-in service is not answering, so nothing was saved. Try again in a moment." });
   if (!me) return reply(401, { ok: false, error: "Sign in to do that.", signIn: true });
   try {
     return reply(200, { ok: true, id: (await ACTIONS[name](db, me, await req.json().catch(() => null))) || undefined });

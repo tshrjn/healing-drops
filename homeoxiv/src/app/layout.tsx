@@ -6,7 +6,7 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { accountsOpen } from "@/auth/config";
-import { AccountButton, AuthProvider } from "@/auth/ui";
+import { AccountButton } from "@/auth/ui";
 import { NavMenu, SignInLink } from "@/components/account";
 import { BellLink, HeaderSearch, SearchBox, Shortcuts, ThemeToggle } from "@/components/client";
 import { db } from "@/db";
@@ -41,7 +41,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
   const unread = db && me ? await unreadCount(db, me.id) : 0;
   const links = [{ href: "/", label: "Papers" }, { href: "/explore", label: "Explore" }, { href: "/library", label: "Library" }];
   const more = [...links, { href: "/about", label: "About" }, ...(me ? [{ href: `/u/${me.handle}`, label: "Your profile" }] : []), ...(me?.isAdmin ? [{ href: "/moderation", label: "Moderation" }] : [])];
-  return <AuthProvider>
+  return (
     <html lang="en-GB" suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: THEME }} /></head>
       <body className="flex min-h-dvh flex-col">
@@ -54,7 +54,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
             <div className="ml-auto flex items-center gap-0.5 md:ml-0">
               <ThemeToggle />
               {me && <BellLink unread={unread} />}
-              {me ? <AccountButton name={me.name} /> : <SignInLink />}
+              {me ? <AccountButton name={me.name} handle={me.handle} /> : <SignInLink />}
               <NavMenu links={more} />
             </div>
           </div>
@@ -69,5 +69,5 @@ export default async function Layout({ children }: { children: React.ReactNode }
         </footer>
       </body>
     </html>
-  </AuthProvider>;
+  );
 }
