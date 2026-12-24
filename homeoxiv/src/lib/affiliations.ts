@@ -22,7 +22,8 @@ const SUBUNIT = /^(the )?(department|dept\.?|division|faculty|section|unit|schoo
 
 export function parseAffiliation(raw: string): Institution | null {
   const text = raw
-    .replace(/\S+@\S+/g, " ").replace(/electronic address:?/gi, " ")
+    .replace(/\S+@\S+/g, " ").replace(/\+?\d[\d\s()-]{7,}\d/g, " ") // never keep emails or phone numbers
+    .replace(/electronic address:?/gi, " ")
     .replace(/^\s*(\d+|[a-z])\s*[.)]?\s+(?=[A-Z])/, "").replace(/\s+/g, " ").trim();
   if (!text) return null;
   const segments = text.split(/\s*[,;]\s*|\.\s+(?=[A-Z])/).map((s) => s.replace(/[.\s]+$/, "").trim()).filter(Boolean);

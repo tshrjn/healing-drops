@@ -4,7 +4,7 @@ import { normalizeRecord, parseAbstract, type EpmcRecord } from "../src/lib/inge
 import { applyOa, readJats } from "../src/lib/ingest/pmc-oa";
 import { parsePubmed } from "../src/lib/ingest/pubmed";
 import { canShowFigure, canShowPdf, normalizeLicense } from "../src/lib/license";
-import { canSummarize } from "../src/lib/summary";
+import { canSummarize, peopleOnly } from "../src/lib/summary";
 import { aboutHomeopathy, classifyStudy, classifyTopics } from "../src/lib/taxonomy";
 import { plain } from "../src/lib/text";
 import { readPapers } from "../src/lib/store";
@@ -150,5 +150,17 @@ describe("summaries", () => {
     expect(canSummarize(p)).toBe(false);
     expect(canSummarize(long)).toBe(true);
     expect(canSummarize({ ...long, abstractIsExcerpt: true })).toBe(false);
+  });
+});
+
+describe("participants", () => {
+  it.each([
+    ["105 piglets (54 castrated males, 51 females)", null],
+    ["99 studies (85 controlled trials)", null],
+    ["62 participants (23 Galphimia glauca)", 105],
+    ["134 enrolled; 74 completed; blood samples from 20", 105],
+    [null, 105],
+  ])("%s", (sampleSize, expected) => {
+    expect(peopleOnly({ participants: 105, sampleSize }).participants).toBe(expected);
   });
 });

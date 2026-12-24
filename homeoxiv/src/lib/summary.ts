@@ -3,13 +3,13 @@ import type { Paper } from "./types";
 
 export const SUMMARY_MODEL = "claude-haiku-5-5";
 /** Raise this when the prompt changes. Papers summarised with an older version are then redone. */
-export const PROMPT_VERSION = 2;
+export const PROMPT_VERSION = 3;
 
 export const SummarySchema = z.object({
   tldr: z.string().describe("One sentence, at most 35 words: study type, sample size if given, what was tested, what was reported."),
   studyDesign: z.string().describe("Study design in a few words, e.g. 'Double-blind randomised trial' or 'Single case report'."),
-  sampleSize: z.string().nullable().describe("Sample size as the source gives it, e.g. '120 participants'. Null if not given."),
-  participants: z.number().int().nullable().describe("The number of people analysed or enrolled, as a number. Null for laboratory work, reviews, or if not given."),
+  sampleSize: z.string().nullable().describe("The total sample size as the source gives it, e.g. '120 participants'. If it gives only the size of one group, say which group, e.g. '30 in the homeopathy group; total not stated'. Null if not given."),
+  participants: z.number().int().nullable().describe("Human participants only: must be null if the subjects were animals, plants or cells, and for reviews. Otherwise the number of people in the whole study, as a number, adding up the groups only when the source gives the size of every group. Null if the source gives only some of the groups or no number."),
   blinding: z.string().nullable().describe("Who was blinded, in a few words, e.g. 'Double-blind' or 'Open label'. Null if the source does not say."),
   control: z.string().nullable().describe("What homeopathy was compared with, in a few words, e.g. 'Placebo' or 'No comparison group'. Null if the source does not say."),
   primaryOutcome: z.string().nullable().describe("The primary outcome measure, in one short phrase. Null if the source does not name one."),
@@ -49,4 +49,11 @@ export function sourceText(p: Paper, fullText: string | null): string {
 /** Too little text gives the model nothing to summarise, and it would have to guess. */
 export function canSummarize(p: Paper): boolean {
   return !p.abstractIsExcerpt && p.abstract.reduce((n, s) => n + s.text.length, 0) >= 250;
+}
+
+const NOT_PEOPLE = /\b(pig(let)?s?|swine|sows?|mice|mouse|rats?|rabbits?|dogs?|cats?|cows?|cattle|calves|heifers?|sheep|lambs?|goats?|horses?|chicks?|chickens?|broilers?|hens?|birds?|fish|tilapia|animals?|plants?|seeds?|seedlings?|larvae|cells?|samples?|studies|articles|papers|trials)\b/i;
+/** The model sometimes counts animals or studies as participants. The page shows that number as people, so drop it. */
+export function peopleOnly<T extends { participants: number | null; sampleSize: string | null }>(s: T): T {
+  // Only the first few words say what was counted; later ones often describe subgroups.
+  return NOT_PEOPLE.test((s.sampleSize ?? "").split(/\s+/).slice(0, 4).join(" ")) ? { ...s, participants: null } : s;
 }

@@ -24,8 +24,13 @@ type EpmcAuthor = {
   authorAffiliationDetailsList?: { authorAffiliation?: { affiliation?: string }[] };
 };
 
-export const QUERY =
-  '(TITLE_ABS:"homeopathy" OR TITLE_ABS:"homoeopathy" OR TITLE_ABS:"homeopathic" OR TITLE_ABS:"homoeopathic" OR MESH:"Homeopathy") AND (SRC:MED OR SRC:PPR OR SRC:PMC)';
+/**
+ * Papers about homeopathy: the word is in the title, or in the keywords (which include MeSH terms).
+ * Searching abstracts brings in general papers that mention it once. The two searches run separately,
+ * because Europe PMC returns hundreds of thousands of unrelated records when they are joined with OR.
+ */
+const WORDS = ["homeopathy", "homoeopathy", "homeopathic", "homoeopathic"];
+export const QUERIES = ["TITLE", "KW"].map((field) => `(${WORDS.map((w) => `${field}:"${w}"`).join(" OR ")}) AND (SRC:MED OR SRC:PPR OR SRC:PMC)`);
 
 export function parseAbstract(raw: string | undefined): AbstractSection[] {
   if (!raw) return [];

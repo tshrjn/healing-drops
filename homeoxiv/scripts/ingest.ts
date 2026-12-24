@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { normalizeRecord, QUERY, type EpmcRecord } from "../src/lib/ingest/europepmc";
+import { normalizeRecord, QUERIES, type EpmcRecord } from "../src/lib/ingest/europepmc";
 import { keepIds } from "../src/lib/ingest/carry";
 import { applyOa, hasFullText, openArticle } from "../src/lib/ingest/pmc-oa";
 import { parsePubmed } from "../src/lib/ingest/pubmed";
@@ -44,7 +44,7 @@ async function get(url: string, maxAgeDays: number): Promise<string | null> {
     await sleep(at - Date.now());
     let problem: string;
     try {
-      const res = await fetch(url, { headers: { "User-Agent": "homeoxiv-ingest/1.0" }, signal: AbortSignal.timeout(60_000) });
+      const res = await fetch(url, { headers: { "User-Agent": "homeoxiv-ingest/1.0" }, signal: AbortSignal.timeout(180_000) });
       if (res.ok) {
         const body = await res.text();
         writeFileSync(file, body);
@@ -62,22 +62,22 @@ async function get(url: string, maxAgeDays: number): Promise<string | null> {
   }
 }
 
-async function europePmc(): Promise<Paper[]> {
+async function europePmc(query: string, sort: string, limit: number): Promise<Paper[]> {
   const out: Paper[] = [];
   for (let cursor = "*"; ;) {
-    const url = "https://www.ebi.ac.uk/europepmc/webservices/rest/search?" + new URLSearchParams({ query: QUERY, format: "json", resultType: "core", pageSize: "200", cursorMark: cursor });
+    const url = "https://www.ebi.ac.uk/europepmc/webservices/rest/search?" + new URLSearchParams({ query, sort, format: "json", resultType: "core", pageSize: "200", cursorMark: cursor });
     const page = JSON.parse((await get(url, 1)) ?? "{}") as { hitCount?: number; nextCursorMark?: string; resultList?: { result?: EpmcRecord[] } };
     const results = page.resultList?.result ?? [];
     for (const r of results) { const p = normalizeRecord(r); if (p) out.push(p); }
     console.log(`Europe PMC: ${out.length} of ${page.hitCount ?? "?"}`);
-    if (!results.length || !page.nextCursorMark || page.nextCursorMark === cursor) return out;
+    if (out.length >= limit || !results.length || !page.nextCursorMark || page.nextCursorMark === cursor) return out;
     cursor = page.nextCursorMark;
   }
 }
 
 async function pubmedNewest(known: Set<string>): Promise<Paper[]> {
   const base = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/";
-  const term = "homeopathy[tiab] OR homoeopathy[tiab] OR homeopathic[tiab] OR homoeopathic[tiab]";
+  const term = "homeopathy[ti] OR homoeopathy[ti] OR homeopathic[ti] OR homoeopathic[ti] OR homeopathy[mh] OR homeopathy[ot] OR homoeopathy[ot]";
   const found = JSON.parse((await get(`${base}esearch.fcgi?${new URLSearchParams({ db: "pubmed", term, retmax: "200", sort: "date", retmode: "json" })}`, 1)) ?? "{}");
   const ids = ((found.esearchresult?.idlist ?? []) as string[]).filter((i) => !known.has(i));
   if (!ids.length) return [];
@@ -112,7 +112,11 @@ async function pool<T, R>(items: T[], size: number, fn: (t: T, i: number) => Pro
 }
 
 const all = new Map<string, Paper>();
-for (const p of await europePmc()) all.set(p.id, p);
+// Sorted, so a run reads only the pages it needs. The source's date order is approximate, hence the margin.
+for (const q of QUERIES) {
+  for (const p of await europePmc(q, "P_PDATE_D desc", Math.ceil(MAX * 1.1))) all.set(p.id, p);
+  for (const p of await europePmc(q, "CITED desc", Math.ceil(MAX * 0.5))) all.set(p.id, p);
+}
 if (!all.size) throw new Error("Europe PMC returned no papers, so the existing catalogue was left alone.");
 for (const p of await pubmedNewest(new Set([...all.values()].flatMap((p) => p.pmid ?? [])))) all.set(p.id, p);
 const previous = readPapers(args.out);
