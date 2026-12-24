@@ -1,0 +1,129 @@
+import { describe, expect, it } from "vitest";
+import { parseAffiliation } from "../src/lib/affiliations";
+import { normalizeRecord, parseAbstract, type EpmcRecord } from "../src/lib/ingest/europepmc";
+import { applyOa, readJats } from "../src/lib/ingest/pmc-oa";
+import { parsePubmed } from "../src/lib/ingest/pubmed";
+import { canShowFigure, canShowPdf, normalizeLicense } from "../src/lib/license";
+import { canSummarize } from "../src/lib/summary";
+import { classifyStudy, classifyTopics } from "../src/lib/taxonomy";
+import { plain } from "../src/lib/text";
+
+// All records here are invented for the tests. None of them is a real paper.
+const record: EpmcRecord = {
+  id: "1", source: "MED", pmid: "1", pmcid: "PMC1", doi: "10.1000/ABC",
+  title: "Homeopathic <i>Testum</i> for hay fever: a randomised trial.",
+  abstractText: "<h4>Background</h4>Why &amp; how.<h4>Results</h4>No difference (p &lt; 0.05, n > 30).",
+  authorList: { author: [
+    { firstName: "Ana", lastName: "Exemplo", authorId: { type: "ORCID", value: "0000-0000-0000-0001" }, authorAffiliationDetailsList: { authorAffiliation: [{ affiliation: "Department of Tests, Example University, Berlin, Germany. ana@example.org" }] } },
+    { firstName: "Bo", lastName: "Sample", authorAffiliationDetailsList: { authorAffiliation: [{ affiliation: "Example University, Berlin, Germany" }] } },
+    { collectiveName: "Test Group" },
+  ] },
+  journalInfo: { journal: { title: "Test Journal" } }, firstPublicationDate: "2024-02-03",
+  pubTypeList: { pubType: ["Randomized Controlled Trial"] }, citedByCount: 3, isOpenAccess: "Y",
+};
+
+describe("text", () => {
+  it("removes tags but keeps comparisons", () => {
+    expect(plain("a <b>bold</b> p < 0.05 and n > 30")).toBe("a bold p < 0.05 and n > 30");
+    expect(plain("p&lt;0.05 for A, &lt;i&gt;B&lt;/i&gt;")).toBe("p<0.05 for A, B");
+  });
+  it("never yields a script tag from escaped markup", () => {
+    expect(plain("&lt;script src=x&gt;hi&lt;/script&gt;")).toBe("hi");
+  });
+});
+
+describe("Europe PMC", () => {
+  it("normalises a record", () => {
+    const p = normalizeRecord(record)!;
+    expect(p).toMatchObject({ id: "1", doi: "10.1000/abc", title: "Homeopathic Testum for hay fever: a randomised trial", studyType: "rct", citedBy: 3, summary: null, figure: null });
+    expect(p.abstract).toEqual([{ label: "Background", text: "Why & how." }, { label: "Results", text: "No difference (p < 0.05, n > 30)." }]);
+    expect(p.institutions).toEqual([{ id: "example-university", name: "Example University", country: "Germany" }]);
+    expect(p.authors.map((a) => [a.id, a.institutionIds.length])).toEqual([["0000-0000-0000-0001", 1], ["bo-sample", 1], ["test-group", 0]]);
+  });
+  it("marks retractions and drops records without a date", () => {
+    expect(normalizeRecord({ ...record, pubTypeList: { pubType: ["Retracted Publication"] } })!.isRetracted).toBe(true);
+    expect(normalizeRecord({ ...record, firstPublicationDate: undefined })).toBeNull();
+  });
+  it("handles a missing abstract", () => expect(parseAbstract(undefined)).toEqual([]));
+});
+
+describe("PubMed", () => {
+  it("maps efetch XML, keeping inline markup in order", () => {
+    const [p] = parsePubmed(`<?xml version="1.0"?><PubmedArticleSet><PubmedArticle><MedlineCitation><PMID Version="1">77</PMID><Article>
+      <Journal><JournalIssue><Volume>5</Volume><PubDate><Year>2025</Year><Month>Mar</Month></PubDate></JournalIssue><Title>Test Journal</Title></Journal>
+      <ArticleTitle>Effect of <i>Testum</i> &amp; water: a case report.</ArticleTitle>
+      <Abstract><AbstractText Label="AIM">To <b>test</b> it.</AbstractText><AbstractText Label="RESULT">p &lt; 0.05</AbstractText></Abstract>
+      <AuthorList><Author><LastName>Sample</LastName><ForeName>Bo</ForeName><AffiliationInfo><Affiliation>Example Hospital, Delhi, India.</Affiliation></AffiliationInfo></Author></AuthorList>
+      <PublicationTypeList><PublicationType UI="x">Case Reports</PublicationType></PublicationTypeList></Article></MedlineCitation>
+      <PubmedData><ArticleIdList><ArticleId IdType="doi">10.1/x</ArticleId><ArticleId IdType="pmc">PMC77</ArticleId></ArticleIdList></PubmedData></PubmedArticle></PubmedArticleSet>`);
+    expect(p).toMatchObject({ id: "77", pmcid: "PMC77", doi: "10.1/x", title: "Effect of Testum & water: a case report", publishedAt: "2025-03-01", studyType: "case-report" });
+    expect(p.abstract).toEqual([{ label: "AIM", text: "To test it." }, { label: "RESULT", text: "p < 0.05" }]);
+    expect(p.institutions[0]).toMatchObject({ name: "Example Hospital", country: "India" });
+  });
+});
+
+describe("affiliations", () => {
+  it.each([
+    ["Department of Repertory, National Institute of Homoeopathy, Salt Lake, Kolkata, West Bengal, India.", "National Institute of Homoeopathy", "India"],
+    ["1 Central Council for Research in Homoeopathy, Ministry of AYUSH, New Delhi, India", "Central Council for Research in Homoeopathy", "India"],
+    ["School of Medicine, Indiana University, Bloomington, IN, USA", "Indiana University", "United States"],
+    ["Institute of Complementary Medicine, University of Bern, Bern, Switzerland", "University of Bern", "Switzerland"],
+  ])("%s", (raw, name, country) => expect(parseAffiliation(raw)).toMatchObject({ name, country }));
+  it("leaves out what it cannot recognise", () => expect(parseAffiliation("Private practice, 12 High Street, Leeds, UK")).toBeNull());
+});
+
+describe("classification", () => {
+  it("study types", () => {
+    expect(classifyStudy(["Journal Article"], "Homeopathy for warts: study protocol for a randomised trial", "")).toBe("other");
+    expect(classifyStudy(["Systematic Review", "Randomized Controlled Trial"], "x", "")).toBe("systematic-review");
+    expect(classifyStudy(["Letter"], "On a randomised trial", "")).toBe("commentary");
+    expect(classifyStudy([], "Something", "Patients were randomly assigned to two groups.")).toBe("rct");
+    expect(classifyStudy([], "Something", "Nothing said.")).toBe("other");
+  });
+  it("uses the abstract for topics only when the title and terms say nothing", () => {
+    expect(classifyTopics("Homeopathy in asthma", ["Homeopathy"], "eczema")).toEqual(["respiratory-allergy"]);
+    expect(classifyTopics("A study", ["Homeopathy"], "eczema")).toEqual(["skin"]);
+  });
+});
+
+describe("licences", () => {
+  it("normalises", () => {
+    expect(normalizeLicense("cc by-nc-nd")).toBe("CC BY-NC-ND");
+    expect(normalizeLicense("https://creativecommons.org/licenses/by/4.0/")).toBe("CC BY");
+    expect(normalizeLicense("TDM")).toBeNull();
+  });
+  it("never shows NonCommercial or unlicensed material", () => {
+    for (const l of ["CC BY-NC", "CC BY-NC-SA", "CC BY-NC-ND", null]) { expect(canShowFigure(l)).toBe(false); expect(canShowPdf(l)).toBe(false); }
+    expect(canShowFigure("CC BY-ND")).toBe(false);
+    expect(canShowPdf("CC BY-ND")).toBe(true);
+  });
+});
+
+describe("open access", () => {
+  const xml = (caption: string) => `<article><body><sec><title>Results</title><p>We found <italic>no</italic> effect.</p><fig><caption><p>${caption}</p></caption><graphic xlink:href="f1"/></fig></sec></body></article>`;
+  const meta = { pmcid: "PMC1", version: 1, license_code: "CC BY", pdf_url: "s3://pmc-oa-opendata/PMC1.1/a.pdf?md5=1", media_urls: ["s3://pmc-oa-opendata/PMC1.1/f1.jpg?md5=2"] };
+  const paper = normalizeRecord(record)!;
+  it("reads body text in order and attaches a credited figure", () => {
+    const j = readJats(xml("Flow of participants"));
+    expect(j.body).toContain("We found no effect.");
+    const p = applyOa(paper, meta, j);
+    expect(p.figure).toEqual({ url: "https://pmc-oa-opendata.s3.amazonaws.com/PMC1.1/f1.jpg", caption: "Flow of participants", license: "CC BY", attribution: "Ana Exemplo et al., Test Journal, 2024" });
+    expect(p.pdfUrl).toBe("https://pmc-oa-opendata.s3.amazonaws.com/PMC1.1/a.pdf");
+  });
+  it("skips third-party figures, patient photographs and NC licences", () => {
+    expect(readJats(xml("Reproduced with permission from Smith")).figure).toBeNull();
+    expect(readJats(xml("Photograph of the lesion before treatment")).figure).toBeNull();
+    const nc = applyOa(paper, { ...meta, license_code: "CC BY-NC" }, readJats(xml("Flow")));
+    expect([nc.figure, nc.pdfUrl]).toEqual([null, null]);
+  });
+});
+
+describe("summaries", () => {
+  it("are not attempted from an excerpt or a stub", () => {
+    const p = normalizeRecord(record)!;
+    const long = { ...p, abstract: [{ label: null, text: "x".repeat(400) }] };
+    expect(canSummarize(p)).toBe(false);
+    expect(canSummarize(long)).toBe(true);
+    expect(canSummarize({ ...long, abstractIsExcerpt: true })).toBe(false);
+  });
+});

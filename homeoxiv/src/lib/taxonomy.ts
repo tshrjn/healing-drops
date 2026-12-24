@@ -1,0 +1,65 @@
+import type { StudyType } from "./types";
+
+export const STUDY_TYPES: Record<StudyType, { label: string; note: string }> = {
+  "systematic-review": { label: "Systematic review", note: "Pools or appraises many studies. Its strength depends on the studies it includes." },
+  rct: { label: "Randomised trial", note: "Participants were allocated to groups at random. Size, blinding and dropouts still matter." },
+  "clinical-trial": { label: "Clinical trial", note: "A treatment study in people, not recorded as randomised." },
+  observational: { label: "Observational", note: "Watches what happens without assigning treatment. It cannot show that a treatment caused a change." },
+  "case-report": { label: "Case report", note: "Describes one or a few patients with no comparison group. It cannot show that a treatment works." },
+  laboratory: { label: "Laboratory", note: "Done in cells, animals, plants or materials. Results may not carry over to people." },
+  review: { label: "Narrative review", note: "An overview chosen and interpreted by its authors, without a systematic search." },
+  commentary: { label: "Commentary", note: "Editorial, letter or opinion. Not a study." },
+  other: { label: "Other", note: "The source does not state a study type we can classify." },
+};
+
+export function classifyStudy(pubTypes: string[], title: string, abstract: string): StudyType {
+  const pt = pubTypes.join(" | ").toLowerCase();
+  const t = title.toLowerCase();
+  const a = abstract.toLowerCase();
+  if (/systematic review|meta-analysis/.test(pt) || /systematic review|meta-?analys/.test(t)) return "systematic-review";
+  if (/editorial|comment|letter|news|erratum/.test(pt) || /^(correction|erratum|response) to|letter to the editor|editorial/.test(t)) return "commentary";
+  // A protocol or design paper has no results, so it is not shown as a trial.
+  if (/protocol/.test(pt) || /\bprotocol\b/.test(t)) return "other";
+  if (/randomi[sz]ed controlled trial/.test(pt) || /randomi[sz]ed/.test(t)) return "rct";
+  if (/case reports?/.test(pt) || /\bcase (report|series|stud(y|ies))\b|: a case\b/.test(t)) return "case-report";
+  if (/clinical trial/.test(pt)) return "clinical-trial";
+  if (/observational study/.test(pt) || /observational|cohort|cross-sectional|survey|retrospective|prevalence|questionnaire/.test(t)) return "observational";
+  if (/in vitro|in vivo|\bmice\b|\bmouse\b|\brats?\b|cell line|nanoparticle|spectroscop|zebrafish|ultra-?dilut|cytotoxic|seedling/.test(t)) return "laboratory";
+  if (/\breview\b/.test(pt) || /\breview\b|overview/.test(t)) return "review";
+  if (/(were|was) randomi[sz]ed|randomly (assigned|allocated)/.test(a)) return "rct";
+  if (/cross-sectional|observational study|cohort study|questionnaire/.test(a)) return "observational";
+  if (/\bin vitro\b|\bcell lines?\b|\bwistar\b|\bmice\b/.test(a)) return "laboratory";
+  return "other";
+}
+
+type TopicDef = { id: string; name: string; group: "Condition" | "Field"; blurb: string; re: RegExp };
+
+export const TOPICS: TopicDef[] = [
+  { id: "respiratory-allergy", name: "Respiratory & allergy", group: "Condition", blurb: "Asthma, rhinitis, coughs, colds and influenza.", re: /asthma|rhinit|allerg|respirat|influenza|bronch|cough|sinus|common cold|tonsil|covid|sars-cov|pneumon/i },
+  { id: "skin", name: "Skin", group: "Condition", blurb: "Eczema, psoriasis, warts, acne and other skin conditions.", re: /eczema|dermat|psoria|\bwarts?\b|\bacne\b|urticaria|vitiligo|\bskin\b|lichen|alopecia|wound/i },
+  { id: "mental-health-sleep", name: "Mental health & sleep", group: "Condition", blurb: "Anxiety, depression, ADHD, insomnia and stress.", re: /anxi|depress|insomnia|\bsleep|\badhd\b|attention deficit|autis|stress disorder|mental health|psychiatr|bruxism/i },
+  { id: "womens-health", name: "Women's health", group: "Condition", blurb: "Menopause, menstrual conditions, fertility, pregnancy and birth.", re: /menopaus|menstru|dysmenorr|polycystic|\bpcos\b|pregnan|labou?r pain|childbirth|gyn(a)?ecolog|endometri|breast ?feeding|lactation|infertil|fibroid|leucorr|vagin/i },
+  { id: "child-health", name: "Child health", group: "Condition", blurb: "Studies in infants, children and adolescents.", re: /\bchild|p(a)?ediatric|infant|adolescen|neonat|teething|otitis/i },
+  { id: "pain-musculoskeletal", name: "Pain & musculoskeletal", group: "Condition", blurb: "Arthritis, back pain, headache, injury and recovery after surgery.", re: /arthrit|\bpain\b|fibromyalg|migraine|headache|musculoskelet|osteo|sprain|\bback\b|arnica|spondyl|gout|sciatica|tendin/i },
+  { id: "digestive", name: "Digestive", group: "Condition", blurb: "Irritable bowel, diarrhoea, reflux, liver and haemorrhoids.", re: /irritable bowel|diarrh|gastr|h(a)?emorrhoid|constipat|colitis|dyspeps|hepat|\bliver\b|bowel|anal fissure/i },
+  { id: "cancer-care", name: "Cancer & supportive care", group: "Condition", blurb: "Cancer research and care alongside cancer treatment.", re: /cancer|oncolog|tumou?r|carcinom|chemotherap|radiotherap|leuk(a)?emi|melanom|neoplasm/i },
+  { id: "metabolic-heart", name: "Metabolic & heart", group: "Condition", blurb: "Diabetes, thyroid, blood pressure, weight and kidney health.", re: /diabet|hypertens|thyroid|obes|cardio|cholesterol|lipid|uric acid|kidney|renal|urolith/i },
+  { id: "infection", name: "Infection", group: "Condition", blurb: "Bacterial, viral, fungal and parasitic disease.", re: /infecti|bacteri|antimicrob|antibiotic|\bvir(us|al)\b|malaria|candida|fung|parasit|dengue|tubercul|sepsis|leishman|chikungunya|epidemic/i },
+  { id: "basic-research", name: "Basic research", group: "Field", blurb: "High dilutions, physics, chemistry and laboratory models.", re: /high(ly)? dilut|ultra-?(high )?dilut|ultra-?low dose|potenti[sz]|potenc(y|ies)|nanopartic|spectroscop|in vitro|hormesis|succuss|water structure|solvatochrom/i },
+  { id: "remedies-provings", name: "Remedies & provings", group: "Field", blurb: "Materia medica, pathogenetic trials, repertory and prescribing.", re: /proving|pathogenetic trial|materia medica|repertor|individuali[sz]ed|constitutional|homeopathic medicine|nosode|prognostic factor/i },
+  { id: "veterinary-plants", name: "Animals & plants", group: "Field", blurb: "Veterinary use, livestock and agriculture.", re: /veterinar|livestock|\bcattle\b|\bcows?\b|\bdogs?\b|\bpigs?\b|poultry|mastitis|\bplants?\b growth|agricultur|\bcrops?\b|seedling|\bfish\b|organic farm/i },
+  { id: "safety-quality", name: "Safety & quality", group: "Field", blurb: "Adverse events, product quality, toxicity and regulation.", re: /adverse|safety|toxic|poison|contamin|quality control|pharmacovigil|regulat|side effect|standardi[sz]ation/i },
+  { id: "evidence-debate", name: "Evidence & debate", group: "Field", blurb: "Critical appraisal, research methods, placebo and scepticism.", re: /placebo|critical apprais|scepti|skepti|pseudosc|misinformation|evidence-based|risk of bias|quality of evidence|reporting quality|controvers|plausib|ethic|research method/i },
+  { id: "use-education-history", name: "Use, education & history", group: "Field", blurb: "Who uses it, how it is taught, policy and history.", re: /prevalence|attitude|perception|utili[sz]ation|\bsurvey|education|student|histor|hahnemann|policy|health system|integrative|complementary and alternative|traditional medicine/i },
+];
+
+export const TOPIC_BY_ID = new Map(TOPICS.map((t) => [t.id, t]));
+
+/** Title, keywords and MeSH decide the topics. The abstract is used only when they say nothing. */
+export function classifyTopics(title: string, terms: string[], abstract: string): string[] {
+  // Every paper is indexed under homeopathy itself, so those headings carry no information.
+  const head = [title, ...terms.filter((t) => !/^(homeopathy|homoeopathy|complementary therapies|humans?|animals|materia medica)$/i.test(t))].join(" ; ");
+  const hit = (s: string) => TOPICS.filter((t) => t.re.test(s)).map((t) => t.id);
+  const main = hit(head);
+  return (main.length ? main : hit(abstract)).slice(0, 4);
+}
