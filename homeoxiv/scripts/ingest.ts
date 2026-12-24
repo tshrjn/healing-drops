@@ -119,6 +119,13 @@ for (const q of QUERIES) {
 }
 if (!all.size) throw new Error("Europe PMC returned no papers, so the existing catalogue was left alone.");
 for (const p of await pubmedNewest(new Set([...all.values()].flatMap((p) => p.pmid ?? [])))) all.set(p.id, p);
+// PubMed Central sometimes has its own record, without a PMID or DOI, for a paper PubMed also lists. Keep the PubMed one.
+const sameWork = (p: Paper) => [p.title, p.journal, p.authors[0]?.name ?? ""].join("|").toLowerCase();
+const inPubmed = new Map([...all.values()].filter((p) => p.pmid).map((p) => [sameWork(p), p]));
+for (const p of [...all.values()]) {
+  const twin = p.pmid || p.doi ? undefined : inPubmed.get(sameWork(p));
+  if (twin) { all.delete(p.id); twin.pmcid ??= p.pmcid; }
+}
 const previous = readPapers(args.out);
 const found = keepIds(previous, [...all.values()]);
 console.log(`${found.length} papers found`);

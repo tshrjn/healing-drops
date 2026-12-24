@@ -26,7 +26,7 @@ export function parseAffiliation(raw: string): Institution | null {
     .replace(/electronic address:?/gi, " ")
     .replace(/^\s*(\d+|[a-z])\s*[.)]?\s+(?=[A-Z])/, "").replace(/\s+/g, " ").trim();
   if (!text) return null;
-  const segments = text.split(/\s*[,;]\s*|\.\s+(?=[A-Z])/).map((s) => s.replace(/[.\s]+$/, "").trim()).filter(Boolean);
+  const segments = text.split(/\s*[,;]\s*|(?<!\b[A-Z])\.\s+(?=[A-Z])/).map((s) => s.replace(/[.\s]+$/, "").trim()).filter(Boolean);
   let name: string | undefined;
   for (const re of RANK) {
     const hits = segments.filter((s) => re.test(s) && s.length > 4 && s.length < 120);
@@ -35,7 +35,8 @@ export function parseAffiliation(raw: string): Institution | null {
   }
   // No recognisable institution: leave it out rather than invent one from an address.
   if (!name) return null;
-  name = name.replace(/\s*\((CCRH|NIH)\)\s*/i, " ").replace(/^the\s+/i, "").trim();
+  name = name.replace(/\s*\((CCRH|NIH)\)\s*/i, " ").replace(/^affiliated (to|with)\s+/i, "").replace(/^the\s+/i, "")
+    .replace(/\bD\.?\s*N\.?\s*De\b/, "D. N. De").replace(/\s+&\s+/g, " and ").replace(/^Universidade de São Paulo$/i, "University of São Paulo").trim();
   if (/central council for research in hom(o)?eopathy/i.test(name)) name = "Central Council for Research in Homoeopathy";
   return { id: slug(name), name, country: findCountry(text) };
 }

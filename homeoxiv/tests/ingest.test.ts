@@ -189,3 +189,21 @@ describe("participants", () => {
     expect(peopleOnly({ participants: 105, sampleSize }).participants).toBe(expected);
   });
 });
+
+describe("institution names", () => {
+  it.each([
+    ["Dept. of Repertory, D. N. De Homoeopathic Medical College and Hospital, Kolkata, India.", "D. N. De Homoeopathic Medical College and Hospital"],
+    ["D.N. De Homoeopathic Medical College & Hospital, Kolkata, India.", "D. N. De Homoeopathic Medical College and Hospital"],
+    ["Department of Medicine. University of Exeter. UK", "University of Exeter"],
+  ])("%s", (raw, name) => expect(parseAffiliation(raw)?.name).toBe(name));
+});
+
+describe("keyword matches", () => {
+  const about = (abstract: string) => aboutHomeopathy("Herbal medicine use in one city", "A journal", ["Homeopathy"], abstract);
+  it("need the abstract to name homeopathy too", () => {
+    expect(about("People used herbs.")).toBe(false);
+    expect(about("People used herbs and homeopathic remedies.")).toBe(true);
+    expect(about("")).toBe(true);
+    expect(aboutHomeopathy("Oscillococcinum for colds", "A journal", ["Homeopathy"], "A cohort.")).toBe(true);
+  });
+});

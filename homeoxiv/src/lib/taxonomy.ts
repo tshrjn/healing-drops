@@ -85,12 +85,17 @@ const NAMED = /omeopat|omoeopat|omoopat/;
 /** Titles that name a homeopathic preparation or method without the word itself, such as "Stannum metallicum 30x". */
 const PRACTICE = /\bnosodes?\b|\bpotenti[sz]ed\b|\b(ultra-?|high(ly)?[- ])dilut|\b(6|12|30|200|1000)c\b|\b(3|6|8|12|30|200)x\b|\b\d{1,4} ?(ch|dh)\b|\brepertor(y|ies|i[sz]ation)\b(?! grid)/;
 
+/** Remedy names. They are also used outside homeopathy, so they count only next to a homeopathy keyword. */
+const REMEDY = /\barnica\b|oscillococcin|influenzinum|biotherapic|\bcanova\b|\bars[a-z]+ (album|iodatum)\b|um metallicum\b|tarantula cubensis|phenacetinum|lycopodium|\blow[- ]dilut|ultra-?low dose|\d+ ?c\b/;
+
 /**
  * Whether a paper is about homeopathy or only mentions it in the abstract. It reads the title, the journal name and the index's
- * keywords and subject headings, and nothing else. What the paper found is never an input, so a null result cannot be left out by it.
+ * keywords and subject headings. Indexers also tag general papers on complementary medicine, so a keyword counts only if the
+ * abstract, when there is one, names homeopathy too, or the title names a remedy. What the paper found is never an input, so a null result cannot be left out by it.
  */
-export function aboutHomeopathy(title: string, journal: string, terms: string[] = []): boolean {
-  return NAMED.test(fold([title, journal, ...terms].join(" | "))) || PRACTICE.test(fold(title));
+export function aboutHomeopathy(title: string, journal: string, terms: string[] = [], abstract = ""): boolean {
+  if (NAMED.test(fold(`${title} | ${journal}`)) || PRACTICE.test(fold(title))) return true;
+  return NAMED.test(fold(terms.join(" | "))) && (!abstract || NAMED.test(fold(abstract)) || REMEDY.test(fold(title)));
 }
 
 type TopicDef = { id: string; name: string; group: "Condition" | "Field"; blurb: string; re: RegExp };
