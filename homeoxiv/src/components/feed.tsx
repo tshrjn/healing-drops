@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { catalog, PAGE_SIZE, type ListQuery, type Sort } from "@/lib/catalog";
 import { accountsOpen } from "@/auth/config";
 import { num, plural, signInPath } from "@/lib/format";
-import { feedHref, NO_FILTERS, toQuery, type FeedState } from "@/lib/params";
+import { feedHref, narrows, NO_FILTERS, toQuery, type FeedState } from "@/lib/params";
 import { followsOf, starredAmong } from "@/lib/social";
 import { OUTCOMES, STUDY_TYPES, TOPICS, TOPIC_BY_ID, type Outcome } from "@/lib/taxonomy";
 import type { StudyType } from "@/lib/types";
@@ -24,7 +24,8 @@ const TABS: { sort: FeedState["sort"]; label: string; note?: string }[] = [
 export async function Feed({ path, state, fallback, scope, empty }: Props) {
   const me = await getViewer();
   const follows = state.sort === "following" ? (db && me ? await followsOf(db, me.id) : { author: [], institution: [], topic: [] }) : undefined;
-  const [{ items, total }, place] = await Promise.all([catalog.list({ ...toQuery(state), ...scope, follows }), state.institution ? catalog.institution(state.institution) : null]);
+  const narrow = narrows(state, scope);
+  const [{ items, total }, place] = await Promise.all([catalog.list({ ...toQuery(state), ...scope, follows, about: narrow && !state.mentions }), state.institution ? catalog.institution(state.institution) : null]);
   const starred = db && me ? await starredAmong(db, me.id, items.map((p) => p.id)) : new Set<string>();
   const href = (c: Partial<FeedState>) => feedHref(path, state, c, fallback);
   const pages = Math.ceil(total / PAGE_SIZE);
@@ -37,6 +38,7 @@ export async function Feed({ path, state, fallback, scope, empty }: Props) {
     state.topic && { label: TOPIC_BY_ID.get(state.topic)!.name, href: href({ topic: undefined }) }, state.study && { label: STUDY_TYPES[state.study].label, href: href({ study: undefined }) },
     state.outcome && { label: OUTCOMES[state.outcome].label, href: href({ outcome: undefined }) }, state.institution && { label: place?.name ?? "Unknown institution", href: href({ institution: undefined }) },
     years && { label: years, href: href({ from: undefined, to: undefined }) }, state.oa && { label: "Open access", href: href({ oa: false }) },
+    narrow && state.mentions && { label: "With passing mentions", href: href({ mentions: false }) },
   ].filter((x) => !!x);
   const note = tabs.find((t) => t.sort === state.sort)?.note;
 
@@ -54,7 +56,7 @@ export async function Feed({ path, state, fallback, scope, empty }: Props) {
       {items.map((p) => <PaperCard key={p.id} paper={p} starred={starred.has(p.id)} signedIn={!!me} />)}
       {!items.length && <div className="mx-auto max-w-prose py-14 text-center text-soft">{
         state.page > 1 && total > 0 ? <>There is no page {num(state.page)}. <Link className="link" href={href({ page: 1 })}>Go to the first page</Link>.</>
-        : active.length ? <>No papers match these filters. <Link className="link" href={href(NO_FILTERS)}>Clear the filters</Link>.</>
+        : active.length ? <>No papers match these filters. <Link className="link" href={href(NO_FILTERS)}>Clear the filters</Link>{narrow && !state.mentions && <>, or <Link className="link" href={href({ mentions: true })}>include papers that only mention homeopathy</Link></>}.</>
         : state.sort === "following" ? (!accountsOpen ? "Accounts are not open yet, so following is unavailable." : me ? <>Nothing here yet. Follow a topic, author or institution on <Link className="link" href="/explore">Explore</Link> and their papers appear here.</> : <><Link className="link" href={signInPath("/?sort=following")}>Sign in</Link> to follow topics, authors and institutions.</>)
         : state.sort === "trending" ? "No reader has starred or commented on a paper in the last 30 days."
         : state.sort === "starred" ? "No paper has been starred yet."
@@ -77,15 +79,15 @@ function Options({ title, items }: { title: string; items: Option[] }) {
   ))}</ul></div>;
 }
 
-/** Counts are for the whole catalogue, so they are left out where the feed covers only part of it. */
+/** Counts are for the whole of a list, so they are left out where the feed covers only part of it. */
 export async function Filters({ path, state, fallback, counts, hide = [] }: Omit<Props, "scope" | "empty"> & { counts?: boolean; hide?: ("topic" | "institution")[] }) {
-  const [stats, places] = await Promise.all([catalog.stats(), hide.includes("institution") ? [] : catalog.institutions({ limit: 40 })]);
+  const [stats, places] = await Promise.all([catalog.stats(state.mentions || !narrows(state)), hide.includes("institution") ? [] : catalog.institutions({ limit: 40 })]);
   const href = (c: Partial<FeedState>) => feedHref(path, state, c, fallback);
   const pick = <K extends "study" | "topic" | "outcome">(k: K, value: NonNullable<FeedState[K]>, label: string, n: number): Option =>
     ({ key: value, label, count: counts ? n : undefined, on: state[k] === value, href: href({ [k]: state[k] === value ? undefined : value }) });
   const topics = (group: string) => TOPICS.filter((t) => t.group === group && stats.topics[t.id]).sort((a, b) => stats.topics[b.id] - stats.topics[a.id]).map((t) => pick("topic", t.id, t.name, stats.topics[t.id]));
   const now = new Date().getUTCFullYear();
-  const keep = Object.entries({ q: state.q, sort: state.sort === fallback ? undefined : state.sort, topic: state.topic, study: state.study, outcome: state.outcome, oa: state.oa ? "1" : undefined }).filter(([, v]) => v);
+  const keep = Object.entries({ q: state.q, sort: state.sort === fallback ? undefined : state.sort, topic: state.topic, study: state.study, outcome: state.outcome, oa: state.oa ? "1" : undefined, mentions: state.mentions ? "1" : undefined }).filter(([, v]) => v);
   const body = <div className="space-y-6">
     <Options title="Study type" items={(Object.keys(STUDY_TYPES) as StudyType[]).filter((k) => stats.studyTypes[k]).map((k) => pick("study", k, STUDY_TYPES[k].label, stats.studyTypes[k]))} />
     <form action={path}>
@@ -99,6 +101,7 @@ export async function Filters({ path, state, fallback, counts, hide = [] }: Omit
     </form>
     <Options title="Outcome reported by the authors" items={(Object.keys(OUTCOMES) as Outcome[]).filter((k) => stats.outcomes[k]).map((k) => pick("outcome", k, OUTCOMES[k].short, stats.outcomes[k]))} />
     <Options title="Access" items={[{ key: "oa", label: "Open access only", on: state.oa, href: href({ oa: !state.oa }) }]} />
+    {narrows(state) && stats.mentions > 0 && <Options title="Relevance" items={[{ key: "mentions", label: "Include papers that only mention homeopathy", count: counts ? stats.mentions : undefined, on: state.mentions, href: href({ mentions: !state.mentions }) }]} />}
     {!hide.includes("topic") && <><Options title="Conditions" items={topics("Condition")} /><Options title="Fields" items={topics("Field")} /></>}
   </div>;
   return <>

@@ -14,12 +14,13 @@ export const metadata: Metadata = { title: "How this site works", description: `
 const Part = ({ id, title, children }: { id: string; title: string; children: React.ReactNode }) => <section aria-labelledby={id} className="border-t border-rule py-6"><h2 id={id} className="font-display text-2xl font-semibold">{title}</h2><div className="mt-2 space-y-3 font-read text-[1.0625rem] leading-relaxed">{children}</div></section>;
 
 export default async function About() {
-  const stats = await catalog.stats();
+  const stats = await catalog.stats(true);
   return <div className="max-w-[68ch]">
     <PageHead title="How this site works"><p>{BRAND.name} collects published research on homeopathy so that it can be found, read and discussed in one place. It is part of {BRAND.parent}, the website of Dr Sheetal Jain, a homeopathic doctor. You should know that when you judge what is here.</p></PageHead>
     <Part id="papers" title="Which papers are here">
       <p>The catalogue holds {plural(stats.papers, "paper")}{stats.newest && <>, the newest from {day(stats.newest)}</>}. They come from Europe PMC and PubMed, two public indexes of medical research. A paper is included when its title, abstract or subject headings mention homeopathy.</p>
-      <p>What a paper concludes plays no part in whether it is included or how high it is listed. Trials that found no effect, critical papers and retracted papers are kept. A retracted paper carries a label wherever it appears, including in copied citations.</p>
+      <p>{plural(stats.papers - stats.mentions, "paper")} {stats.papers - stats.mentions === 1 ? "is" : "are"} about homeopathy, going by the title, journal, keywords and subject headings. The rest only mention it in the abstract. The New and Most cited lists leave those out unless you choose to include them, and so do the topics you follow. Search and the pages of authors and institutions show them with a label.</p>
+      <p>What a paper concludes plays no part in whether it is included, whether it counts as being about homeopathy, or how high it is listed. Trials that found no effect, critical papers and retracted papers are kept. A retracted paper carries a label wherever it appears, including in copied citations.</p>
       <p>Much homeopathy research is published in journals these indexes do not cover, so this is not a complete record.</p>
     </Part>
     <Part id="study-types" title="What the study types mean">

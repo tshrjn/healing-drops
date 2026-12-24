@@ -7,7 +7,7 @@ The site is built and runs. It currently shows the 51 real papers already in the
 
 ## Done
 
-- Feed with New, Trending, Most starred, Most cited and Following. Filters for study type, year, institution, outcome, open access and topic
+- Feed with New, Trending, Most starred, Most cited and Following. Filters for study type, year, institution, outcome, open access and topic. Papers that only mention homeopathy are left out of New and Most cited unless included with a filter
 - Paper page with the AI summary beside the abstract, study facts, limits, citations, related papers, and a PDF reader where the licence allows it
 - Search over papers, people and institutions. Pages for each author, institution and topic
 - Accounts by email, stars, follows, threaded comments on a chosen passage, notifications, reports and moderation
@@ -20,7 +20,7 @@ The site is built and runs. It currently shows the 51 real papers already in the
 
 | What | How |
 |---|---|
-| Rules, catalogue, community, sign-in | 96 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
+| Rules, catalogue, community, sign-in | 115 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
 | Sign-up, code, reset, star, comment, reply, report, hide, delete my data | Driven through Chromium against that stand-in |
 | Accessibility | Automated WCAG A and AA rules on 17 pages, in light and dark. One report remains, on the star button, and a hit test showed it to be a false alarm |
 | Layout | 4 full cards at 1440x900, a full card on the first phone screen, no sideways scroll at 320px |

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { localPath, param } from "../src/lib/format";
-import { feedHref, readFeed } from "../src/lib/params";
+import { feedHref, narrows, readFeed } from "../src/lib/params";
 
 describe("feed address", () => {
   it("survives a round trip and drops defaults", () => {
@@ -9,6 +9,13 @@ describe("feed address", () => {
     const href = feedHref("/search", s, {}, "relevance");
     expect(href).toBe("/search?q=asthma&study=rct&outcome=no-difference&from=2010&to=2020&oa=1");
     expect(feedHref("/search", s, { page: 3 }, "relevance")).toContain("page=3");
+  });
+  it("leaves out passing mentions only where people browse", () => {
+    const at = (s: Record<string, string>) => readFeed(s, "new");
+    expect([at({}), at({ sort: "cited" }), at({ topic: "skin" })].map((s) => narrows(s))).toEqual([true, true, true]);
+    expect([at({ sort: "trending" }), at({ sort: "starred" }), at({ sort: "following" }), at({ q: "x" })].map((s) => narrows(s))).toEqual([false, false, false, false]);
+    expect(narrows(at({}), { author: "a" })).toBe(false);
+    expect(feedHref("/", at({ mentions: "1", study: "rct" }), {}, "new")).toBe("/?study=rct&mentions=1");
   });
   it("ignores values it does not know", () => {
     expect(readFeed({ sort: "hot", study: "__proto__", topic: "x", from: "9999", page: "-1", outcome: ["mixed", "x"] }, "new")).toMatchObject({ sort: "new", study: undefined, topic: undefined, from: undefined, page: 1, outcome: "mixed" });

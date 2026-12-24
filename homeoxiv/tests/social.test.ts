@@ -147,10 +147,13 @@ describe.skipIf(!base)("community (postgres)", () => {
     await s.setFollow(db, "cy", "institution", "beta-hospital", true);
     await s.setFollow(db, "cy", "topic", "respiratory-allergy", true);
     const f = await s.followsOf(db, "cy");
-    expect((await cat.list({ sort: "new", follows: f })).items.map((p) => p.id)).toEqual(["9002", "9003", "9004"]);
+    expect((await cat.list({ sort: "new", follows: f })).items.map((p) => p.id)).toEqual(["9003", "9004"]);
+    const topicOnly = async () => (await cat.list({ sort: "new", follows: { ...f, institution: [] } })).items.map((p) => p.id);
+    expect(await topicOnly()).toEqual([]); // 9002 is on the topic but only mentions homeopathy
     expect((await cat.list({ sort: "new", follows: { author: [], institution: [], topic: [] } })).total).toBe(0);
     const today = new Date().toISOString().slice(0, 10);
     expect((await loadCatalogue(db, [{ ...fixturePapers[0], publishedAt: today }])).added).toBe(1);
+    expect(await topicOnly()).toEqual(["9001"]);
     expect((await s.inbox(db, "cy")).filter((n) => n.kind === "paper").map((n) => n.paperId)).toEqual(["9001"]);
   });
 

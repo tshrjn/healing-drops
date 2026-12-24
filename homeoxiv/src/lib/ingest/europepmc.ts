@@ -1,6 +1,6 @@
 import { parseAffiliation } from "../affiliations";
 import { normalizeLicense } from "../license";
-import { classifyStudy, classifyTopics } from "../taxonomy";
+import { aboutHomeopathy, classifyStudy, classifyTopics } from "../taxonomy";
 import { plain, slug } from "../text";
 import type { AbstractSection, Institution, Paper, PaperAuthor } from "../types";
 
@@ -83,14 +83,16 @@ export function normalizeRecord(r: EpmcRecord): Paper | null {
     }];
   }));
   const id = r.pmid ?? r.pmcid ?? r.id;
+  const journal = plain(r.journalInfo?.journal?.title ?? r.journalTitle ?? r.bookOrReportDetails?.publisher) || (r.source === "PPR" ? "Preprint" : "Journal not given");
   const free = (r.fullTextUrlList?.fullTextUrl ?? []).find((u) => ["OA", "F"].includes(u.availabilityCode ?? "") && u.url?.startsWith("https://"));
   return {
     id, pmid: r.pmid ?? null, pmcid: r.pmcid ?? null, doi: r.doi?.toLowerCase() ?? null,
     title, abstract, abstractIsExcerpt: false,
-    journal: plain(r.journalInfo?.journal?.title ?? r.journalTitle ?? r.bookOrReportDetails?.publisher) || (r.source === "PPR" ? "Preprint" : "Journal not given"),
+    journal,
     volume: r.journalInfo?.volume ?? null, issue: r.journalInfo?.issue ?? null, pages: r.pageInfo ?? null,
     publishedAt,
     studyType: classifyStudy(pubTypes, title, abstractText),
+    aboutHomeopathy: aboutHomeopathy(title, journal, terms),
     topics: classifyTopics(title, terms, abstractText),
     ...people,
     citedBy: r.citedByCount ?? 0,

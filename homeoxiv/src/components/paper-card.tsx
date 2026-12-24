@@ -10,6 +10,7 @@ export function Notices({ paper: p }: { paper: Listed }) {
   return <>
     {p.isRetracted && <strong className="rounded bg-warn px-1.5 py-0.5 text-paper">Retracted</strong>}
     {p.isPreprint && <span className="chip">Preprint, not peer reviewed</span>}
+    {p.aboutHomeopathy === false && <span className="chip" title="Homeopathy is in the abstract, but not in the title, journal, keywords or subject headings">Only mentions homeopathy</span>}
   </>;
 }
 

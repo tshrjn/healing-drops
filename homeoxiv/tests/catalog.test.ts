@@ -32,6 +32,12 @@ function contract(name: string, make: () => Promise<Catalog>) {
       expect(await ids({ sort: "trending" })).toEqual([]);
       expect(await ids({ sort: "new", outcome: "no-difference" })).toEqual(["9002"]);
     });
+    it("can leave out papers that only mention homeopathy, whatever they found", async () => {
+      expect(await ids({ sort: "new", about: true })).toEqual(["9001", "9005", "9004"]); // title, keyword, subject heading
+      expect(await ids({ sort: "cited", about: true })).toEqual(["9004", "9001", "9005"]);
+      expect(await c.stats()).toMatchObject({ papers: 3, mentions: 2, outcomes: {} });
+      expect(await c.stats(true)).toMatchObject({ papers: 5, mentions: 2, outcomes: { "no-difference": 1 } });
+    });
     it("pages", async () => {
       const r = await c.list({ sort: "new", page: 2, pageSize: 2 });
       expect([r.total, r.items.map((p) => p.id)]).toEqual([5, ["9003", "9005"]]);
@@ -59,7 +65,7 @@ function contract(name: string, make: () => Promise<Catalog>) {
     });
     it("counts", async () => {
       expect((await c.ids()).map((p) => p.id)).toEqual((await c.list({ sort: "new" })).items.map((p) => p.id));
-      const s = await c.stats();
+      const s = await c.stats(true);
       expect(s).toMatchObject({ papers: 5, institutions: 2, newest: "2025-01-10" });
       expect(s.topics.skin).toBe(3);
     });

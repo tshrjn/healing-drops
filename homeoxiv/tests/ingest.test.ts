@@ -5,7 +5,7 @@ import { applyOa, readJats } from "../src/lib/ingest/pmc-oa";
 import { parsePubmed } from "../src/lib/ingest/pubmed";
 import { canShowFigure, canShowPdf, normalizeLicense } from "../src/lib/license";
 import { canSummarize } from "../src/lib/summary";
-import { classifyStudy, classifyTopics } from "../src/lib/taxonomy";
+import { aboutHomeopathy, classifyStudy, classifyTopics } from "../src/lib/taxonomy";
 import { plain } from "../src/lib/text";
 import { readPapers } from "../src/lib/store";
 
@@ -97,6 +97,13 @@ describe("classification", () => {
     const seed = readPapers("data/papers.ndjson");
     expect(seed.filter((p) => p.studyType === "rct" && /non-?randomi/i.test(p.title))).toEqual([]);
   });
+  it.each([
+    [true, "Homoeopathic treatment of X", "Lancet", []], [true, "Traitement homéopathique de X", "J", []], [true, "Homöopathie bei X", "J", []], [true, "Trattamento omeopatico di X", "J", []],
+    [true, "Autoclavation of Aqueous Stannum metallicum 30x", "Pharmaceutics", []], [true, "Arnica montana 30 CH after surgery", "J", []], [true, "Preparation of a New Psorinum Nosode", "J", []],
+    [true, "Rubrics compared", "Homeopathy : the journal of the Faculty of Homeopathy", []], [true, "Arnica for bruising", "J", ["Homeopathy", "Contusions"]], [true, "Arnica for bruising", "J", ["homoeopathic medicine"]],
+    [false, "Punarnavadi Mandura in anaemia: a randomised trial", "J Ayurveda", ["Medicine, Ayurvedic"]], [false, "Trends in alternative medicine use", "JAMA", ["Complementary Therapies"]], [false, "Storage at 4 C and pH 7", "J", []],
+    [false, "The 5C scale of vaccine hesitancy", "Vaccine", []], [false, "A repertory grid study of trust in medicine", "J", []], [false, "Inhibitors of the 3C protease", "J", []],
+  ])("about homeopathy is %s: %s", (want, title, journal, terms) => expect(aboutHomeopathy(title, journal, terms)).toBe(want));
   it("uses the abstract for topics only when the title and terms say nothing", () => {
     expect(classifyTopics("Homeopathy in asthma", ["Homeopathy"], "eczema")).toEqual(["respiratory-allergy"]);
     expect(classifyTopics("A study", ["Homeopathy"], "eczema")).toEqual(["skin"]);

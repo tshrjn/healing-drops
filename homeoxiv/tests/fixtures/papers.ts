@@ -22,6 +22,6 @@ export const fixturePapers: Paper[] = [
   make(9001, "Homoeopathy for asthma: a randomised trial", "2025-01-10", { citedByCount: 5, isOpenAccess: "Y", authorList: { author: [person("Ana", "Exemplo", A, "0000-0000-0000-0001"), person("Bo", "Sample", B)] } }),
   { ...make(9002, "Asthma and allergy survey", "2024-06-01", { citedByCount: 50, authorList: { author: [person("Ana", "Exemplo", A)] } }), summary: summary("no-difference") },
   make(9003, "Eczema: a case report", "2023-03-01", { authorList: { author: [person("Cy", "Muster", B)] } }),
-  make(9004, "Eczema in children: systematic review", "2010-03-01", { citedByCount: 200, authorList: { author: [person("Ana", "Exemplo", B)] } }),
-  make(9005, "Retracted: warts and 100% dilution", "2022-01-01", { pubTypeList: { pubType: ["Retracted Publication"] } }),
+  make(9004, "Eczema in children: systematic review", "2010-03-01", { citedByCount: 200, meshHeadingList: { meshHeading: [{ descriptorName: "Homeopathy" }] }, authorList: { author: [person("Ana", "Exemplo", B)] } }),
+  make(9005, "Retracted: warts and 100% dilution", "2022-01-01", { keywordList: { keyword: ["Homöopathie"] }, pubTypeList: { pubType: ["Retracted Publication"] } }),
 ];

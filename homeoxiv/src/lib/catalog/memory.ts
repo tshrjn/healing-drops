@@ -37,6 +37,7 @@ export function memoryCatalog(input: Paper[]): Catalog {
     const found = papers.filter((p) => {
       if (q.topic && !p.topics.includes(q.topic)) return false;
       if (q.study && p.studyType !== q.study) return false;
+      if (q.about && !p.aboutHomeopathy) return false;
       if (q.author && !p.authors.some((a) => a.id === q.author)) return false;
       if (q.institution && !p.institutions.some((i) => i.id === q.institution)) return false;
       if (q.outcome && resultOf(p) !== q.outcome) return false;
@@ -60,7 +61,7 @@ export function memoryCatalog(input: Paper[]): Catalog {
     many: async (ids) => ids.flatMap((id) => { const p = byId.get(id); return p ? [listed(p)] : []; }),
     related: async (p, n) => papers
       .map((o) => ({ o, s: o.id === p.id ? 0 : o.topics.filter((t) => p.topics.includes(t)).length * 2 + o.authors.filter((a) => p.authors.some((b) => b.id === a.id)).length * 3 + (o.studyType === p.studyType ? 0.5 : 0) }))
-      .filter((x) => x.s >= 2).sort((a, b) => b.s - a.s || b.o.publishedAt.localeCompare(a.o.publishedAt)).slice(0, n).map((x) => listed(x.o)),
+      .filter((x) => x.s >= 2).sort((a, b) => Number(b.o.aboutHomeopathy) - Number(a.o.aboutHomeopathy) || b.s - a.s || b.o.publishedAt.localeCompare(a.o.publishedAt)).slice(0, n).map((x) => listed(x.o)),
     author: async (id) => dir.authors.get(id) ?? null,
     institution: async (id) => dir.institutions.get(id) ?? null,
     authors: async (o) => [...dir.authors.values()]
@@ -70,12 +71,13 @@ export function memoryCatalog(input: Paper[]): Catalog {
       .filter((i) => (!o.q || searchable(`${i.name} ${i.country ?? ""}`).includes(searchable(o.q).trim())) && (!o.ids || o.ids.includes(i.id)))
       .sort((a, b) => b.paperCount - a.paperCount || a.name.localeCompare(b.name)).slice(0, o.limit),
     ids: async () => [...papers].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || a.id.localeCompare(b.id)).map(({ id, publishedAt }) => ({ id, publishedAt })),
-    stats: async () => {
+    stats: async (all) => {
+      const seen = all ? papers : papers.filter((p) => p.aboutHomeopathy);
       const count = (keys: string[]) => keys.reduce<Record<string, number>>((m, k) => ({ ...m, [k]: (m[k] ?? 0) + 1 }), {});
       return {
-        papers: papers.length, authors: dir.authors.size, institutions: dir.institutions.size,
+        papers: seen.length, mentions: papers.filter((p) => !p.aboutHomeopathy).length, authors: dir.authors.size, institutions: dir.institutions.size,
         newest: papers.reduce<string | null>((m, p) => (!m || p.publishedAt > m ? p.publishedAt : m), null),
-        topics: count(papers.flatMap((p) => p.topics)), studyTypes: count(papers.map((p) => p.studyType)), outcomes: count(papers.flatMap((p) => resultOf(p) ?? [])),
+        topics: count(seen.flatMap((p) => p.topics)), studyTypes: count(seen.map((p) => p.studyType)), outcomes: count(seen.flatMap((p) => resultOf(p) ?? [])),
       };
     },
   };

@@ -13,6 +13,7 @@ P0 = needed for launch, P1 = next, P2 = later. ✅ built and checked, 🟡 built
 | Cards | P0 | Title, one-line summary, institution, up to 3 authors, study type, sample size, date, image. Star, copy link and comment work from the card | ✅ |
 | Topics | P0 | 16 topics (10 conditions, 6 fields) with paper counts | ✅ |
 | Filters | P0 | Study type, year, institution, outcome, open access, topic. Kept in the address, so a filtered view can be shared | ✅ |
+| Passing mentions | P0 | Papers that only mention homeopathy in the abstract are left out of New, Most cited and followed topics, with a filter to include them. Search and author and institution pages show them with a label. Decided from title, journal, keywords and subject headings, never from the result | ✅ |
 | Following feed | P1 | Papers from the authors, institutions and topics you follow | ✅ |
 | **Paper page** | | | |
 | One-line summary with image | P0 | Open-licence figure with credit, or a drawn cover for the study type | 🟡 needs live summaries |

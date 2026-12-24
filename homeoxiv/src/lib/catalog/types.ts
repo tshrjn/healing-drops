@@ -11,10 +11,13 @@ export type ListQuery = {
   outcome?: Outcome;
   /** Years, inclusive. */
   from?: number; to?: number; openAccess?: boolean; follows?: Follows;
+  /** Leaves out papers that only mention homeopathy. */
+  about?: boolean;
 };
 export type Listed = Paper & { stars: number; comments: number };
 export type Stats = {
-  papers: number; authors: number; institutions: number; newest: string | null;
+  /** Papers counted here, and how many papers in the whole catalogue only mention homeopathy. */
+  papers: number; mentions: number; authors: number; institutions: number; newest: string | null;
   topics: Record<string, number>; studyTypes: Record<string, number>; outcomes: Record<string, number>;
 };
 
@@ -28,7 +31,8 @@ export interface Catalog {
   institution(id: string): Promise<InstitutionEntry | null>;
   authors(o: { q?: string; ids?: string[]; institution?: string; limit: number }): Promise<AuthorEntry[]>;
   institutions(o: { q?: string; ids?: string[]; limit: number }): Promise<InstitutionEntry[]>;
-  stats(): Promise<Stats>;
+  /** Paper, topic, study type and outcome counts cover papers about homeopathy, or every paper when `all` is set. */
+  stats(all?: boolean): Promise<Stats>;
   /** Every paper's address, newest first, for the sitemap. */
   ids(): Promise<{ id: string; publishedAt: string }[]>;
 }

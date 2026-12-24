@@ -40,6 +40,20 @@ export function classifyStudy(pubTypes: string[], title: string, abstract: strin
   return "other";
 }
 
+const fold = (s: string) => s.toLowerCase().replace(/œ/g, "oe").normalize("NFKD").replace(/\p{M}/gu, "");
+/** Homeopathy, homoeopathic, homéopathie, Homöopathie, omeopatia and so on. */
+const NAMED = /omeopat|omoeopat|omoopat/;
+/** Titles that name a homeopathic preparation or method without the word itself, such as "Stannum metallicum 30x". */
+const PRACTICE = /\bnosodes?\b|\bpotenti[sz]ed\b|\b(ultra-?|high(ly)?[- ])dilut|\b(6|12|30|200|1000)c\b|\b(3|6|8|12|30|200)x\b|\b\d{1,4} ?(ch|dh)\b|\brepertor(y|ies|i[sz]ation)\b(?! grid)/;
+
+/**
+ * Whether a paper is about homeopathy or only mentions it in the abstract. It reads the title, the journal name and the index's
+ * keywords and subject headings, and nothing else. What the paper found is never an input, so a null result cannot be left out by it.
+ */
+export function aboutHomeopathy(title: string, journal: string, terms: string[] = []): boolean {
+  return NAMED.test(fold([title, journal, ...terms].join(" | "))) || PRACTICE.test(fold(title));
+}
+
 type TopicDef = { id: string; name: string; group: "Condition" | "Field"; blurb: string; re: RegExp };
 
 export const TOPICS: TopicDef[] = [

@@ -15,13 +15,15 @@ const activity = sql`(select sum(exp(-extract(epoch from now() - a.at) / 86400 /
   ) e where created_at > now() - make_interval(days => ${TRENDING.windowDays}::int) group by user_id) a)`;
 
 export function postgresCatalog(db: Db): Catalog {
-  let cached: { at: number; stats: Stats } | null = null;
+  const cache = new Map<boolean, { at: number; stats: Stats }>();
+  const about = eq(papers.aboutHomeopathy, true);
 
   const list = async (q: ListQuery) => {
     const query = q.q?.trim() ? sql`websearch_to_tsquery('english', ${searchable(q.q)})` : null;
     const where: (SQL | undefined)[] = [
       q.topic ? arrayContains(papers.topics, [q.topic]) : undefined,
       q.study ? eq(papers.studyType, q.study) : undefined,
+      q.about ? about : undefined,
       q.author ? arrayContains(papers.authorIds, [q.author]) : undefined,
       q.institution ? arrayContains(papers.institutionIds, [q.institution]) : undefined,
       q.outcome ? eq(papers.reportedResult, q.outcome) : undefined,
@@ -36,7 +38,7 @@ export function postgresCatalog(db: Db): Catalog {
       const any = [
         q.follows.author.length ? arrayOverlaps(papers.authorIds, q.follows.author) : undefined,
         q.follows.institution.length ? arrayOverlaps(papers.institutionIds, q.follows.institution) : undefined,
-        q.follows.topic.length ? arrayOverlaps(papers.topics, q.follows.topic) : undefined,
+        q.follows.topic.length ? and(arrayOverlaps(papers.topics, q.follows.topic), about) : undefined, // a topic page leaves out passing mentions too
       ].filter((x) => x !== undefined);
       if (!any.length) return { items: [], total: 0 };
       where.push(or(...any));
@@ -69,7 +71,7 @@ export function postgresCatalog(db: Db): Catalog {
       const rows = await db.select(cols).from(papers).where(and(
         sql`${papers.id} <> ${p.id}`,
         or(p.topics.length ? arrayOverlaps(papers.topics, p.topics) : undefined, mine.length ? arrayOverlaps(papers.authorIds, mine) : undefined),
-      )).orderBy(desc(score), desc(papers.publishedAt)).limit(n);
+      )).orderBy(desc(papers.aboutHomeopathy), desc(score), desc(papers.publishedAt)).limit(n);
       return rows.map(listed);
     },
     author: async (id) => (await db.select(getTableColumns(authors)).from(authors).leftJoin(authorAliases, eq(authorAliases.authorId, authors.id)).where(or(eq(authors.id, id), eq(authorAliases.id, id))).limit(1))[0] ?? null,
@@ -81,18 +83,20 @@ export function postgresCatalog(db: Db): Catalog {
     institutions: (o) => db.select().from(institutions).where(and(
       o.q?.trim() ? ilike(institutions.search, like(o.q)) : undefined, o.ids ? inArray(institutions.id, o.ids) : undefined,
     )).orderBy(desc(institutions.paperCount), asc(institutions.name)).limit(o.limit),
-    stats: async () => {
+    stats: async (all = false) => {
+      const cached = cache.get(all), only = all ? undefined : about;
       if (cached && Date.now() - cached.at < 300_000) return cached.stats;
       const [[p], [a], [i], topics, types, outcomes] = await Promise.all([
-        db.select({ n: count(), newest: sql<string | null>`max(${papers.publishedAt})::text` }).from(papers),
+        db.select({ n: count(), about: sql<number>`(count(*) filter (where ${about}))::int`, newest: sql<string | null>`max(${papers.publishedAt})::text` }).from(papers),
         db.select({ n: count() }).from(authors), db.select({ n: count() }).from(institutions),
-        db.execute<{ k: string; n: number }>(sql`select t as k, count(*)::int as n from ${papers}, unnest(${papers.topics}) t group by t`),
-        db.select({ k: papers.studyType, n: count() }).from(papers).groupBy(papers.studyType),
-        db.select({ k: sql<string>`${papers.reportedResult}`, n: count() }).from(papers).where(isNotNull(papers.reportedResult)).groupBy(papers.reportedResult),
+        db.execute<{ k: string; n: number }>(sql`select t as k, count(*)::int as n from ${papers}, unnest(${papers.topics}) t where ${only ?? sql`true`} group by t`),
+        db.select({ k: papers.studyType, n: count() }).from(papers).where(only).groupBy(papers.studyType),
+        db.select({ k: sql<string>`${papers.reportedResult}`, n: count() }).from(papers).where(and(isNotNull(papers.reportedResult), only)).groupBy(papers.reportedResult),
       ]);
       const rec = (rows: { k: string; n: number }[]) => Object.fromEntries(rows.map((r) => [r.k, r.n]));
-      cached = { at: Date.now(), stats: { papers: p.n, newest: p.newest, authors: a.n, institutions: i.n, topics: rec(topics.rows), studyTypes: rec(types), outcomes: rec(outcomes) } };
-      return cached.stats;
+      const stats = { papers: all ? p.n : p.about, mentions: p.n - p.about, newest: p.newest, authors: a.n, institutions: i.n, topics: rec(topics.rows), studyTypes: rec(types), outcomes: rec(outcomes) };
+      cache.set(all, { at: Date.now(), stats });
+      return stats;
     },
     ids: () => db.select({ id: papers.id, publishedAt: papers.publishedAt }).from(papers).orderBy(desc(papers.publishedAt), asc(papers.id)).limit(45_000),
   };

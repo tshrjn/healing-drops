@@ -15,6 +15,13 @@
       "when": 1798149609192,
       "tag": "0001_hide_comments_author_aliases",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798151671451,
+      "tag": "0002_about_homeopathy",
+      "breakpoints": true
     }
   ]
 }

@@ -11,6 +11,7 @@ export const papers = pgTable("papers", {
   data: jsonb().$type<Paper>().notNull(),
   publishedAt: date("published_at").notNull(),
   studyType: text("study_type").notNull(),
+  aboutHomeopathy: boolean("about_homeopathy").notNull().default(true),
   topics: text().array().notNull(),
   authorIds: text("author_ids").array().notNull(),
   institutionIds: text("institution_ids").array().notNull(),

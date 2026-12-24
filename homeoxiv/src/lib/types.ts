@@ -45,6 +45,8 @@ export type Paper = {
   pages: string | null;
   publishedAt: string; // YYYY-MM-DD
   studyType: StudyType;
+  /** False when homeopathy is only mentioned in the abstract. Never depends on what the paper found. */
+  aboutHomeopathy: boolean;
   topics: string[];
   authors: PaperAuthor[];
   institutions: Institution[];

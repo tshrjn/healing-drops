@@ -17,7 +17,7 @@ const Directory = ({ title, note, items }: { title: string; note: string; items:
 export default async function Explore() {
   const [stats, places, people] = await Promise.all([catalog.stats(), catalog.institutions({ limit: 20 }), catalog.authors({ limit: 20 })]);
   return <>
-    <PageHead title="Explore"><p>{plural(stats.papers, "paper")} from {plural(stats.institutions, "institution")} and {plural(stats.authors, "author")}.</p></PageHead>
+    <PageHead title="Explore"><p>{plural(stats.papers, "paper")} about homeopathy{stats.mentions > 0 && <> and {num(stats.mentions)} more that only {stats.mentions === 1 ? "mentions" : "mention"} it</>}, from {plural(stats.institutions, "institution")} and {plural(stats.authors, "author")}.</p></PageHead>
     {(["Condition", "Field"] as const).map((g) => <section key={g} className="mb-8"><h2 className="mb-1 font-display text-xl font-semibold">{g === "Condition" ? "Conditions" : "Fields"}</h2>
       <ul className="grid gap-x-10 sm:grid-cols-2 lg:grid-cols-3">{TOPICS.filter((t) => t.group === g).map((t) => <li key={t.id} className="border-t border-rule"><Link href={`/topic/${t.id}`} className="group block py-3"><span className="flex items-baseline justify-between gap-3"><span className="font-semibold group-hover:text-green">{t.name}</span><span className="text-sm text-muted tabular-nums">{num(stats.topics[t.id] ?? 0)}</span></span><span className="block text-sm text-soft">{t.blurb}</span></Link></li>)}</ul>
     </section>)}

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { classifyStudy, saysNotRandomised } from "./taxonomy";
+import { aboutHomeopathy, classifyStudy, saysNotRandomised } from "./taxonomy";
 import type { Paper } from "./types";
 
 /** Changes when a paper is retracted or its text is corrected. */
@@ -23,6 +23,8 @@ export function readPapers(file: string): Paper[] {
     p.journal = p.journal.replace(/ :/g, ":"); // library records put a space before a colon
     // Files written before this rule existed can call a non-randomised study randomised.
     if (p.studyType === "rct" && saysNotRandomised(p.title)) p.studyType = classifyStudy([], p.title, p.abstract.map((s) => s.text).join(" "));
+    // Older files do not say. They hold no keywords or subject headings either, so a fresh ingest decides this better.
+    p.aboutHomeopathy ??= aboutHomeopathy(p.title, p.journal);
     return current(p);
   });
 }

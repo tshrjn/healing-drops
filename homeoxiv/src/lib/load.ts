@@ -17,14 +17,14 @@ export async function loadCatalogue(db: Db, input: Paper[]): Promise<{ added: nu
       await tx.insert(papers).values(part.map((p) => {
         const w = (text: string, weight: string) => sql`setweight(to_tsvector('english', ${searchable(text)}), ${sql.raw(`'${weight}'`)})`;
         return {
-          id: p.id, data: p, publishedAt: p.publishedAt, studyType: p.studyType, topics: p.topics,
+          id: p.id, data: p, publishedAt: p.publishedAt, studyType: p.studyType, aboutHomeopathy: p.aboutHomeopathy, topics: p.topics,
           authorIds: p.authors.map((a) => a.id), institutionIds: p.institutions.map((i) => i.id),
           citedBy: p.citedBy, isOpenAccess: p.isOpenAccess, reportedResult: resultOf(p),
           search: sql`${w(p.title, "A")} || ${w([...p.authors.map((a) => a.name), ...p.topics.map((t) => TOPIC_BY_ID.get(t)?.name ?? "")].join(" "), "B")} || ${w([p.journal, ...p.institutions.map((i) => i.name), p.doi ?? "", p.id].join(" "), "C")} || ${w([p.summary?.tldr ?? "", ...p.abstract.map((s) => s.text)].join(" "), "D")}`,
         };
       })).onConflictDoUpdate({
         target: papers.id,
-        set: Object.fromEntries((["data", "publishedAt", "studyType", "topics", "authorIds", "institutionIds", "citedBy", "isOpenAccess", "reportedResult", "search"] as const).map((k) => [k, sql.raw(`excluded."${papers[k].name}"`)])),
+        set: Object.fromEntries((["data", "publishedAt", "studyType", "aboutHomeopathy", "topics", "authorIds", "institutionIds", "citedBy", "isOpenAccess", "reportedResult", "search"] as const).map((k) => [k, sql.raw(`excluded."${papers[k].name}"`)])),
       });
     }
 
