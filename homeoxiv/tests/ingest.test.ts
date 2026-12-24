@@ -7,6 +7,7 @@ import { canShowFigure, canShowPdf, normalizeLicense } from "../src/lib/license"
 import { canSummarize } from "../src/lib/summary";
 import { classifyStudy, classifyTopics } from "../src/lib/taxonomy";
 import { plain } from "../src/lib/text";
+import { readPapers } from "../src/lib/store";
 
 // All records here are invented for the tests. None of them is a real paper.
 const record: EpmcRecord = {
@@ -81,6 +82,20 @@ describe("classification", () => {
     expect(classifyStudy(["Letter"], "On a randomised trial", "")).toBe("commentary");
     expect(classifyStudy([], "Something", "Patients were randomly assigned to two groups.")).toBe("rct");
     expect(classifyStudy([], "Something", "Nothing said.")).toBe("other");
+  });
+  it.each([
+    [["Journal Article"], "Management of X: A Prospective, Non-Randomized, Single-Group Interventional Study", "", "clinical-trial"],
+    [["Randomized Controlled Trial"], "A nonrandomised controlled trial of X", "", "clinical-trial"],
+    [[], "A non\u2010randomised, open-label comparison of X", "", "clinical-trial"],
+    [[], "X in practice", "Patients were not randomized. Groups were non-randomly assigned.", "other"],
+    [[], "Primary care for sleep: A Non-Interventional Cohort Study", "", "observational"],
+    [[], "What randomised controlled trials of homeopathy leave out", "", "other"],
+    [[], "X for warts: a randomised, double-blind trial", "", "rct"],
+    [[], "Effect of X", "Wistar rats were randomly allocated to four groups.", "laboratory"],
+  ])("never calls a study randomised when it is not: %j %s", (types, title, abstract, want) => expect(classifyStudy(types as string[], title, abstract)).toBe(want));
+  it("corrects the label in catalogue files written before that rule", () => {
+    const seed = readPapers("data/papers.ndjson");
+    expect(seed.filter((p) => p.studyType === "rct" && /non-?randomi/i.test(p.title))).toEqual([]);
   });
   it("uses the abstract for topics only when the title and terms say nothing", () => {
     expect(classifyTopics("Homeopathy in asthma", ["Homeopathy"], "eczema")).toEqual(["respiratory-allergy"]);

@@ -1,13 +1,42 @@
 # HomeoXiv
 
-A research hub for homeopathy papers, part of [Healing Drops](https://drsheetaljain.com). Next.js, TypeScript, Tailwind, Postgres (Drizzle), Clerk.
+A research hub for homeopathy papers, part of [Healing Drops](https://drsheetaljain.com). Next.js, TypeScript, Tailwind, Postgres (Drizzle), Neon Auth.
 The name is a working title. It is set once, in `src/lib/brand.ts`.
 
-## Fill the catalogue
+## Run it
 
 ```sh
 cd homeoxiv
 npm ci
+npm run dev                                 # read-only, from data/papers.ndjson. No settings needed.
+```
+
+With a Postgres database, stars, follows and comments work too. `npm run auth:local` runs a stand-in sign-in service for local use, which keeps accounts in memory and lists the emails it would send at http://localhost:4100/mail.
+
+```sh
+export DATABASE_URL=postgres://user:password@localhost/homeoxiv
+npm run db:migrate && npm run db:load
+npm run auth:local -- http://localhost:3000 # in a second terminal. It prints NEON_AUTH_BASE_URL.
+NEON_AUTH_BASE_URL=... NEON_AUTH_COOKIE_SECRET=$(openssl rand -base64 32) npm run dev
+```
+
+Every setting is described in `.env.example`. All of them are optional. All sign-in code is in `src/auth/`, so the provider can be changed there.
+
+Check a change with `npm run typecheck`, `npm run build` and `TEST_DATABASE_URL=postgres://... npm test`. Without `TEST_DATABASE_URL` the database tests are skipped. That database is wiped, so never point it at a real one.
+
+## Set up Neon Auth
+
+1. Set `DATABASE_URL`, `NEON_AUTH_BASE_URL` and `NEON_AUTH_COOKIE_SECRET`.
+2. In the Neon console under Auth, turn on *Verify at Sign-up* with *Verification code*, and add the site's addresses as trusted domains.
+3. Use your own email provider before opening to the public. The shared one is rate limited.
+4. Leave `AUTH_GOOGLE` unset until Google has credentials of its own, with `{NEON_AUTH_BASE_URL}/callback/google` as the redirect address.
+5. Sign up, then put your user id in `ADMIN_USER_IDS` to moderate at `/moderation`.
+
+Run `db:migrate` and `db:load` by hand, never from a build: previews and production share a database.
+
+## Fill the catalogue
+
+```sh
 npm run ingest                              # Europe PMC, PubMed and PMC open access. No key needed.
 ANTHROPIC_API_KEY=... npm run summarize     # AI summaries, Claude Haiku 5.5, batch API
 ```
@@ -15,6 +44,7 @@ ANTHROPIC_API_KEY=... npm run summarize     # AI summaries, Claude Haiku 5.5, ba
 Both write `data/papers.ndjson`. Both can be stopped and run again: fetched pages and the running batch are remembered in `.cache/`.
 Run them on the same machine, because `summarize` reads the full texts that `ingest` saves in `.cache/fulltext/`.
 Try `npm run summarize -- --limit 20` first and read the results.
+Then `npm run db:load` copies the file into the database. A summary is dropped if its paper's title, abstract or retraction status has changed since it was written.
 
 ## What gets in
 

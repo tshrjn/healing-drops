@@ -12,21 +12,29 @@ export const STUDY_TYPES: Record<StudyType, { label: string; note: string }> = {
   other: { label: "Other", note: "The source does not state a study type we can classify." },
 };
 
+const NOT_RANDOM = /\b(non|not|without|un|quasi)[-\u2010-\u2015\s]?random(i[sz]ed|i[sz]ation|ly)/g;
+/** A title that says the study was not randomised settles it, even against the index's own tag. */
+export const saysNotRandomised = (title: string) => title.toLowerCase().search(NOT_RANDOM) >= 0;
+
 export function classifyStudy(pubTypes: string[], title: string, abstract: string): StudyType {
   const pt = pubTypes.join(" | ").toLowerCase();
-  const t = title.toLowerCase();
-  const a = abstract.toLowerCase();
+  // "Non-randomised" must never read as "randomised".
+  const t = title.toLowerCase().replace(NOT_RANDOM, " ");
+  const a = abstract.toLowerCase().replace(NOT_RANDOM, " ");
   // A protocol has no results yet, so it is never shown as the review or trial it plans.
   if (/protocol/.test(pt) || /\bprotocol (for|of)\b|\b(study|trial|review) protocol\b/.test(t)) return "other";
   if (/systematic review|meta-analysis/.test(pt) || /systematic review|meta-?analys/.test(t)) return "systematic-review";
   if (/editorial|comment|letter|news|erratum/.test(pt) || /^(correction|erratum|response) to|letter to the editor|editorial/.test(t)) return "commentary";
-  if (/randomi[sz]ed controlled trial/.test(pt) || /randomi[sz]ed/.test(t)) return "rct";
+  if (!saysNotRandomised(title)) {
+    // Several trials in a title means a paper about trials, not a trial.
+    if (/randomi[sz]ed controlled trial/.test(pt) || /randomi[sz]ed(?!.{0,40}\b(trials|studies)\b)/.test(t)) return "rct";
+  }
   if (/case reports?/.test(pt) || /\bcase (report|series|stud(y|ies))\b|: a case\b/.test(t)) return "case-report";
-  if (/clinical trial/.test(pt) || /open-label|(clinical|controlled|pilot) trial/.test(t)) return "clinical-trial";
+  if (/clinical trial/.test(pt) || /open-label|(clinical|controlled|pilot) trial\b|single-(arm|group)|(?<!non[-\s]?)\binterventional (study|trial)\b/.test(t)) return "clinical-trial";
   if (/\breview\b/.test(pt) || /\breview\b|overview/.test(t)) return "review";
   if (/observational study/.test(pt) || /observational|cohort|cross-sectional|survey|retrospective|prevalence|questionnaire/.test(t)) return "observational";
-  if (/in vitro|in vivo|\bmice\b|\bmouse\b|\brats?\b|cell line|nanoparticle|spectroscop|zebrafish|ultra-?dilut|cytotoxic|seedling/.test(t)) return "laboratory";
-  if (/(were|was) randomi[sz]ed|randomly (assigned|allocated)/.test(a)) return "rct";
+  if (/in vitro|in vivo|\bmice\b|\bmouse\b|\brats?\b|cell line|nanoparticle|spectroscop|zebrafish|ultra-?dilut|cytotoxic|seedling|apoptosis/.test(t)) return "laboratory";
+  if (/(were|was) randomi[sz]ed|randomly (assigned|allocated)/.test(a)) return /\bmice\b|\brats\b|\bwistar\b|\bseedlings\b|\bcell lines?\b/.test(a) ? "laboratory" : "rct";
   if (/cross-sectional|observational study|cohort study|questionnaire/.test(a)) return "observational";
   if (/\bin vitro\b|\bcell lines?\b|\bwistar\b|\bmice\b/.test(a)) return "laboratory";
   return "other";
