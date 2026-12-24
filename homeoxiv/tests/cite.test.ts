@@ -10,4 +10,6 @@ it("formats citations", () => {
   expect(bibtex(p)).toContain("author = {Exemplo, Ana María}");
   expect(bibtex(p)).toContain("pages = {1--9}");
   expect(ris(p).split("\r\n")[0]).toBe("TY  - JOUR");
+  expect(ris(p)).toContain("N1  - Retracted");
+  expect(ris({ ...p, isRetracted: false })).not.toContain("N1");
 });

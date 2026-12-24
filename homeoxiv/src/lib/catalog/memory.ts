@@ -69,6 +69,7 @@ export function memoryCatalog(input: Paper[]): Catalog {
     institutions: async (o) => [...dir.institutions.values()]
       .filter((i) => (!o.q || searchable(`${i.name} ${i.country ?? ""}`).includes(searchable(o.q).trim())) && (!o.ids || o.ids.includes(i.id)))
       .sort((a, b) => b.paperCount - a.paperCount || a.name.localeCompare(b.name)).slice(0, o.limit),
+    ids: async () => [...papers].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || a.id.localeCompare(b.id)).map(({ id, publishedAt }) => ({ id, publishedAt })),
     stats: async () => {
       const count = (keys: string[]) => keys.reduce<Record<string, number>>((m, k) => ({ ...m, [k]: (m[k] ?? 0) + 1 }), {});
       return {

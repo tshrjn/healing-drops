@@ -94,5 +94,6 @@ export function postgresCatalog(db: Db): Catalog {
       cached = { at: Date.now(), stats: { papers: p.n, newest: p.newest, authors: a.n, institutions: i.n, topics: rec(topics.rows), studyTypes: rec(types), outcomes: rec(outcomes) } };
       return cached.stats;
     },
+    ids: () => db.select({ id: papers.id, publishedAt: papers.publishedAt }).from(papers).orderBy(desc(papers.publishedAt), asc(papers.id)).limit(45_000),
   };
 }

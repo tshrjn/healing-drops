@@ -1,6 +1,6 @@
 "use client";
 import { Bell, Check, Copy, Link2, Moon, Quote, Search, Share2, Star, Sun } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { follow, star, type Result } from "@/lib/act";
@@ -46,8 +46,8 @@ export function StarButton({ id, count, initial, signedIn, big }: { id: string; 
   const t = useToggle(`star:${id}`, initial, signedIn, (on) => star({ id, on }));
   const n = count + (t.on ? 1 : 0) - (initial ? 1 : 0);
   return <>
-    <button type="button" onClick={t.toggle} disabled={t.busy} aria-pressed={t.on} data-star aria-label={`${t.on ? "Remove star" : "Star"}. ${n} ${n === 1 ? "reader has" : "readers have"} starred this.`} className={big ? `btn ${t.on ? "btn-on" : ""}` : `quiet ${t.on ? "text-green" : ""}`}>
-      <Star size={16} aria-hidden fill={t.on ? "currentColor" : "none"} />{big && (t.on ? "Starred" : "Star")}{(n > 0 || !big) && <span className="tabular-nums">{n}</span>}
+    <button type="button" onClick={t.toggle} disabled={t.busy} aria-pressed={t.on} data-star className={big ? `btn ${t.on ? "btn-on" : ""}` : `quiet ${t.on ? "text-green" : ""}`}>
+      <Star size={16} aria-hidden fill={t.on ? "currentColor" : "none"} /><span className={big ? "" : "sr-only"}>{t.on ? "Starred" : "Star"}</span>{n > 0 || !big ? <span className="tabular-nums">{n}</span> : null}<span className="sr-only">{n === 1 ? "reader has" : `${n > 0 || !big ? "" : "No "}readers have`} starred this</span>
     </button><Problem text={t.error} />
   </>;
 }
@@ -69,7 +69,7 @@ export function CopyLink({ path }: { path: string }) {
 function CopyRow({ label, text }: { label: string; text: string }) {
   const [state, setState] = useState<"idle" | "done" | "failed">("idle");
   return (
-    <button type="button" className="flex w-full items-center justify-between gap-6 rounded-md px-3 py-2 text-left text-sm font-medium hover:bg-sunk" onClick={async () => {
+    <button type="button" className="flex w-full items-center justify-between gap-6 rounded-md px-3 py-2 text-left text-sm font-medium hover:bg-sunk pointer-coarse:min-h-11" onClick={async () => {
       try { await navigator.clipboard.writeText(text); setState("done"); } catch { setState("failed"); }
       setTimeout(() => setState("idle"), 2000);
     }}>

@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const config: NextConfig = {
   // The seed catalogue is read at run time, so it has to be shipped with the server functions.
-  outputFileTracingIncludes: { "/**": ["./data/papers.ndjson"] },
+  outputFileTracingIncludes: { "/**": ["./data/papers.ndjson"], "/**/opengraph-image*": ["./node_modules/@fontsource/{fraunces,plus-jakarta-sans}/files/*-latin-600-normal.woff"] },
   turbopack: { root: import.meta.dirname },
   poweredByHeader: false,
   headers: async () => [{

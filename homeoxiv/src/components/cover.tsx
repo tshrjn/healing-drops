@@ -48,5 +48,5 @@ export function Cover({ paper, className = "" }: { paper: Pick<Listed, "id" | "s
 }
 
 export function StudyTag({ type, label }: { type: StudyType; label: string }) {
-  return <span className="inline-flex items-center gap-1.5 font-semibold text-ink"><span aria-hidden className="size-2.5 rounded-full" style={{ background: TINT[type][1] }} />{label}</span>;
+  return <span className="inline-flex items-center gap-1.5 font-semibold text-ink"><span aria-hidden className="size-2.5 rounded-full dark:brightness-[1.7]" style={{ background: TINT[type][1] }} />{label}</span>;
 }

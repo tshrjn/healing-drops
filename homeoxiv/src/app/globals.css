@@ -42,7 +42,7 @@
   .link { @apply font-medium text-royal underline decoration-1 underline-offset-3 hover:decoration-2; }
   .rail-title { @apply mb-2 text-sm font-bold text-ink; }
 }
-@media (pointer: coarse) { .btn, .quiet { min-height: 2.75rem; min-width: 2.75rem; } }
+@media (pointer: coarse) { .btn, .quiet { min-height: 2.75rem; min-width: 2.75rem; } .field, input[type="search"], [role="menuitem"] { min-height: 2.75rem; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; } }
 
 /* PDF text layer (positions are set by pdf.js) */

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 
 /** Shown wherever an account is needed while sign-in is not set up. */
 export const Closed = ({ title }: { title: string }) => (

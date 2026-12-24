@@ -1,6 +1,6 @@
 "use client";
 import { ArrowUp } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { signInPath } from "@/lib/format";
 import { useRef, useState } from "react";
 

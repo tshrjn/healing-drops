@@ -1,9 +1,10 @@
 "use client";
 import { Menu as MenuIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { eraseMe, markRead } from "@/lib/act";
+import { BRAND } from "@/lib/brand";
 import { signInHref } from "./client";
 
 /** Sends the reader back to the page they were on. */
@@ -42,7 +43,7 @@ export function AccountData({ signOut }: { signOut: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [kept, setKept] = useState(false);
   const [busy, start] = useTransition();
-  if (kept) return <section className="mt-10 max-w-prose border-t border-rule pt-6"><p role="status">Your stars, follows, notifications and comments are deleted. Your sign-in could not be deleted, so your name and email address are still held for it. To have those removed, contact us through the main site.</p><div className="mt-3">{signOut}</div></section>;
+  if (kept) return <section className="mt-10 max-w-prose border-t border-rule pt-6"><p role="status">Your stars, follows, notifications and comments are deleted. Your sign-in could not be deleted, so your name and email address are still held for it. To have those removed, write to <a className="link" href={`mailto:${BRAND.contact}`}>{BRAND.contact}</a>.</p><div className="mt-3">{signOut}</div></section>;
   return (
     <section aria-labelledby="your-data" className="mt-10 max-w-prose border-t border-rule pt-6">
       <h2 id="your-data" className="font-display text-xl font-semibold">Your data</h2>

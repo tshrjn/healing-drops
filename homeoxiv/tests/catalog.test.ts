@@ -58,6 +58,7 @@ function contract(name: string, make: () => Promise<Catalog>) {
       expect(r).not.toContain("9001");
     });
     it("counts", async () => {
+      expect((await c.ids()).map((p) => p.id)).toEqual((await c.list({ sort: "new" })).items.map((p) => p.id));
       const s = await c.stats();
       expect(s).toMatchObject({ papers: 5, institutions: 2, newest: "2025-01-10" });
       expect(s.topics.skin).toBe(3);

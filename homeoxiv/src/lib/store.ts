@@ -17,7 +17,10 @@ function current(p: Paper): Paper {
 /** One paper per line, so a refresh gives a readable git diff. */
 export function readPapers(file: string): Paper[] {
   if (!existsSync(file)) return [];
-  return readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => current(JSON.parse(l) as Paper));
+  return readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => {
+    const p = JSON.parse(l) as Paper;
+    return current({ ...p, journal: p.journal.replace(/ :/g, ":") }); // library records put a space before a colon
+  });
 }
 
 /** Written to a temporary file first, so an interrupted run never leaves half a catalogue. */

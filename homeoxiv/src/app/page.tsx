@@ -11,7 +11,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
   const state = readFeed(await searchParams, "new");
   const stats = await catalog.stats();
   return <>
-    <div className="pt-4 pb-2 md:flex md:items-baseline md:gap-4 md:pt-5">
+    <div className="pt-4 pb-2 md:flex md:items-baseline md:gap-4 md:pb-1">
       <h1 className="font-display text-[1.375rem] leading-tight font-semibold sm:text-2xl">{BRAND.tagline}</h1>
       <p className="mt-1 text-sm text-muted md:mt-0">{num(stats.papers)} published papers, each marked with its study type. Read, compare and discuss them.</p>
     </div>

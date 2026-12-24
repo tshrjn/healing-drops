@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, SlidersHorizontal, X } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { db } from "@/db";
 import { catalog, PAGE_SIZE, type ListQuery, type Sort } from "@/lib/catalog";
 import { accountsOpen } from "@/auth/config";
@@ -72,7 +72,7 @@ export async function Feed({ path, state, fallback, scope, empty }: Props) {
 type Option = { key: string; label: string; count?: number; href: string; on: boolean };
 function Options({ title, items }: { title: string; items: Option[] }) {
   if (!items.length) return null;
-  return <div><h3 className="rail-title">{title}</h3><ul className="-mx-2">{items.map((i) => (
+  return <div><h2 className="rail-title">{title}</h2><ul className="-mx-2">{items.map((i) => (
     <li key={i.key}><Link href={i.href} scroll={false} aria-current={i.on ? "true" : undefined} className="flex min-h-7.5 items-center justify-between gap-3 rounded-md px-2 text-sm text-soft hover:bg-sunk hover:text-ink aria-[current]:bg-green-soft aria-[current]:font-semibold aria-[current]:text-green pointer-coarse:min-h-11"><span>{i.label}</span>{i.count !== undefined && <span className="text-muted tabular-nums">{num(i.count)}</span>}</Link></li>
   ))}</ul></div>;
 }

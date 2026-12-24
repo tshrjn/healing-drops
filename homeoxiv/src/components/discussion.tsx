@@ -1,6 +1,6 @@
 "use client";
 import { CornerDownRight, EyeOff, Flag, Pencil, Star, Trash2, X } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { comment, deleteComment, editComment, hideComment, reportComment, voteComment, type Result } from "@/lib/act";

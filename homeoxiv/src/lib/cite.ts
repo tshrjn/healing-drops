@@ -36,7 +36,7 @@ export function bibtex(p: Paper): string {
 export function ris(p: Paper): string {
   const f: [string, string | null | undefined][] = [
     ["TY", p.isPreprint ? "UNPB" : "JOUR"], ["TI", p.title], ...p.authors.map((a): [string, string] => { const { last, first } = split(a.name); return ["AU", first ? `${last}, ${first}` : last]; }),
-    ["JO", p.journal], ["PY", p.publishedAt.slice(0, 4)], ["DA", p.publishedAt.replaceAll("-", "/")], ["VL", p.volume], ["IS", p.issue], ["SP", p.pages], ["DO", p.doi], ["AN", p.pmid], ["UR", link(p)], ["DP", BRAND.name],
+    ["JO", p.journal], ["PY", p.publishedAt.slice(0, 4)], ["DA", p.publishedAt.replaceAll("-", "/")], ["VL", p.volume], ["IS", p.issue], ["SP", p.pages], ["DO", p.doi], ["AN", p.pmid], ["UR", link(p)], ["DP", BRAND.name], ["N1", p.isRetracted ? "Retracted" : null],
   ];
   return [...f.filter(([, v]) => v).map(([k, v]) => `${k}  - ${v}`), "ER  - "].join("\r\n");
 }

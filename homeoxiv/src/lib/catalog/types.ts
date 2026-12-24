@@ -29,6 +29,8 @@ export interface Catalog {
   authors(o: { q?: string; ids?: string[]; institution?: string; limit: number }): Promise<AuthorEntry[]>;
   institutions(o: { q?: string; ids?: string[]; limit: number }): Promise<InstitutionEntry[]>;
   stats(): Promise<Stats>;
+  /** Every paper's address, newest first, for the sitemap. */
+  ids(): Promise<{ id: string; publishedAt: string }[]>;
 }
 
 /**

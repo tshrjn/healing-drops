@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/link";
 import { Feed, Filters } from "@/components/feed";
 import { PageHead } from "@/components/page-head";
 import { catalog } from "@/lib/catalog";
@@ -28,7 +28,7 @@ export default async function SearchPage({ searchParams }: Props) {
     {found && state.page === 1 && <div className="mb-5 space-y-4"><Group title="People" items={people.map((a) => ({ id: a.id, href: authorHref(a.id), name: a.name, n: a.paperCount }))} /><Group title="Institutions" items={places.map((i) => ({ id: i.id, href: institutionHref(i.id), name: i.name, n: i.paperCount }))} /></div>}
     <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-10">
       <div className="lg:order-2 lg:pt-3"><Filters path="/search" state={state} fallback="relevance" /></div>
-      <Feed path="/search" state={state} fallback="relevance" empty={<><p>No papers mention every word of “{state.q}”{found && `, but ${plural(people.length + places.length, "name")} above ${people.length + places.length === 1 ? "matches" : "match"}`}.</p><p className="mt-1">Try fewer words, or the Latin name of a remedy. You can also start from a topic.</p><Topics /></>} />
+      <Feed path="/search" state={state} fallback="relevance" empty={<><p>No papers mention {/\s/.test(state.q!.trim()) && "every word of "}“{state.q}”{found && `, but ${plural(people.length + places.length, "name")} above ${people.length + places.length === 1 ? "matches" : "match"}`}.</p><p className="mt-1">Try fewer words, or the Latin name of a remedy. You can also start from a topic.</p><Topics /></>} />
     </div>
   </>;
 }
