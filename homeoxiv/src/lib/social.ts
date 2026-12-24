@@ -12,6 +12,12 @@ export const EDIT_MINUTES = 15;
 const PER_MINUTE = 5;
 
 type Tx = Pick<Db, "update">;
+// The counts are recomputed from the rows, but under READ COMMITTED a statement only sees what was committed when it began.
+// Two people starring at once would each count without the other, so every change first locks the row that holds the count
+// (in id order, so two transactions never wait on each other) and the recount then runs after the other one has committed.
+type Lockable = Pick<Db, "select">;
+const lockPapers = (tx: Lockable, ids: string[]) => tx.select({ id: papers.id }).from(papers).where(inArray(papers.id, ids)).orderBy(asc(papers.id)).for("no key update");
+const lockComments = (tx: Lockable, ids: string[]) => tx.select({ id: comments.id }).from(comments).where(inArray(comments.id, ids)).orderBy(asc(comments.id)).for("no key update");
 const recountStars = (tx: Tx, ids: string[]) => tx.update(papers).set({ starCount: sql`(select count(*) from stars s where s.paper_id = ${papers}.id)` }).where(inArray(papers.id, ids));
 const recountComments = (tx: Tx, ids: string[]) => tx.update(papers).set({ commentCount: sql`(select count(*) from comments c where c.paper_id = ${papers}.id and c.deleted_at is null)` }).where(inArray(papers.id, ids));
 const recountCommentVotes = (tx: Tx, ids: string[]) => tx.update(comments).set({ voteCount: sql`(select count(*) from comment_votes v where v.comment_id = ${comments}.id)` }).where(inArray(comments.id, ids));
@@ -39,6 +45,7 @@ export async function ensureUser(db: Db, id: string, profile: () => Promise<{ na
 export async function setStar(db: Db, userId: string, paperId: string, on: boolean) {
   await paperExists(db, paperId);
   await db.transaction(async (tx) => {
+    await lockPapers(tx, [paperId]);
     if (on) await tx.insert(stars).values({ userId, paperId }).onConflictDoNothing();
     else await tx.delete(stars).where(and(eq(stars.userId, userId), eq(stars.paperId, paperId)));
     await recountStars(tx, [paperId]);
@@ -112,6 +119,7 @@ export async function addComment(db: Db, userId: string, input: { paperId: strin
       [parent] = await tx.select().from(comments).where(eq(comments.id, input.parentId));
       if (!parent || parent.paperId !== input.paperId || parent.deletedAt) throw new UserError("The comment you are replying to is no longer there.");
     }
+    await lockPapers(tx, [input.paperId]);
     const [made] = await tx.insert(comments).values({ paperId: input.paperId, userId, parentId: parent?.id ?? null, body, anchor: input.anchor ?? null, quote: input.quote?.trim().slice(0, 600) || null, page: input.page ?? null }).returning({ id: comments.id });
     await recountComments(tx, [input.paperId]);
     if (parent?.userId && parent.userId !== userId) await tx.insert(notifications).values({ userId: parent.userId, kind: "reply", paperId: input.paperId, commentId: made.id });
@@ -130,6 +138,8 @@ export async function editComment(db: Db, userId: string, id: string, body: stri
 /** Removes the text for good, not just from view. */
 export async function deleteComment(db: Db, user: { id: string; isAdmin: boolean }, id: string) {
   await db.transaction(async (tx) => {
+    const [target] = await tx.select({ paperId: comments.paperId }).from(comments).where(eq(comments.id, id));
+    if (target) await lockPapers(tx, [target.paperId]);
     const [gone] = await tx.update(comments).set({ body: "", quote: null, deletedAt: new Date() })
       .where(and(eq(comments.id, id), isNull(comments.deletedAt), user.isAdmin ? undefined : eq(comments.userId, user.id))).returning({ paperId: comments.paperId });
     if (!gone) throw new UserError("That comment is already gone, or is not yours to delete.");
@@ -140,7 +150,7 @@ export async function deleteComment(db: Db, user: { id: string; isAdmin: boolean
 
 export async function setCommentVote(db: Db, userId: string, id: string, on: boolean) {
   await db.transaction(async (tx) => {
-    const [c] = await tx.select().from(comments).where(and(eq(comments.id, id), isNull(comments.deletedAt)));
+    const [c] = await tx.select().from(comments).where(and(eq(comments.id, id), isNull(comments.deletedAt))).for("no key update");
     if (!c) throw new UserError("That comment is no longer there.");
     if (c.userId === userId) throw new UserError("You cannot upvote your own comment.");
     if (on) await tx.insert(commentVotes).values({ userId, commentId: id }).onConflictDoNothing();
@@ -190,8 +200,13 @@ export async function publicProfile(db: Db, handle: string) {
 /** Deletes the account's data here: stars, follows, notifications, and the text of every comment. */
 export async function eraseUser(db: Db, userId: string) {
   await db.transaction(async (tx) => {
+    // Same order as addComment: the account first, then the papers.
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("update");
     const starred = (await tx.select({ id: stars.paperId }).from(stars).where(eq(stars.userId, userId))).map((r) => r.id);
     const liked = (await tx.select({ id: commentVotes.commentId }).from(commentVotes).where(eq(commentVotes.userId, userId))).map((r) => r.id);
+    const mine = await tx.select({ paperId: comments.paperId }).from(comments).where(eq(comments.userId, userId));
+    await lockPapers(tx, [...new Set([...starred, ...mine.map((r) => r.paperId)])]);
+    if (liked.length) await lockComments(tx, liked);
     const wrote = await tx.update(comments).set({ body: "", quote: null, deletedAt: sql`coalesce(${comments.deletedAt}, now())` }).where(eq(comments.userId, userId)).returning({ id: comments.id, paperId: comments.paperId });
     if (wrote.length) await tx.delete(notifications).where(inArray(notifications.commentId, wrote.map((r) => r.id)));
     await tx.delete(users).where(eq(users.id, userId));

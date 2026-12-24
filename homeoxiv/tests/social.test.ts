@@ -48,6 +48,24 @@ describe.skipIf(!base)("community (postgres)", () => {
     await expect(s.setStar(db, "ana", "nope", true)).rejects.toThrow(s.UserError);
   });
 
+  it("keeps counts exact when many people act at once", async () => {
+    const crowd = Array.from({ length: 12 }, (_, i) => `crowd${i}`);
+    for (const u of crowd) await user(u);
+    for (let round = 0; round < 3; round++) {
+      await Promise.all(crowd.map((u) => s.setStar(db, u, "9005", true)));
+      expect((await cat.get("9005"))!.stars).toBe(crowd.length);
+      await Promise.all(crowd.map((u) => s.setStar(db, u, "9005", false)));
+      expect((await cat.get("9005"))!.stars).toBe(0);
+    }
+    const ids = await Promise.all(crowd.map((u) => s.addComment(db, u, { paperId: "9005", body: u })));
+    expect((await cat.get("9005"))!.comments).toBe(crowd.length);
+    await Promise.all(crowd.slice(1).map((u) => s.setCommentVote(db, u, ids[0], true)));
+    expect((await s.thread(db, "9005", null)).find((c) => c.id === ids[0])!.votes).toBe(crowd.length - 1);
+    await Promise.all(ids.map((id, i) => s.deleteComment(db, { id: crowd[i], isAdmin: false }, id)));
+    expect((await cat.get("9005"))!.comments).toBe(0);
+    for (const u of crowd) await s.eraseUser(db, u);
+  });
+
   it("ranks trending by distinct recent readers", async () => {
     await db.execute(sql`update stars set created_at = now() - interval '40 days' where paper_id = '9003'`);
     expect((await cat.list({ sort: "trending" })).items.map((p) => p.id)).toEqual(["9002"]);
