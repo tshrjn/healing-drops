@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { aboutHomeopathy, classifyStudy, saysNotRandomised } from "./taxonomy";
+import { aboutHomeopathy, classifyStudy, inAnimals, saysNotRandomised } from "./taxonomy";
 import type { Paper } from "./types";
 
 /** Changes when a paper is retracted or its text is corrected. */
@@ -21,8 +21,11 @@ export function readPapers(file: string): Paper[] {
   return readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => {
     const p = JSON.parse(l) as Paper;
     p.journal = p.journal.replace(/ :/g, ":"); // library records put a space before a colon
-    // Files written before this rule existed can call a non-randomised study randomised.
-    if (p.studyType === "rct" && saysNotRandomised(p.title)) p.studyType = classifyStudy([], p.title, p.abstract.map((s) => s.text).join(" "));
+    // Files written before these rules existed can call a non-randomised study randomised, or an animal study a trial in people.
+    const abstract = p.abstract.map((s) => s.text).join(" ");
+    if (p.studyType === "rct" && saysNotRandomised(p.title)) p.studyType = classifyStudy([], p.title, abstract);
+    if (["rct", "clinical-trial"].includes(p.studyType) && inAnimals([], p.title, abstract)) p.studyType = "laboratory";
+    if (p.studyType === "other" && classifyStudy([], p.title, abstract) === "laboratory") p.studyType = "laboratory";
     // Older files do not say. They hold no keywords or subject headings either, so a fresh ingest decides this better.
     p.aboutHomeopathy ??= aboutHomeopathy(p.title, p.journal);
     return current(p);

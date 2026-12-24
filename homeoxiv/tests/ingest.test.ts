@@ -93,6 +93,31 @@ describe("classification", () => {
     [[], "X for warts: a randomised, double-blind trial", "", "rct"],
     [[], "Effect of X", "Wistar rats were randomly allocated to four groups.", "laboratory"],
   ])("never calls a study randomised when it is not: %j %s", (types, title, abstract, want) => expect(classifyStudy(types as string[], title, abstract)).toBe(want));
+  it.each<[string, string[], string, string, string[], string]>([
+    // Animals, from the wording of real papers.
+    ["feed study", [], "Supplementation of a Homeopathic Complex in the Diet of Nursery Piglets", "105 piglets were divided into five treatment groups.", [], "laboratory"],
+    ["animal trial that says randomised", ["Randomized Controlled Trial"], "Homeopathy for neonatal calf diarrhoea: a randomised double-blind trial", "Forty-four calves with diarrhoea were treated.", [], "laboratory"],
+    ["species only in the abstract", [], "A randomised study of X in acute inflammation", "Male rats were randomly divided. The rats were given X. Treated rats had less swelling. Inflammation affects 5 million people.", [], "laboratory"],
+    ["index type", ["Randomized Controlled Trial, Veterinary"], "X for mastitis", "", [], "laboratory"],
+    ["index headings", ["Randomized Controlled Trial"], "X for mastitis", "", ["Animals", "Female", "Mastitis"], "laboratory"],
+    ["nothing in the title", [], "Effect of X on wound healing", "Forty rabbits were randomly allocated to X or placebo.", [], "laboratory"],
+    // People, with animals somewhere in the text.
+    ["short abstract, mostly background", [], "X for low back pain: a randomised trial", "Mice were treated successfully with X, and 40 Wistar rats showed less swelling. Back pain is common.", [], "rct"],
+    ["animals in the background", [], "X after knee surgery: a randomised trial", "In earlier work mice were treated with X, and 40 rats recovered faster. We studied 60 patients. Patients were randomised to X or placebo.", [], "rct"],
+    ["the same, with only the abstract to go on", [], "X after knee surgery", "X reduced swelling in mice and in Wistar rats. Sixty patients were randomly assigned to X or placebo. Patients and assessors were blinded.", [], "rct"],
+    ["one mention each way", ["Randomized Controlled Trial"], "X after knee surgery", "In earlier studies mice were treated with X. We studied 60 patients.", [], "rct"],
+    ["people in the title", ["Clinical Trial"], "Homeopathic treatment of children with cat allergy", "Cats were given to no one. 12 cats lived with 30 children.", [], "clinical-trial"],
+    ["an animal in the name of a disease", ["Randomized Controlled Trial"], "Oscillococcinum for swine flu", "", [], "rct"],
+    ["index headings name both", ["Randomized Controlled Trial"], "X for wounds", "Patients were treated with X.", ["Animals", "Humans"], "rct"],
+    ["abbreviated in the title", [], "Exercise-induced muscle damage in healthy subjects: a double-blind RCT", "", [], "rct"],
+    // Neither is a trial, whatever the species.
+    ["case report", ["Case Reports"], "Homeopathic treatment of a dog with warts", "", ["Animals"], "case-report"],
+    ["farmer survey", [], "Farmers' use of homeopathy on dairy cattle farms: a survey", "36 farmers replied about 4000 cows.", [], "observational"],
+    ["review of animal trials", [], "Efficacy of homeopathy in livestock", "A literature review has been conducted. It found 34 trials in cattle and 12 trials in pigs.", [], "review"],
+    ["opinion", [], "Homeopathy for livestock: a dead horse", "", ["Animals"], "other"],
+    ["protocol", [], "X for mastitis in cows: a study protocol", "60 cows were randomised.", [], "other"],
+    ["reply", [], "Reply to Exemplo et al. Comment on: A Systematic Review of Veterinary Medicine", "", [], "commentary"],
+  ])("tells animal studies from trials in people: %s", (_, types, title, abstract, terms, want) => expect(classifyStudy(types, title, abstract, terms)).toBe(want));
   it("corrects the label in catalogue files written before that rule", () => {
     const seed = readPapers("data/papers.ndjson");
     expect(seed.filter((p) => p.studyType === "rct" && /non-?randomi/i.test(p.title))).toEqual([]);

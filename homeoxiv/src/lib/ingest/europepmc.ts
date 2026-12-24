@@ -96,7 +96,7 @@ export function normalizeRecord(r: EpmcRecord): Paper | null {
     journal,
     volume: r.journalInfo?.volume ?? null, issue: r.journalInfo?.issue ?? null, pages: r.pageInfo ?? null,
     publishedAt,
-    studyType: classifyStudy(pubTypes, title, abstractText),
+    studyType: classifyStudy(pubTypes, title, abstractText, terms),
     aboutHomeopathy: aboutHomeopathy(title, journal, terms),
     topics: classifyTopics(title, terms, abstractText),
     ...people,
