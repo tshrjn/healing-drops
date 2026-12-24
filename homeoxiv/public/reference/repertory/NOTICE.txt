@@ -1,0 +1,22 @@
+Repertory data used by HomeoXiv
+
+These files hold rubrics from James Tyler Kent's Repertory of the Homoeopathic Materia Medica.
+They are a modified work, made in December 2026 from two data sets published with the OOREP
+project (https://github.com/nondeterministic/oorep):
+
+1. "kent-de", a German translation of Kent's Repertory. 2012, Bildungswerk fuer therapeutische
+   Berufe / Joscha Koerschgen. Licence stated in the data: GPL v3.
+2. "publicum", Repertorium Publicum. 2008, Vladimir Polony. Licence stated in the data: GPL v3.
+
+What was changed: the remedies and grades come from 1. The English wording comes from 2, matched
+to 1 by comparing remedy lists and vocabulary. Rubrics that could not be matched with confidence
+were left out, and so were four that name a method of suicide. Remedies were not added by hand.
+
+The files *.json in this folder are free software: you can redistribute them and/or modify them
+under the terms of the GNU General Public License, version 3, as published by the Free Software
+Foundation. They come WITHOUT ANY WARRANTY, not even the implied warranty of merchantability or
+fitness for a particular purpose. The full licence is in LICENSE.txt beside this file.
+
+Format of a chapter file: [number, wording, "remedy1 remedy2 ..."], where the last digit of each
+remedy is its grade: 3 bold, 2 italic, 1 plain.
+index.json holds the number and wording of every rubric, by chapter.

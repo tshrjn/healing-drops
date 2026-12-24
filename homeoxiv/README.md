@@ -46,6 +46,17 @@ Run them on the same machine, because `summarize` reads the full texts that `ing
 Try `npm run summarize -- --limit 20` first and read the results.
 Then `npm run db:load` copies the file into the database. A summary is dropped if its paper's title, abstract or retraction status has changed since it was written.
 
+## The reference
+
+`src/reference/` holds the remedy pages, Kent's repertory, the paper notes, the newsletter and the evidence page. The routes in `src/app/` only pass data to it. None of it needs a database or a key.
+
+- `data/reference/`: 30 remedies from Boericke, 55 paper notes, and the chapter headings.
+- `public/reference/repertory/`: one file per Kent chapter, loaded by the browser when it is needed. **This data is under the GNU GPL v3**, unlike the rest of the app. `NOTICE.txt` beside it has the credits and what was changed. Keep both files with the data.
+- `src/reference/release.ts`: set `REFERENCE_REVIEWED` to `true` after an editor has reviewed the pages. Until then they carry `noindex` and stay out of the sitemap.
+- A new newsletter issue needs an entry in `ISSUES`, a component beside `IssueOne` and a route under `src/app/newsletter/`. Email sign-up is not connected.
+
+`tests/reference.test.tsx` renders every page and checks its links, its rubric numbers, the notice on each remedy and that no dose is printed.
+
 ## What gets in
 
 - **Every paper that matches, whatever it concludes.** The news feed on the main site filters out critical coverage. This catalogue does not, because a research index that hides null results, criticism or retractions would mislead readers.

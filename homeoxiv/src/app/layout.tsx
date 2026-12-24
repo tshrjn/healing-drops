@@ -39,8 +39,8 @@ function Wordmark() {
 export default async function Layout({ children }: { children: React.ReactNode }) {
   const me = await getViewer();
   const unread = db && me ? await unreadCount(db, me.id) : 0;
-  const links = [{ href: "/", label: "Papers" }, { href: "/explore", label: "Explore" }, { href: "/library", label: "Library" }];
-  const more = [...links, { href: "/about", label: "About" }, ...(me ? [{ href: `/u/${me.handle}`, label: "Your profile" }] : []), ...(me?.isAdmin ? [{ href: "/moderation", label: "Moderation" }] : [])];
+  const links = [{ href: "/", label: "Papers" }, { href: "/remedies", label: "Remedies" }, { href: "/repertory", label: "Repertory" }, { href: "/newsletter", label: "Letter" }, { href: "/explore", label: "Explore" }, { href: "/library", label: "Library" }];
+  const more = [...links, { href: "/compare", label: "Compare remedies" }, { href: "/notes", label: "Papers in plain words" }, { href: "/evidence", label: "What the evidence says" }, { href: "/about", label: "About" }, ...(me ? [{ href: `/u/${me.handle}`, label: "Your profile" }] : []), ...(me?.isAdmin ? [{ href: "/moderation", label: "Moderation" }] : [])];
   return (
     <html lang="en-GB" suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: THEME }} /></head>
@@ -50,8 +50,8 @@ export default async function Layout({ children }: { children: React.ReactNode }
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-2 gap-y-2 px-4 py-2 sm:px-6 md:h-14 md:flex-nowrap md:gap-x-6 md:py-0">
             <Wordmark />
             <div className="order-last w-full md:order-none md:w-auto md:max-w-xl md:flex-1"><Suspense fallback={<SearchBox />}><HeaderSearch /></Suspense></div>
-            <nav aria-label="Main" className="hidden items-center gap-1 md:ml-auto md:flex">{links.map((l) => <Link key={l.href} href={l.href} className="quiet">{l.label}</Link>)}</nav>
-            <div className="ml-auto flex items-center gap-0.5 md:ml-0">
+            <nav aria-label="Main" className="hidden items-center gap-1 lg:ml-auto lg:flex">{links.map((l) => <Link key={l.href} href={l.href} className="quiet">{l.label}</Link>)}</nav>
+            <div className="ml-auto flex items-center gap-0.5 lg:ml-0">
               <ThemeToggle />
               {me && <BellLink unread={unread} />}
               {me ? <AccountButton name={me.name} handle={me.handle} /> : <SignInLink />}
@@ -64,7 +64,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
           <div className="mx-auto max-w-7xl space-y-3 px-4 py-8 text-sm text-soft sm:px-6">
             <p className="max-w-[80ch]"><strong className="text-ink">Not medical advice.</strong> This site describes published studies, including ones that found no effect. Talk to a qualified doctor before starting or stopping any treatment.</p>
             {!accountsOpen && <p>Accounts are not open yet. Starring, following and commenting are unavailable for now.</p>}
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2"><span>{BRAND.name} is part of <a className="link" href={BRAND.parentUrl}>{BRAND.parent}</a>.</span><Link className="link" href="/about">How this site works</Link><Shortcuts /></div>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2"><span>{BRAND.name} is part of <a className="link" href={BRAND.parentUrl}>{BRAND.parent}</a>.</span><Link className="link" href="/about">How this site works</Link><Link className="link" href="/reference">Remedy and repertory reference</Link><Link className="link" href="/evidence">What the evidence says</Link><Link className="link" href="/corrections">Report a mistake</Link><Shortcuts /></div>
           </div>
         </footer>
       </body>

@@ -6,6 +6,9 @@ import { catalog } from "@/lib/catalog";
 import { authorHref, institutionHref, plural } from "@/lib/format";
 import { readFeed, type Search } from "@/lib/params";
 import { TOPICS } from "@/lib/taxonomy";
+import { searchRubrics, type RubricIndex } from "@/reference/search";
+import { ReferenceResults } from "@/reference/search-results";
+import rubricIndex from "../../../public/reference/repertory/index.json";
 
 type Props = { searchParams: Promise<Search> };
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
@@ -25,6 +28,7 @@ export default async function SearchPage({ searchParams }: Props) {
   const found = people.length + places.length > 0;
   return <>
     <PageHead title={`Results for “${state.q}”`} />
+    {state.page === 1 && <div className="mb-10"><ReferenceResults q={state.q} rubrics={searchRubrics(rubricIndex as unknown as RubricIndex, state.q)} /></div>}
     {found && state.page === 1 && <div className="mb-5 space-y-4"><Group title="People" items={people.map((a) => ({ id: a.id, href: authorHref(a.id), name: a.name, n: a.paperCount }))} /><Group title="Institutions" items={places.map((i) => ({ id: i.id, href: institutionHref(i.id), name: i.name, n: i.paperCount }))} /></div>}
     <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-10">
       <div className="lg:order-2 lg:pt-3"><Filters path="/search" state={state} fallback="relevance" /></div>

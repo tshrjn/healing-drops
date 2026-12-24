@@ -19,6 +19,7 @@ import { CHAT_DAILY_LIMIT, chatEnabled } from "@/lib/env";
 import { authorHref, day, institutionHref, num, paperHref, param } from "@/lib/format";
 import { starredAmong, thread } from "@/lib/social";
 import { STUDY_TYPES, TOPIC_BY_ID } from "@/lib/taxonomy";
+import { NOTE_BY_PMID } from "@/reference/data";
 import { getViewer } from "@/lib/viewer";
 
 type Props = { params: Promise<{ id: string }> };
@@ -65,6 +66,7 @@ export default async function PaperPage({ params }: Props) {
             {p.pdfUrl && <Link href={`${paperHref(p.id)}/pdf`} className="btn btn-main"><FileText size={15} aria-hidden />Read PDF</Link>}
             <a href={p.fullTextUrl ?? source} className={`btn ${p.pdfUrl ? "" : "btn-main"}`}><ExternalLink size={15} aria-hidden />{p.fullTextUrl ? "Free full text" : "View at source"}</a>
             <StarButton big id={p.id} count={p.stars} initial={!!starred?.has(p.id)} signedIn={!!me} />
+            {p.pmid && NOTE_BY_PMID.has(p.pmid) && <Link href={`/notes/${NOTE_BY_PMID.get(p.pmid)!.id}`} className="btn">In plain words</Link>}
             <CiteMenu apa={apa(p)} ama={ama(p)} bibtex={bibtex(p)} ris={ris(p)} /><ShareButton path={paperHref(p.id)} title={p.title} />
           </div>
         </header>
