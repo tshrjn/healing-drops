@@ -1,0 +1,222 @@
+import { and, asc, count, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import type { Db } from "../db";
+import { bookmarks, chatUsage, comments, commentVotes, follows, notifications, papers, reports, users, votes } from "../db/schema";
+import type { Follows } from "./catalog/types";
+import { slug } from "./text";
+
+/** A message that is safe to show to the reader as it is. */
+export class UserError extends Error {}
+
+export type FollowKind = keyof Follows;
+export const EDIT_MINUTES = 15;
+const PER_MINUTE = 5;
+
+type Tx = Pick<Db, "update">;
+const recountVotes = (tx: Tx, ids: string[]) => tx.update(papers).set({ voteCount: sql`(select count(*) from votes v where v.paper_id = ${papers}.id)` }).where(inArray(papers.id, ids));
+const recountComments = (tx: Tx, ids: string[]) => tx.update(papers).set({ commentCount: sql`(select count(*) from comments c where c.paper_id = ${papers}.id and c.deleted_at is null)` }).where(inArray(papers.id, ids));
+const recountCommentVotes = (tx: Tx, ids: string[]) => tx.update(comments).set({ voteCount: sql`(select count(*) from comment_votes v where v.comment_id = ${comments}.id)` }).where(inArray(comments.id, ids));
+
+async function paperExists(db: Pick<Db, "select">, id: string) {
+  if (!(await db.select({ id: papers.id }).from(papers).where(eq(papers.id, id))).length) throw new UserError("That paper is not in the catalogue.");
+}
+
+/** Finds the account, or creates it on first sign-in. Handles never contain an email address. */
+export async function ensureUser(db: Db, id: string, profile: () => Promise<{ name: string | null; imageUrl: string | null }>) {
+  const [found] = await db.select().from(users).where(eq(users.id, id));
+  if (found) return found;
+  const { name: raw, imageUrl } = await profile();
+  const name = raw && !raw.includes("@") ? raw.trim().slice(0, 80) || "Reader" : "Reader";
+  const base = slug(name).slice(0, 30) || "reader";
+  for (let i = 0; i < 5; i++) {
+    const handle = i === 0 && base !== "reader" ? base : `${base}-${Math.random().toString(36).slice(2, 7)}`;
+    await db.insert(users).values({ id, handle, name, imageUrl }).onConflictDoNothing();
+    const [made] = await db.select().from(users).where(eq(users.id, id));
+    if (made) return made;
+  }
+  throw new Error("could not create a unique handle");
+}
+
+export async function setVote(db: Db, userId: string, paperId: string, on: boolean) {
+  await paperExists(db, paperId);
+  await db.transaction(async (tx) => {
+    if (on) await tx.insert(votes).values({ userId, paperId }).onConflictDoNothing();
+    else await tx.delete(votes).where(and(eq(votes.userId, userId), eq(votes.paperId, paperId)));
+    await recountVotes(tx, [paperId]);
+  });
+}
+
+export async function setBookmark(db: Db, userId: string, paperId: string, on: boolean) {
+  await paperExists(db, paperId);
+  if (on) await db.insert(bookmarks).values({ userId, paperId }).onConflictDoNothing();
+  else await db.delete(bookmarks).where(and(eq(bookmarks.userId, userId), eq(bookmarks.paperId, paperId)));
+}
+
+export async function setFollow(db: Db, userId: string, kind: FollowKind, targetId: string, on: boolean) {
+  if (on) await db.insert(follows).values({ userId, kind, targetId }).onConflictDoNothing();
+  else await db.delete(follows).where(and(eq(follows.userId, userId), eq(follows.kind, kind), eq(follows.targetId, targetId)));
+}
+
+export async function followsOf(db: Db, userId: string): Promise<Follows> {
+  const out: Follows = { author: [], institution: [], topic: [] };
+  for (const r of await db.select().from(follows).where(eq(follows.userId, userId)).orderBy(desc(follows.createdAt))) out[r.kind].push(r.targetId);
+  return out;
+}
+
+export async function followerCount(db: Db, kind: FollowKind, targetId: string) {
+  return (await db.select({ n: count() }).from(follows).where(and(eq(follows.kind, kind), eq(follows.targetId, targetId))))[0].n;
+}
+
+/** Which of these papers the reader has upvoted and saved. */
+export async function marks(db: Db, userId: string, ids: string[]) {
+  if (!ids.length) return { voted: new Set<string>(), saved: new Set<string>() };
+  const [v, b] = await Promise.all([
+    db.select({ id: votes.paperId }).from(votes).where(and(eq(votes.userId, userId), inArray(votes.paperId, ids))),
+    db.select({ id: bookmarks.paperId }).from(bookmarks).where(and(eq(bookmarks.userId, userId), inArray(bookmarks.paperId, ids))),
+  ]);
+  return { voted: new Set(v.map((r) => r.id)), saved: new Set(b.map((r) => r.id)) };
+}
+
+export async function savedPapers(db: Db, userId: string, page: number, size: number) {
+  const [rows, [{ n }]] = await Promise.all([
+    db.select({ id: bookmarks.paperId }).from(bookmarks).where(eq(bookmarks.userId, userId)).orderBy(desc(bookmarks.createdAt), asc(bookmarks.paperId)).limit(size).offset((page - 1) * size),
+    db.select({ n: count() }).from(bookmarks).where(eq(bookmarks.userId, userId)),
+  ]);
+  return { ids: rows.map((r) => r.id), total: n };
+}
+
+export type ThreadComment = {
+  id: string; parentId: string | null; body: string; quote: string | null; page: number | null; votes: number; createdAt: string; editedAt: string | null;
+  deleted: boolean; author: { name: string; handle: string; imageUrl: string | null } | null; mine: boolean; voted: boolean;
+};
+
+export async function thread(db: Db, paperId: string, viewerId: string | null): Promise<ThreadComment[]> {
+  const rows = await db.select({ c: comments, u: users }).from(comments).leftJoin(users, eq(users.id, comments.userId)).where(eq(comments.paperId, paperId)).orderBy(asc(comments.createdAt));
+  const mine = viewerId && rows.length
+    ? new Set((await db.select({ id: commentVotes.commentId }).from(commentVotes).where(and(eq(commentVotes.userId, viewerId), inArray(commentVotes.commentId, rows.map((r) => r.c.id))))).map((r) => r.id))
+    : new Set<string>();
+  // A deleted comment is kept only while something still replies to it.
+  const needed = new Set<string>();
+  const parent = new Map(rows.map((r) => [r.c.id, r.c.parentId]));
+  for (const r of rows) if (!r.c.deletedAt) for (let id: string | null | undefined = r.c.id; id && !needed.has(id); id = parent.get(id)) needed.add(id);
+  return rows.filter((r) => needed.has(r.c.id)).map(({ c, u }) => ({
+    id: c.id, parentId: c.parentId, body: c.deletedAt ? "" : c.body, quote: c.deletedAt ? null : c.quote, page: c.page, votes: c.voteCount,
+    createdAt: c.createdAt.toISOString(), editedAt: c.editedAt?.toISOString() ?? null, deleted: !!c.deletedAt,
+    author: u && !c.deletedAt ? { name: u.name, handle: u.handle, imageUrl: u.imageUrl } : null,
+    mine: !!viewerId && c.userId === viewerId, voted: mine.has(c.id),
+  }));
+}
+
+export async function addComment(db: Db, userId: string, input: { paperId: string; parentId?: string | null; body: string; quote?: string | null; page?: number | null }) {
+  const body = input.body.trim();
+  if (!body) throw new UserError("Write something first.");
+  if (body.length > 5000) throw new UserError("Comments can be up to 5,000 characters.");
+  await paperExists(db, input.paperId);
+  return db.transaction(async (tx) => {
+    // Locking the writer's row makes the limit hold when several requests arrive at once.
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("update");
+    const [{ n }] = await tx.select({ n: count() }).from(comments).where(and(eq(comments.userId, userId), gt(comments.createdAt, sql`now() - interval '1 minute'`)));
+    if (n >= PER_MINUTE) throw new UserError("You are commenting quickly. Wait a minute, then try again.");
+    let parent: typeof comments.$inferSelect | undefined;
+    if (input.parentId) {
+      [parent] = await tx.select().from(comments).where(eq(comments.id, input.parentId));
+      if (!parent || parent.paperId !== input.paperId || parent.deletedAt) throw new UserError("The comment you are replying to is no longer there.");
+    }
+    const [made] = await tx.insert(comments).values({ paperId: input.paperId, userId, parentId: parent?.id ?? null, body, quote: input.quote?.trim().slice(0, 600) || null, page: input.page ?? null }).returning({ id: comments.id });
+    await recountComments(tx, [input.paperId]);
+    if (parent?.userId && parent.userId !== userId) await tx.insert(notifications).values({ userId: parent.userId, kind: "reply", paperId: input.paperId, commentId: made.id });
+    return made.id;
+  });
+}
+
+export async function editComment(db: Db, userId: string, id: string, body: string) {
+  const text = body.trim();
+  if (!text || text.length > 5000) throw new UserError("Comments need between 1 and 5,000 characters.");
+  const done = await db.update(comments).set({ body: text, editedAt: new Date() })
+    .where(and(eq(comments.id, id), eq(comments.userId, userId), isNull(comments.deletedAt), gt(comments.createdAt, sql`now() - make_interval(mins => ${EDIT_MINUTES}::int)`))).returning({ id: comments.id });
+  if (!done.length) throw new UserError(`Comments can be edited for ${EDIT_MINUTES} minutes after posting.`);
+}
+
+/** Removes the text for good, not just from view. */
+export async function deleteComment(db: Db, user: { id: string; isAdmin: boolean }, id: string) {
+  await db.transaction(async (tx) => {
+    const [gone] = await tx.update(comments).set({ body: "", quote: null, deletedAt: new Date() })
+      .where(and(eq(comments.id, id), isNull(comments.deletedAt), user.isAdmin ? undefined : eq(comments.userId, user.id))).returning({ paperId: comments.paperId });
+    if (!gone) throw new UserError("That comment is already gone, or is not yours to delete.");
+    await tx.delete(notifications).where(eq(notifications.commentId, id));
+    await recountComments(tx, [gone.paperId]);
+  });
+}
+
+export async function setCommentVote(db: Db, userId: string, id: string, on: boolean) {
+  await db.transaction(async (tx) => {
+    const [c] = await tx.select().from(comments).where(and(eq(comments.id, id), isNull(comments.deletedAt)));
+    if (!c) throw new UserError("That comment is no longer there.");
+    if (c.userId === userId) throw new UserError("You cannot upvote your own comment.");
+    if (on) await tx.insert(commentVotes).values({ userId, commentId: id }).onConflictDoNothing();
+    else await tx.delete(commentVotes).where(and(eq(commentVotes.userId, userId), eq(commentVotes.commentId, id)));
+    await recountCommentVotes(tx, [id]);
+  });
+}
+
+export async function reportComment(db: Db, userId: string, id: string, reason: string) {
+  const [c] = await db.select({ id: comments.id }).from(comments).where(and(eq(comments.id, id), isNull(comments.deletedAt)));
+  if (!c) throw new UserError("That comment is no longer there.");
+  await db.insert(reports).values({ userId, commentId: id, reason: reason.trim().slice(0, 500) || "No reason given" }).onConflictDoNothing();
+}
+
+export async function openReports(db: Db) {
+  return db.select({ commentId: comments.id, paperId: comments.paperId, body: comments.body, author: users.name, n: count(), reasons: sql<string[]>`array_agg(${reports.reason})` })
+    .from(reports).innerJoin(comments, eq(comments.id, reports.commentId)).leftJoin(users, eq(users.id, comments.userId))
+    .where(isNull(comments.deletedAt)).groupBy(comments.id, users.name).orderBy(desc(count())).limit(100);
+}
+
+export async function dismissReports(db: Db, commentId: string) {
+  await db.delete(reports).where(eq(reports.commentId, commentId));
+}
+
+export async function unreadCount(db: Db, userId: string) {
+  return (await db.select({ n: count() }).from(notifications).where(and(eq(notifications.userId, userId), isNull(notifications.readAt))))[0].n;
+}
+
+export async function inbox(db: Db, userId: string) {
+  return db.select({ id: notifications.id, kind: notifications.kind, createdAt: notifications.createdAt, readAt: notifications.readAt, paperId: papers.id, title: sql<string>`${papers.data}->>'title'`, commentId: comments.id, body: comments.body, actor: users.name })
+    .from(notifications).innerJoin(papers, eq(papers.id, notifications.paperId)).leftJoin(comments, eq(comments.id, notifications.commentId)).leftJoin(users, eq(users.id, comments.userId))
+    .where(eq(notifications.userId, userId)).orderBy(desc(notifications.createdAt)).limit(100);
+}
+
+export async function markAllRead(db: Db, userId: string) {
+  await db.update(notifications).set({ readAt: new Date() }).where(and(eq(notifications.userId, userId), isNull(notifications.readAt)));
+}
+
+export async function publicProfile(db: Db, handle: string) {
+  const [user] = await db.select().from(users).where(eq(users.handle, handle));
+  if (!user) return null;
+  const list = await db.select({ id: comments.id, body: comments.body, votes: comments.voteCount, createdAt: comments.createdAt, paperId: papers.id, title: sql<string>`${papers.data}->>'title'` })
+    .from(comments).innerJoin(papers, eq(papers.id, comments.paperId)).where(and(eq(comments.userId, user.id), isNull(comments.deletedAt))).orderBy(desc(comments.createdAt)).limit(100);
+  return { user, comments: list };
+}
+
+/** Deletes the account's data here: votes, saves, follows, notifications, and the text of every comment. */
+export async function eraseUser(db: Db, userId: string) {
+  await db.transaction(async (tx) => {
+    const voted = (await tx.select({ id: votes.paperId }).from(votes).where(eq(votes.userId, userId))).map((r) => r.id);
+    const liked = (await tx.select({ id: commentVotes.commentId }).from(commentVotes).where(eq(commentVotes.userId, userId))).map((r) => r.id);
+    const wrote = await tx.update(comments).set({ body: "", quote: null, deletedAt: sql`coalesce(${comments.deletedAt}, now())` }).where(eq(comments.userId, userId)).returning({ id: comments.id, paperId: comments.paperId });
+    if (wrote.length) await tx.delete(notifications).where(inArray(notifications.commentId, wrote.map((r) => r.id)));
+    await tx.delete(users).where(eq(users.id, userId));
+    if (voted.length) await recountVotes(tx, voted);
+    if (liked.length) await recountCommentVotes(tx, liked);
+    if (wrote.length) await recountComments(tx, [...new Set(wrote.map((r) => r.paperId))]);
+  });
+}
+
+/** Counts one question against today's limit. Returns how many are left, or null when none are. */
+export async function takeChatTurn(db: Db, userId: string, limit: number): Promise<number | null> {
+  const [row] = await db.insert(chatUsage).values({ userId, day: sql`current_date`, count: 1 })
+    .onConflictDoUpdate({ target: [chatUsage.userId, chatUsage.day], set: { count: sql`${chatUsage.count} + 1` }, setWhere: sql`${chatUsage.count} < ${limit}` }).returning({ n: chatUsage.count });
+  return row ? limit - row.n : null;
+}
+
+export async function countView(db: Db, paperId: string) {
+  await db.update(papers).set({ viewCount: sql`${papers.viewCount} + 1` }).where(eq(papers.id, paperId));
+}
