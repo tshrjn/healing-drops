@@ -8,7 +8,7 @@ export const STUDY_TYPES: Record<StudyType, { label: string; note: string }> = {
   "case-report": { label: "Case report", note: "Describes one or a few patients with no comparison group. It cannot show that a treatment works." },
   laboratory: { label: "Laboratory or animal", note: "Done in cells, animals, plants or materials. Results may not carry over to people." },
   review: { label: "Narrative review", note: "An overview chosen and interpreted by its authors, without a systematic search." },
-  commentary: { label: "Commentary", note: "Editorial, letter or opinion. Not a study." },
+  commentary: { label: "Commentary", note: "Editorial, letter, opinion, correction or retraction notice. Not a study." },
   other: { label: "Other", note: "The source does not state a study type we can classify." },
 };
 
@@ -16,15 +16,20 @@ const NOT_RANDOM = /\b(non|not|without|un|quasi)[-\u2010-\u2015\s]?random(i[sz]e
 /** A title that says the study was not randomised settles it, even against the index's own tag. */
 export const saysNotRandomised = (title: string) => title.toLowerCase().search(NOT_RANDOM) >= 0;
 
-const ANIMAL = "(?:pig(?:let)?s?|swine|sows?|mice|mouse|murine|rats?|rodents?|hamsters?|rabbits?|dogs?|canines?|cats?|felines?|cows?|cattle|bovines?|calf|calves|heifers?|buffalo(?:es)?|sheep|ewes?|lambs?|goats?|horses?|equines?|chicks?|chickens?|broilers?|hens?|poultry|quails?|birds?|fish|tilapia|zebrafish|livestock|animals?)";
+/** A correction, retraction notice or reply. It is about a study, and must not carry that study's label. "Retracted article: ..." is the study itself. */
+export const isNotice = (title: string) => /^\s*(reply|comment|response|correction|corrigendum|erratum|addendum) (to|on)\b|^\s*(correction|corrigendum|erratum|addendum|retraction|retraction note|retraction of|retraction notice|expression of concern)\s*:/i.test(title);
+
+/** Subjects that are not people. Plants are here too, because they are sorted the same way. */
+const ANIMAL = "(?:pig(?:let)?s?|swine|sows?|mice|mouse|murine|rats?|rodents?|hamsters?|rabbits?|dogs?|canines?|cats?|felines?|cows?|cattle|bovines?|calf|calves|heifers?|buffalo(?:es)?|sheep|ewes?|lambs?|goats?|horses?|equines?|chicks?|chickens?|broilers?|hens?|poultry|quails?|birds?|fish|tilapia|zebrafish|livestock|animals?|beagles?|penguins?|scallops?|shrimps?|artemia|snappers?|larvae|tadpoles?|frogs?|daphnia|duckweed|lemna|cress|seedlings?)";
 const PERSON = "(?:patients?|participants?|volunteers?|subjects?|people|persons?|humans?|women|men|children|infants?|adolescents?|adults?|girls|boys|students?|farmers?|veterinarians?)";
 /** Animals named in a title about people. */
 const NOT_ANIMAL = /\b(swine|bird|avian) (flu|influenza)\b|\bchicken ?pox\b|\bcat[- ]scratch\b|\bcow['’]?s?[- ]milk\b|\b(dog|cat|animal|horse|fish) (allerg\w*|dander|bites?|oil)\b/g;
-const DONE_TO = "(?:were|was) (?:\\w+ ){0,2}?(?:divided|allocated|allotted|assigned|randomi[sz]ed|distributed|enrolled|recruited|included|selected|treated|fed|given|administered|housed|infected|inoculated|immuni[sz]ed|injected|supplemented|challenged|sacrificed|euthani[sz]ed)";
+const DONE_TO = "(?:received|underwent|(?:were|was) (?:\\w+ ){0,2}?(?:divided|allocated|allotted|assigned|randomi[sz]ed|distributed|enrolled|recruited|included|selected|treated|fed|given|administered|housed|infected|inoculated|immuni[sz]ed|injected|supplemented|challenged|sacrificed|euthani[sz]ed|used))";
 const ANIMALS = new RegExp(`\\b${ANIMAL}\\b`, "g"), PEOPLE = new RegExp(`\\b${PERSON}\\b`, "g");
-/** "Rats were divided" or "40 male rats". */
-const STUDIED = new RegExp(`\\b${ANIMAL} (?:\\([^)]*\\) )?${DONE_TO}\\b|\\b\\d+ (?:[\\w-]+ ){0,4}?${ANIMAL}\\b`);
-const BENCH = /\bin vitro\b|\bcell lines?\b|\bwistar\b|\bseedlings?\b/g;
+const NUMBER = "(?:\\d+|two|three|four|five|six|eight|ten|twelve|fifteen|sixteen|eighteen|twenty|thirty|forty|fifty|sixty|eighty|ninety)";
+/** "Rats were divided", "40 male rats" or "thirty healthy female dogs". */
+const STUDIED = new RegExp(`\\b${ANIMAL} (?:\\([^)]*\\) )?${DONE_TO}\\b|\\b${NUMBER}[- ](?:[\\w-]+ ){0,4}?${ANIMAL}\\b`);
+const BENCH = /\bin[- ]vitro\b|\bcell (?:lines?|cultures?|viability)\b|\bcultured\b|\bwistar\b|\bseedlings?\b|\bbioassays?\b|\bcrystalli[sz]ation\b|\bspectra\b|\babsorbance\b|\bconductivity\b|\bminimum inhibitory\b/g;
 
 /** What the abstract talks about, by number of mentions. A trial in people may mention mice in its background, and a rat study patients. */
 function weigh(abstract: string) {
@@ -48,14 +53,27 @@ export function inAnimals(pubTypes: string[], title: string, abstract: string, t
   return animalsStudied && animals >= 3 && animals > people * 2;
 }
 
+/** Laboratory work on cells, chemistry or physics, as titles describe it. */
+const BENCH_TITLE = /\b(in|ex)[- ](vitro|vivo)\b|\bcells?\b(?! phone)|\bmacrophages?\b|\bgene expression\b|\bnanoparticle|\bnanomaterial|\bnanostructur|spectroscop|spectrometr|chromatograph|\bhp[tl]lc\b|\bnmr\b|nuclear magnetic|solvatochrom|physico-?chemical|fluorometric|voltammetr|screen-printed|histochemi|crystalli|\bdroplets?\b|triturat|bioassay|ultra-?dilut|cytotoxic|apopto|anti-?(biofilm|microbial activit)|antioxidant potential|nosodes? sourced|pharmacophore|potentised water|electric(al)? (field|propert)/;
+
+/** What an abstract says its own study is. "This randomised trial" counts. "Randomised trials are needed" and a trial still planned do not. */
+function statedDesign(a: string): StudyType | null {
+  if (/\bstudy protocol\b|\bwill be (randomi[sz]ed|recruited|enrolled|included|assigned|allocated|conducted)\b|\btrial (will|would)\b/.test(a)) return null;
+  if (/(^|[.:;)] ?)(design )?(this|the present|the current|present|an?)\b[^.]{0,90}\brandomi[sz]ed\b[^.]{0,90}\b(trial|study|design)\b/.test(a) && !/\brandomi[sz]ed[^.]{0,60}\b(is|are) (needed|required|warranted)/.test(a)) return "rct";
+  if (/\bqualitative (study|interview|inquiry|research study|approach|case study)|\b(semi-?structured|in-depth|structured|telephone|personal|person) interviews\b|\bwere (interviewed|surveyed)\b|\bfocus groups?\b/.test(a)) return "observational";
+  if (/\bthis (?:[\w-]+ ){0,3}case (series|report|study)\b|\bseries of \w+ (cases|patients)\b/.test(a)) return "case-report";
+  if (/\b(postal|online|telephone|national|population|social|interview|item|self-report|anonymous) surveys?\b|\bsurveys? (was|were) (sent|mailed|distributed|conducted|completed)\b|\bretrospective (study|analysis|cohort|review|chart)|\bclaims data\b|\brespondents\b/.test(a)) return "observational";
+  return null;
+}
+
 export function classifyStudy(pubTypes: string[], title: string, abstract: string, terms: string[] = []): StudyType {
   const pt = pubTypes.join(" | ").toLowerCase();
   // "Non-randomised" must never read as "randomised".
   const t = title.toLowerCase().replace(NOT_RANDOM, " ");
   const a = abstract.toLowerCase().replace(NOT_RANDOM, " ");
+  if (isNotice(title)) return "commentary";
   // A protocol has no results yet, so it is never shown as the review or trial it plans.
-  if (/protocol/.test(pt) || /\bprotocol (for|of)\b|\b(study|trial|review) protocol\b/.test(t)) return "other";
-  if (/^(reply|comment|response|correction|erratum) (to|on)\b/.test(t)) return "commentary";
+  if (/protocol/.test(pt) || /(?<!\b(management|treatment|care|dosing) )\bprotocol (for|of)\b|\b(study|trial|review|research) protocol\b|\brationale,? (and )?design\b|\bdesign and methods\b/.test(t)) return "other";
   if (/systematic review|meta-analysis/.test(pt) || /systematic review|meta-?analys/.test(t)) return "systematic-review";
   if (/editorial|comment|letter|news|erratum/.test(pt) || /letter to the editor|editorial/.test(t)) return "commentary";
   // The trial labels are for studies in people.
@@ -64,24 +82,49 @@ export function classifyStudy(pubTypes: string[], title: string, abstract: strin
     // Several trials in a title means a paper about trials, not a trial.
     if (/randomi[sz]ed controlled trial/.test(pt) || /randomi[sz]ed(?!.{0,40}\b(trials|studies)\b)|\brct\b/.test(t)) return animals ? "laboratory" : "rct";
   }
-  if (/case reports?/.test(pt) || /\bcase (report|series|stud(y|ies))\b|: a case\b/.test(t)) return "case-report";
+  if (/case reports?/.test(pt) || /\bcase (report|series|stud(y|ies))\b|: a case\b|\bseries of \w+ (cases|patients)\b|^(two|three|four|five) cases\b/.test(t)) return "case-report";
+  // An open-label study that calls itself observational assigned no treatment. A paper that discusses trials as a method is not one.
+  const discusses = /^the (?:[\w-]+ ){1,3}trial(:| as\b)|\btrials?: an explanation\b/.test(t);
+  if (/\bobservational (cohort |pilot )?study\b/.test(t)) return "observational";
+  if (discusses && !/clinical trial/.test(pt)) return "other";
   if (/clinical trial/.test(pt) || /open-label|(clinical|controlled|pilot) trial\b|single-(arm|group)|(?<!non[-\s]?)\binterventional (study|trial)\b/.test(t)) return animals ? "laboratory" : "clinical-trial";
   if (/\breview\b/.test(pt) || /\breview\b|overview/.test(t)) return "review";
-  if (/observational study/.test(pt) || /observational|cohort|cross-sectional|survey|retrospective|prevalence|questionnaire/.test(t)) return "observational";
-  if (/in vitro|in vivo|\bmice\b|\bmouse\b|\brats?\b|cell line|nanoparticle|spectroscop|zebrafish|ultra-?dilut|cytotoxic|seedling|apoptosis/.test(t)) return "laboratory";
+  if (/observational study/.test(pt) || /observational|cohort|cross-sectional|survey|retrospective|prevalence|questionnaire|\bqualitative\b|\binterviews?\b/.test(t)) return "observational";
+  if ((BENCH_TITLE.test(t) && t.search(PEOPLE) < 0 && !/\b(theory|hypothes[ie]s|model of homeopathy|role of)\b/.test(t)) || /\bmice\b|\bmouse\b|\brats?\b|\bseedlings?\b|\bzebrafish\b|\bduckweed\b/.test(t)) return "laboratory";
   const { lab, animalsStudied } = weigh(abstract);
   if (/(were|was) randomi[sz]ed|randomly (assigned|allocated)/.test(a)) return animals || animalsStudied || lab ? "laboratory" : "rct";
   const review = a.match(/\bthis (?:[\w-]+ ){0,2}review\b|\bliterature review (?:was|has been)\b/)?.[0];
   if (review) return /systematic/.test(review) ? "systematic-review" : "review";
+  const stated = statedDesign(a);
+  if (stated === "rct") return animals || animalsStudied || lab ? "laboratory" : "rct";
+  if (stated) return stated;
   if (/cross-sectional|observational study|cohort study|questionnaire/.test(a)) return "observational";
   // A title about animals is not enough here: it may be an opinion piece or a review.
   if (lab || (animals && animalsStudied)) return "laboratory";
   return "other";
 }
 
+/**
+ * Reads a stored label again. The index's own tags are not kept in the file, so a label they gave is changed only where the
+ * title or abstract plainly contradicts it. "Other" means the index said nothing useful, so the text decides afresh.
+ */
+export function recheckStudy(stored: StudyType, title: string, abstract: string): StudyType {
+  const now = classifyStudy([], title, abstract);
+  if (stored === "other") return now;
+  if (isNotice(title)) return "commentary";
+  if (stored === "rct" && saysNotRandomised(title)) return now;
+  if (stored === "rct" || stored === "clinical-trial") {
+    if (inAnimals([], title, abstract)) return "laboratory";
+    if (stored === "clinical-trial" && /\bobservational\b/i.test(title)) return "observational";
+  }
+  return stored;
+}
+
 const fold = (s: string) => s.toLowerCase().replace(/œ/g, "oe").normalize("NFKD").replace(/\p{M}/gu, "");
 /** Homeopathy, homoeopathic, homéopathie, Homöopathie, omeopatia and so on. */
 const NAMED = /omeopat|omoeopat|omoopat/;
+/** Chemists say "homeopathic" for a trace of catalyst, and some fracture papers for traction along the limb. Neither is homeopathy. */
+export const otherMeaning = (title: string) => /\bpalladium\b|\bcataly|\bligand-free\b|\btraction\b|\bfracture reduction\b|\bankle dislocation\b/i.test(title);
 /** Titles that name a homeopathic preparation or method without the word itself, such as "Stannum metallicum 30x". */
 const PRACTICE = /\bnosodes?\b|\bpotenti[sz]ed\b|\b(ultra-?|high(ly)?[- ])dilut|\b(6|12|30|200|1000)c\b|\b(3|6|8|12|30|200)x\b|\b\d{1,4} ?(ch|dh)\b|\brepertor(y|ies|i[sz]ation)\b(?! grid)/;
 
@@ -94,6 +137,7 @@ const REMEDY = /\barnica\b|oscillococcin|influenzinum|biotherapic|\bcanova\b|\ba
  * abstract, when there is one, names homeopathy too, or the title names a remedy. What the paper found is never an input, so a null result cannot be left out by it.
  */
 export function aboutHomeopathy(title: string, journal: string, terms: string[] = [], abstract = ""): boolean {
+  if (otherMeaning(title)) return false;
   if (NAMED.test(fold(`${title} | ${journal}`)) || PRACTICE.test(fold(title))) return true;
   return NAMED.test(fold(terms.join(" | "))) && (!abstract || NAMED.test(fold(abstract)) || REMEDY.test(fold(title)));
 }

@@ -1,4 +1,4 @@
-import { slug } from "./text";
+import { institution } from "./institutions";
 import type { Institution } from "./types";
 
 const COUNTRIES = ["India", "Germany", "Switzerland", "Austria", "France", "Italy", "Spain", "Portugal", "Netherlands", "Belgium", "Norway", "Sweden", "Denmark", "Finland", "Poland", "Czech Republic", "Hungary", "Romania", "Bulgaria", "Greece", "Turkey", "Türkiye", "Israel", "Iran", "Iraq", "Saudi Arabia", "Egypt", "South Africa", "Nigeria", "Ghana", "Kenya", "Ethiopia", "Pakistan", "Bangladesh", "Sri Lanka", "Nepal", "Malaysia", "Singapore", "Indonesia", "Thailand", "Vietnam", "China", "Taiwan", "Hong Kong", "Japan", "South Korea", "Australia", "New Zealand", "Canada", "Mexico", "Brazil", "Argentina", "Chile", "Colombia", "Cuba", "Peru", "Ecuador", "Uruguay", "Ireland", "Russia", "Ukraine", "Serbia", "Croatia", "Slovenia", "Slovakia", "Lithuania", "Latvia", "Estonia", "United Arab Emirates", "Jordan", "Lebanon", "Qatar", "Kuwait", "Oman"];
@@ -36,9 +36,8 @@ export function parseAffiliation(raw: string): Institution | null {
   // No recognisable institution: leave it out rather than invent one from an address.
   if (!name) return null;
   name = name.replace(/\s*\((CCRH|NIH)\)\s*/i, " ").replace(/^affiliated (to|with)\s+/i, "").replace(/^the\s+/i, "")
-    .replace(/\bD\.?\s*N\.?\s*De\b/, "D. N. De").replace(/\s+&\s+/g, " and ").replace(/^Universidade de São Paulo$/i, "University of São Paulo").trim();
-  if (/central council for research in hom(o)?eopathy/i.test(name)) name = "Central Council for Research in Homoeopathy";
-  return { id: slug(name), name, country: findCountry(text) };
+    .replace(/\bD\.?\s*N\.?\s*De\b/, "D. N. De").replace(/\s+&\s+/g, " and ").trim();
+  return institution(name, findCountry(text));
 }
 
 function findCountry(text: string): string | null {

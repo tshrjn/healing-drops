@@ -30,9 +30,9 @@ export function PaperCard({ paper: p, starred, signedIn }: { paper: Listed; star
       <div className="col-span-2 min-w-0 sm:col-span-1">
         {text && <p className="mt-1 line-clamp-3 max-w-[80ch] font-read text-base leading-[1.4] text-soft sm:line-clamp-2">{text}</p>}
         <div className="mt-1.5 sm:-mb-1 sm:flex sm:items-center sm:gap-4">
-        <p className="truncate text-[0.8125rem] text-muted sm:min-w-0 sm:flex-1">
-          {p.institutions[0] && <><Link href={institutionHref(p.institutions[0].id)} className="font-semibold text-soft hover:text-green hover:underline">{p.institutions[0].name}</Link>{p.institutions.length > 1 && ` +${num(p.institutions.length - 1)}`}{shown.length > 0 && <span aria-hidden className="mx-1.5 text-rule-strong">/</span>}</>}
-          {shown.map((a, i) => <span key={a.id}>{i > 0 && ", "}<Link href={authorHref(a.id)} className="hover:text-green hover:underline">{a.name}</Link></span>)}{more > 0 && ` +${num(more)}`}
+        <p className="-my-1 truncate py-1 text-[0.8125rem] text-muted sm:min-w-0 sm:flex-1">
+          {p.institutions[0] && <><Link href={institutionHref(p.institutions[0].id)} className="py-1 font-semibold text-soft hover:text-green hover:underline">{p.institutions[0].name}</Link>{p.institutions.length > 1 && ` +${num(p.institutions.length - 1)}`}{shown.length > 0 && <span aria-hidden className="mx-1.5 text-rule-strong">/</span>}</>}
+          {shown.map((a, i) => <span key={a.id}>{i > 0 && ", "}<Link href={authorHref(a.id)} className="py-1 hover:text-green hover:underline">{a.name}</Link></span>)}{more > 0 && ` +${num(more)}`}
           {!shown.length && !p.institutions.length && <span className="italic">{p.journal}</span>}
         </p>
         <div className="-mb-1.5 -ml-2 flex shrink-0 flex-wrap items-center sm:mb-0 gap-x-0.5 text-[0.8125rem] text-muted">

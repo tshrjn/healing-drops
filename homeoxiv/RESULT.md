@@ -3,7 +3,7 @@
 Pull request: https://github.com/tshrjn/healing-drops/pull/19 (not merged)
 Preview: https://homeoxiv-git-claude-adoring-ptolemy-yi27rp-ironlabs-ai.vercel.app
 
-The site is built and runs. It currently shows the 51 real papers already in the Healing Drops feed. Those records hold only an excerpt of the abstract, with no authors, institutions or AI summaries. The full catalogue fills those in.
+The site is built and runs on the full catalogue: 1,508 real papers from 1980 to 2026, of which 1,402 are about homeopathy and 106 only mention it. They come from 1,310 institutions and 4,564 authors. AI summaries are being written now, newest first.
 
 ## Done
 
@@ -20,16 +20,19 @@ The site is built and runs. It currently shows the 51 real papers already in the
 
 | What | How |
 |---|---|
-| Rules, catalogue, community, sign-in | 140 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
+| Rules, catalogue, community, sign-in | 191 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
 | Sign-up, code, reset, star, comment, reply, report, hide, delete my data | Driven through Chromium against that stand-in |
 | Accessibility | Automated WCAG A and AA rules on 17 pages, in light and dark. One report remains, on the star button, and a hit test showed it to be a false alarm |
+| Real pages | 287 pages of the full catalogue opened in Chromium, with and without the database: no page errors. This includes all 113 papers with more than 10 authors |
+| Study types | The title of every paper labelled as a trial was read, and its text checked for plant and animal subjects. All 164 are studies in people. Retraction notices, plant and animal experiments no longer count as trials |
+| Authors and institutions | Spellings of one institution share a page. ORCIDs that a publisher printed beside the wrong person are ignored |
 | Layout | 4 full cards at 1440x900, a full card on the first phone screen, no sideways scroll at 320px |
 | No settings | A clean clone builds and runs read-only |
 
 ## Not checked yet
 
-- Real Neon Auth: its emails, trusted domains, rate limits and account deletion
-- The first full `ingest` and `summarize` runs. Summaries and institution pages have been seen only with invented test papers
+- Real Neon Auth: password reset, account deletion, and sign-in on the Vercel address. Sign-up, sign-in and sign-out worked against it from a local build
+- The AI summaries of the real papers, which are still being written
 - Questions about a paper against the live model
 - Google sign-in, which is switched off
 
@@ -42,8 +45,8 @@ The site is built and runs. It currently shows the 51 real papers already in the
 
 ## Next
 
-1. Set `NEON_AUTH_COOKIE_SECRET` and the Neon Auth options listed in the [README](README.md), then try sign-up on the preview
-2. Load the full catalogue and read a sample of summaries against their papers
+1. Try sign-up, password reset and "Delete my data" on the preview
+2. Read a sample of summaries against their papers
 3. Work through review findings
 
 ## To decide

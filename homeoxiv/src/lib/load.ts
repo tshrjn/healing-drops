@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import type { Db } from "../db";
 import { authorAliases, authors, institutions, papers } from "../db/schema";
+import { institution } from "./institutions";
 import { directory, renamedAuthors, resolveAuthors, searchable } from "./people";
 import { resultOf, TOPIC_BY_ID } from "./taxonomy";
 import type { Paper } from "./types";
@@ -42,6 +43,13 @@ export async function loadCatalogue(db: Db, input: Paper[]): Promise<{ added: nu
       await tx.execute(sql`delete from follows where kind = 'author' and target_id = ${old}`);
       await tx.update(authorAliases).set({ authorId: now }).where(eq(authorAliases.authorId, old));
       await tx.insert(authorAliases).values({ id: old, authorId: now }).onConflictDoUpdate({ target: authorAliases.id, set: { authorId: now } });
+    }
+
+    // The same for an institution whose spellings have been joined since.
+    const places = new Map(before.flatMap((p) => p.institutions).map((x) => [x.id, institution(x.name, x.country)?.id]));
+    for (const [old, now] of places) if (now && now !== old && !i.has(old)) {
+      await tx.execute(sql`insert into follows (user_id, kind, target_id, created_at) select user_id, kind, ${now}, created_at from follows where kind = 'institution' and target_id = ${old} on conflict do nothing`);
+      await tx.execute(sql`delete from follows where kind = 'institution' and target_id = ${old}`);
     }
 
     const added = list.filter((p) => !existing.has(p.id)).map((p) => p.id);

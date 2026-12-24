@@ -28,8 +28,8 @@ P0 = needed for launch, P1 = next, P2 = later. ✅ built and checked, 🟡 built
 | Funding and conflicts | P1 | *Ours.* When the source gives them | ✅ |
 | Citations | P1 | APA, AMA, BibTeX, RIS | ✅ |
 | **People and institutions** | | | |
-| Author pages | P0 | Papers, institutions, co-authors, ORCID. Pages without ORCID say they are name matches. No page implies the person joined | 🟡 needs the full catalogue |
-| Institution pages | P0 | From author addresses only. Monograms, because we hold no rights to logos | 🟡 needs the full catalogue |
+| Author pages | P0 | Papers, institutions, co-authors, ORCID. Pages without ORCID say they are name matches. An ORCID printed beside the wrong person is ignored. No page implies the person joined | ✅ |
+| Institution pages | P0 | From author addresses only. Spellings of one place are joined, and an address that names no institution is left out. Monograms, because we hold no rights to logos | ✅ |
 | Follow | P0 | Authors, institutions, topics | ✅ |
 | Claim an author page | P2 | Needs ORCID sign-in | ⬜ |
 | **Search** | | | |

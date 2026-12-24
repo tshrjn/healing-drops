@@ -5,7 +5,7 @@ import { applyOa, readJats } from "../src/lib/ingest/pmc-oa";
 import { parsePubmed } from "../src/lib/ingest/pubmed";
 import { canShowFigure, canShowPdf, normalizeLicense } from "../src/lib/license";
 import { canSummarize, peopleOnly } from "../src/lib/summary";
-import { aboutHomeopathy, classifyStudy, classifyTopics } from "../src/lib/taxonomy";
+import { aboutHomeopathy, classifyStudy, classifyTopics, recheckStudy } from "../src/lib/taxonomy";
 import { plain } from "../src/lib/text";
 import { readPapers } from "../src/lib/store";
 
@@ -205,5 +205,45 @@ describe("keyword matches", () => {
     expect(about("People used herbs and homeopathic remedies.")).toBe(true);
     expect(about("")).toBe(true);
     expect(aboutHomeopathy("Oscillococcinum for colds", "A journal", ["Homeopathy"], "A cohort.")).toBe(true);
+  });
+});
+
+describe("study types from the text", () => {
+  it.each([
+    ["rct", "Homeopathy as Add-on to Institutional Management Protocol for Encephalitis: An Open-Label Randomized Placebo-Controlled Trial", ""],
+    ["rct", "Testum for pain", "Background. This double-blind, randomised, placebo-controlled trial enrolled 40 patients."],
+    ["other", "Testum for pain", "Randomised trials are needed to confirm these observations."],
+    ["other", "Testum for pain", "A randomised, placebo-controlled, parallel-group trial will be conducted in 40 patients."],
+    ["other", "Homeopathy for rhinitis: rationale, design and methods of the three-armed randomized trial", ""],
+    ["observational", "Views of homeopaths", "Semi-structured interviews with 14 patients were analysed."],
+    ["other", "Genus epidemicus and entanglement", "It goes beyond the one-to-one in-depth interview."],
+    ["observational", "Use of complementary medicine", "Data came from the National Health Interview Survey."],
+    ["case-report", "Homeopathic treatment of hypothyroidism: a series of 19 cases", ""],
+    ["laboratory", "Solvatochromic dyes track a preparation", ""],
+    ["other", "The nanostructure theory of dilution", ""],
+    ["other", "The N-of-1 Clinical Trial: A Timely Research Opportunity", ""],
+    ["observational", "Testum in tinea: a multicentric, open-label, prospective, observational study", ""],
+    ["laboratory", "Testum on duckweed", "All experiments were randomised."],
+    ["laboratory", "Effects of Testum on the growth of Lemna gibba L.: a randomised experiment", ""],
+    ["laboratory", "Stability of Testum 30x", "A cress bioassay was used, and the bioassay was repeated."],
+  ])("%s: %s", (type, title, abstract) => expect(classifyStudy([], title, abstract)).toBe(type));
+
+  it("a notice about a trial is not a trial, but a retracted trial still is", () => {
+    for (const t of ["Retraction Note: Testum for pain, a randomised controlled trial", "Retraction of: Testum, a randomised trial", "Expression of Concern: Testum, a randomised trial", "Corrigendum to \"Testum, a randomised trial\""]) {
+      expect(classifyStudy(["Randomized Controlled Trial"], t, "")).toBe("commentary");
+      expect(recheckStudy("rct", t, "")).toBe("commentary");
+    }
+    expect(recheckStudy("rct", "RETRACTED ARTICLE: Testum for pain, a randomised trial", "")).toBe("rct");
+  });
+  it("a stored label is changed only where the text contradicts it", () => {
+    expect(recheckStudy("rct", "Testum for pain", "")).toBe("rct");
+    expect(recheckStudy("review", "Testum on mice", "")).toBe("review");
+    expect(recheckStudy("other", "Testum on mice", "")).toBe("laboratory");
+    expect(recheckStudy("rct", "Testum in piglets", "")).toBe("laboratory");
+  });
+  it("chemists and surgeons use the word for something else", () => {
+    expect(aboutHomeopathy("Towards \"homeopathic\" palladium-catalysed coupling", "Chem")).toBe(false);
+    expect(aboutHomeopathy("Homeopathic traction reduction of fractures", "Injury")).toBe(false);
+    expect(aboutHomeopathy("Homeopathic Arnica after fractures", "Injury")).toBe(true);
   });
 });
