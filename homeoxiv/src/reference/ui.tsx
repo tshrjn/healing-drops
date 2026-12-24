@@ -42,7 +42,9 @@ export const RESULTS: Record<Note["result"], { label: string; cls: string }> = {
 };
 export const READ: Record<Note["read"], string> = { abstract: "We read the abstract only", most: "We read most of the full paper", full: "We read the full paper" };
 
-export function NoteFlag({ note }: { note: Note }) {
+/** What a list needs, so that a page of 55 rows does not send 55 whole notes to the browser. */
+export type NoteBrief = Pick<Note, "id" | "type" | "date" | "question" | "result" | "status">;
+export function NoteFlag({ note }: { note: Pick<Note, "status"> }) {
   if (note.status === "retracted") return <strong className="rounded bg-warn px-1.5 py-0.5 text-paper">Retracted</strong>;
   if (note.status === "concern") return <strong className="rounded bg-warn-soft px-1.5 py-0.5 text-warn">Data from a retracted paper</strong>;
   return null;
@@ -53,7 +55,7 @@ export const noteDate = (d: string) => {
   return new Date(Date.UTC(y, m - 1, day || 1)).toLocaleDateString("en-GB", { ...(day ? { day: "numeric" } : {}), month: "short", year: "numeric", timeZone: "UTC" });
 };
 
-export function NoteRow({ note: n }: { note: Note }) {
+export function NoteRow({ note: n }: { note: NoteBrief }) {
   return <li className="border-b border-rule py-5">
     <p className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem] text-muted"><span className="font-semibold text-soft">{n.type}</span><span>{noteDate(n.date)}</span><NoteFlag note={n} /></p>
     <h3 className="max-w-[46ch] font-display text-[1.1875rem] leading-snug font-semibold"><Link href={`/notes/${n.id}`} className="hover:text-green">{n.question}</Link></h3>

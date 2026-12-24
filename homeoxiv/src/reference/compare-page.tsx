@@ -16,7 +16,7 @@ export function pickPair(a?: string, b?: string): [Remedy, Remedy] {
 export function ComparePage({ a, b }: { a: Remedy; b: Remedy }) {
   const both = ORDER.filter((h) => text(a, h) && text(b, h));
   return <>
-    <Title lead="Boericke’s words in two columns, then the rubrics where Kent lists one remedy and leaves out the other.">Compare two remedies</Title>
+    <Title lead="The rubrics where Kent lists one remedy and leaves out the other, then Boericke’s words in two columns.">Compare two remedies</Title>
     <ComparePicker a={a.id} b={b.id} options={[...REMEDIES].sort((x, y) => x.name.localeCompare(y.name)).map(({ id, name }) => ({ id, name }))} />
     <div className="mt-5"><Notice /></div>
     <CompareRubrics a={{ id: a.id, name: a.name }} b={{ id: b.id, name: b.name }} />

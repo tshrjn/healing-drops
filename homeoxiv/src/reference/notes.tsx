@@ -2,10 +2,10 @@
 import { useMemo, useState } from "react";
 import { plural } from "@/lib/format";
 import type { Note } from "./types";
-import { NoteRow, RESULTS } from "./ui";
+import { NoteRow, RESULTS, type NoteBrief } from "./ui";
 
 /** Filters run in the browser because the whole list is already on the page. */
-export function NoteList({ notes }: { notes: Note[] }) {
+export function NoteList({ notes }: { notes: NoteBrief[] }) {
   const [result, setResult] = useState<Note["result"] | "">("");
   const [type, setType] = useState("");
   const types = useMemo(() => [...new Set(notes.map((n) => n.type))].sort(), [notes]);

@@ -75,7 +75,7 @@ describe("the pages", () => {
     for (const r of REMEDIES) { const t = text(HTML.get(`/remedies/${r.id}`)!); expect(t).toContain("Historical text for practitioners and students, not treatment advice."); expect(t).toContain("Awaiting review by"); expect(t).toContain("Not reviewed yet"); }
   });
   test("give no doses in the old texts", () => {
-    for (const r of REMEDIES) for (const sec of r.sections) { expect(sec.h).not.toBe("Dose"); for (const [line] of sec.p.flat()) expect(line, `${r.id}, ${sec.h}`).not.toMatch(/\bpotenc(y|ies)\b|\b\d+ ?(x|c)\b|\bdrop doses\b|\bgrains?\b|\btrituration\b|\bmg\b/i); }
+    for (const r of REMEDIES) for (const sec of r.sections) { expect(sec.h).not.toBe("Dose"); for (const [line] of sec.p.flat()) expect(line, `${r.id}, ${sec.h}`).not.toMatch(/\bpotenc(y|ies)\b|\b\d+ ?(x|c)\b|\bdrop doses\b|\d grains?\b|\btrituration\b|\bmg\b|\bdrops in\b|times (a day|daily)|every \d+ (days|hours)|intravenous/i); }
   });
   test("label the retracted trial and its second publication", () => {
     expect(HTML.get("/notes/frass-2020-retracted")).toContain("This paper has been retracted.");

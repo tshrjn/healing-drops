@@ -6,8 +6,8 @@ import { Ext, NoteFlag, NoteRow, READ, RESULTS, ReviewLine, Title, noteDate } fr
 
 export function NotesIndex() {
   return <>
-    <Title lead="One question, one plain answer and the main weakness, for every paper. If a trial found nothing, we say so in the same size of type.">{NOTES.length} papers, read so you can decide what to read</Title>
-    <NoteList notes={NOTES} />
+    <Title lead="One question, one plain answer and the main weakness, for every paper. If a trial found nothing, we say so in the same size of type.">{NOTES.length} papers in plain words</Title>
+    <NoteList notes={NOTES.map(({ id, type, date, question, result, status }) => ({ id, type, date, question, result, status }))} />
     <div className="mt-10"><ReviewLine source="Published papers, linked on every page" /></div>
   </>;
 }

@@ -66,7 +66,7 @@ export function HowToRead() {
         <h2>Kent’s words, not ours</h2>
         <p>The language is from the 1890s. A runny nose is coryza. Low mood is sadness. If a search finds nothing, try the older word or fewer words.</p>
         <h2>What a grade does not tell you</h2>
-        <p>A bold remedy is one Kent rated highly for that symptom. It is not a measure of how often the remedy works, and no trial stands behind the type. When researchers in Kolkata set the rubric “anger when consoled” against 1,699 patient records, the links they found were weak. <Link className="link" href="/notes/anger-consoled-rubric-2026">Read our note on that paper</Link>.</p>
+        <p>A bold remedy is one Kent rated highly for that symptom. It is not a measure of how often the remedy works, and no trial stands behind the type. When researchers in Kolkata tested the rubric “anger when consoled” on 1,699 patients, the links they found were weak. <Link className="link" href="/notes/anger-consoled-rubric-2026">Read our note on that paper</Link>.</p>
         <p><Link className="btn btn-main font-sans" href="/repertory?open=mind-44656">Open this rubric in the repertory</Link></p>
       </Prose></div>
     <div className="mt-12"><ReviewLine source={<Source />} /></div>
