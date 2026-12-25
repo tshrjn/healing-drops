@@ -1,5 +1,6 @@
 import Link from "@/components/link";
 import { authorHref, day, doiHref, institutionHref, num } from "@/lib/format";
+import { REMEDY_COMPANIES } from "@/lib/remedy-companies";
 import type { Paper } from "@/lib/types";
 import { More } from "./more";
 
@@ -14,10 +15,13 @@ export function Authors({ paper: p, first, bare }: P & { first: number; /** With
   return <>{some(0, first)}{p.authors.length > first && <More label={`and ${num(p.authors.length - first)} more`}>{some(first)}</More>}</>;
 }
 
+/** Beside an address of a company that makes homeopathic medicines, the same wherever the address is shown. */
+export const CompanyChip = ({ id }: { id: string }) => REMEDY_COMPANIES[id] && <span className="chip ml-1.5 align-baseline text-[0.8125rem] leading-normal">Remedy company</span>;
+
 /** One institution, with its number when there are several. */
 export function Place({ paper: p, n }: P & { n: number }) {
   const i = p.institutions[n];
-  return <span>{numbered(p) && <sup className="mr-0.5 text-muted">{n + 1}</sup>}<Link href={institutionHref(i.id)} className="name pointer-coarse:py-3.5">{i.name}{i.country && !i.name.includes(i.country) && `, ${i.country}`}</Link></span>;
+  return <span>{numbered(p) && <sup className="mr-0.5 text-muted">{n + 1}</sup>}<Link href={institutionHref(i.id)} className="name pointer-coarse:py-3.5">{i.name}{i.country && !i.name.includes(i.country) && `, ${i.country}`}</Link><CompanyChip id={i.id} /></span>;
 }
 
 export const Places = ({ paper: p }: P) => <ul>{p.institutions.map((i, n) => <li key={i.id} className="pointer-coarse:leading-11"><Place paper={p} n={n} /></li>)}</ul>;

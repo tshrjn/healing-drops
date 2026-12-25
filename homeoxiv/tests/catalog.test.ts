@@ -9,6 +9,8 @@ import type { Catalog } from "../src/lib/catalog/types";
 import { respell } from "../src/lib/find";
 import { loadCatalogue } from "../src/lib/load";
 import { activityOf } from "../src/lib/social";
+import { readPapers } from "../src/lib/store";
+import { TOPICS } from "../src/lib/taxonomy";
 import { fixturePapers } from "./fixtures/papers";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -230,6 +232,29 @@ async function plansLast(c: Catalog) {
 }
 it("ranks a plan of a study after studies that fit as well, and counts retractions, from the seed file", () => plansLast(memoryCatalog(planned)));
 
+/** Trials on asthma by one person at one place: a sound one, a retracted one, another report of it, one in which everybody had the same, and a case report. */
+const mixed = [["9011", {}], ["9012", { isRetracted: true }], ["9013", { retractedTrial: { number: "NCT09999991", report: "9012" } }], ["9014", { studyType: "clinical-trial" as const, summary: { ...fixturePapers[3].summary!, control: "No comparison group" } }], ["9015", { studyType: "case-report" as const }]]
+  .map(([id, x]) => ({ ...fixturePapers[0], doi: null, pmcid: null, title: `Homeopathy for asthma, study ${id}`, ...(x as object), id: id as string, pmid: id as string }));
+async function soundOnly(c: Catalog) {
+  for (const scope of [{}, { topic: ["respiratory-allergy"] }, { author: "0000-0000-0000-0001" }, { institution: "alpha-university" }, { study: ["rct" as const, "clinical-trial" as const] }]) {
+    expect((await c.list({ sort: "new", ...scope })).items.length, JSON.stringify(scope)).toBeGreaterThan(3);
+    const sound = await c.list({ sort: "new", sound: true, ...scope });
+    expect([sound.items.map((p) => p.id), sound.total], JSON.stringify(scope)).toEqual([["9011"], 1]);
+  }
+}
+it("puts forward only trials with a comparison group and no retraction, in every scope, from the seed file", () => soundOnly(memoryCatalog(mixed)));
+it("puts forward no paper under a retraction and no study without a comparison group, for any topic of the real catalogue", async () => {
+  const c = memoryCatalog(readPapers("data/papers.ndjson"));
+  for (const t of [undefined, ...TOPICS.map((t) => t.id)]) {
+    const { items } = await c.list({ sort: "new", study: ["rct", "clinical-trial"], about: true, sound: true, pageSize: 50, topic: t ? [t] : undefined });
+    expect(items.filter((p) => p.isRetracted || p.retractedTrial || p.alone).map((p) => p.id), t).toEqual([]);
+  }
+  const cancer = await c.list({ sort: "new", study: ["rct", "clinical-trial"], about: true, sound: true, pageSize: 50, topic: ["cancer-care"] });
+  expect(cancer.items.map((p) => p.id)).not.toEqual(expect.arrayContaining(["33010094"]));
+  expect(cancer.items.map((p) => p.id)).not.toEqual(expect.arrayContaining(["42720799"]));
+  expect(cancer.items.length).toBeGreaterThan(4);
+});
+
 if (url) {
   const db = connect(url);
   contract("postgres", async () => {
@@ -250,6 +275,11 @@ if (url) {
   it("keeps other reports of a retracted trial out of the same lists, from postgres", async () => {
     await loadCatalogue(db, second);
     await keepsBack(postgresCatalog(db));
+    await loadCatalogue(db, fixturePapers);
+  });
+  it("puts forward only trials with a comparison group and no retraction, in every scope, from postgres", async () => {
+    await loadCatalogue(db, mixed);
+    await soundOnly(postgresCatalog(db));
     await loadCatalogue(db, fixturePapers);
   });
   it("filters by figures and by what a summary was made from, from postgres", async () => {

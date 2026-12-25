@@ -10,7 +10,7 @@ const send = <T,>(name: string) => async (input: T): Promise<Result> => {
 type Id = { id: string };
 export const star = send<Id & { on: boolean }>("star");
 export const follow = send<Id & { kind: FollowKind; on: boolean }>("follow");
-export const comment = send<{ paperId: string; body: string; parentId?: string; anchor?: Anchor; quote?: string; page?: number | null }>("comment");
+export const comment = send<{ paperId: string; body: string; /** The same for every try at posting one text. */ draftId: string; parentId?: string; anchor?: Anchor; quote?: string; page?: number | null }>("comment");
 export const addNote = send<{ paperId: string; note?: string; anchor?: Anchor; quote?: string; page?: number | null; nth?: number }>("add-note");
 export const editNote = send<Id & { note: string }>("edit-note");
 export const deleteNote = send<Id>("delete-note");

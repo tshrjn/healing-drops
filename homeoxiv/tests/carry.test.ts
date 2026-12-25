@@ -119,6 +119,16 @@ describe("what is settled when the file is read", () => {
     expect(readFileSync(file, "utf8")).not.toContain("retractedTrial");
     expect(read(says(a, "NCT09999991"), says(b, "NCT09999992", { isRetracted: true })).get("9001")!.retractedTrial).toBeNull();
   });
+  it("a paper with the title of a retracted paper and an author in common points to it, with or without a number", () => {
+    const title = "Healing of wounds under an invented remedy", with_ = (p: Paper, more: Partial<Paper>) => ({ ...p, title, ...more });
+    const by = (p: Paper, ...names: string[]) => names.map((name, i) => ({ ...p.authors[0], id: `${name.toLowerCase().replaceAll(" ", "-")}`, name, institutionIds: [], position: i })) as Paper["authors"];
+    const gone = with_(b, { isRetracted: true, authors: by(b, "Ada Fixture", "Bo Fixture") });
+    expect(read(gone, with_(a, { title: `${title}.`, authors: by(a, "Bo Fixture") })).get("9001")!.retractedTrial).toEqual({ number: null, report: "9002" });
+    // The same words from other people, a short title that many papers share, and the notice itself.
+    expect(read(gone, with_(a, { authors: by(a, "Cy Other") })).get("9001")!.retractedTrial).toBeNull();
+    expect(read({ ...gone, title: "Arnica in surgery" }, with_(a, { title: "Arnica in surgery", authors: by(a, "Bo Fixture") })).get("9001")!.retractedTrial).toBeNull();
+    expect(read(gone, with_(a, { title: `Retraction: ${title}`, authors: by(a, "Bo Fixture") })).get("9001")!.retractedTrial ?? null).toBeNull();
+  });
   it("the trials named by hand are still in the catalogue", () => {
     const seed = new Map(readPapers("data/papers.ndjson").map((p) => [p.id, p]));
     for (const id of ["42720799", "29871025", "28325221"]) expect(seed.has(seed.get(id)!.retractedTrial!.report), id).toBe(true);

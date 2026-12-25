@@ -54,7 +54,7 @@ describe("Star and Follow", async () => {
 
 describe("a comment that its writer changes", async () => {
   const { Discussion } = await import("../src/components/discussion"), { QuotingProvider } = await import("../src/components/quoting");
-  const c: ThreadComment = { id: "c1", depth: 0, body: "First words", anchor: null, quote: null, quoteChecked: false, page: null, votes: 0, createdAt: new Date().toISOString(), editedAt: null, removed: null, author: { name: "Ana", handle: "ana", imageUrl: null, staff: false }, mine: true, voted: false };
+  const c: ThreadComment = { id: "c1", depth: 0, body: "First words", anchor: null, quote: null, quoteChecked: false, page: null, votes: 0, createdAt: new Date().toISOString(), editedAt: null, removed: null, author: { name: "Ana", handle: "ana", imageUrl: null, staff: false, namesake: false }, mine: true, voted: false };
   const page = (c: ThreadComment) => <QuotingProvider><Discussion paperId="1" thread={{ items: [c], count: 1, page: 1, pages: 1, order: "oldest" }} viewer={{ open: true, signedIn: true, isAdmin: false }} /></QuotingProvider>;
   const text = () => box.querySelector("li p")?.textContent;
   it("shows the new words once they are saved, not the old ones until the page has refreshed", async () => {

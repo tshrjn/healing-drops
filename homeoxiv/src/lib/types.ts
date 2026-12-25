@@ -80,7 +80,10 @@ export type Paper = {
   fullTextHash?: string | null;
   /** Where the retraction was announced. Null when the source does not say, or the paper stands. */
   retractionNotice?: { url: string; reference: string | null } | null;
-  /** Set when another report of the same trial was retracted. `report` is that paper here, or the notice about it. Worked out when the file is read. */
-  retractedTrial?: { number: string; report: string } | null;
+  /**
+   * Set when another report of the same trial was retracted. `report` is that paper here, or the notice about it. `number` is the registration
+   * that both belong to, or null when they were joined by their title and authors. Worked out when the file is read.
+   */
+  retractedTrial?: { number: string | null; report: string } | null;
   summary: Summary | null;
 };

@@ -2,9 +2,10 @@ import { sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import type { Db } from "../db";
 import { accountsOpen } from "./config";
+import { suspendedKey } from "./keyed";
 import { auth } from "./neon";
 
-export type SessionUser = { id: string; profile: () => Promise<{ name: string | null; imageUrl: string | null }> };
+export type SessionUser = { id: string; /** The address as a code, never the address itself. */ emailKey: () => string; profile: () => Promise<{ name: string | null; imageUrl: string | null }> };
 
 /** `fresh` asks the provider, so a session ended elsewhere stops at once. Otherwise a signed copy up to five minutes old is enough. */
 async function current(fresh: boolean) {
@@ -19,10 +20,10 @@ export async function sessionUser(fresh = false): Promise<SessionUser | null> {
   if (!accountsOpen) return null;
   if (auth) {
     const u = await current(fresh);
-    return u?.emailVerified ? { id: u.id, profile: async () => ({ name: u.name || null, imageUrl: u.image ?? null }) } : null;
+    return u?.emailVerified ? { id: u.id, emailKey: () => suspendedKey(u.email), profile: async () => ({ name: u.name || null, imageUrl: u.image ?? null }) } : null;
   }
   const name = (await cookies()).get("dev_user")?.value;
-  return name ? { id: `dev_${name}`, profile: async () => ({ name, imageUrl: null }) } : null;
+  return name ? { id: `dev_${name}`, emailKey: () => suspendedKey(`${name}@dev`), profile: async () => ({ name, imageUrl: null }) } : null;
 }
 
 /** The address still to be confirmed, when someone has signed in without confirming it. */

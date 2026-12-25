@@ -12,6 +12,8 @@ function plain(s: string): string[] {
   const split = s.normalize("NFKD").replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2").toLowerCase().replace(/[\u0300-\u036f]/g, "");
   return [...split].map((c) => ALIKE.get(c) ?? c).join("").replace(/l/g, "i").replace(/rn/g, "m").replace(/ci/g, "d").match(/[\p{L}\p{M}]+/gu) ?? [];
 }
+/** The words of a name for looking up who else has it, without titles and degrees. */
+export const nameWords = (name: string) => plain(name).filter((w) => !TITLE.has(w) && !(DEGREE.has(w) && w.length > 2));
 const joined = (s: string) => plain(s).join("").replace(/(.)\1+/gu, "$1");
 
 const OWNER = BRAND.owner.map((o) => plain(o));

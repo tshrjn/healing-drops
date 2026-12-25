@@ -1,5 +1,6 @@
 import { facts, silent } from "@/lib/quotes";
-import { summaryText } from "@/lib/blurb";
+import { ADVICE, summaryText } from "@/lib/blurb";
+import { remedyMakers } from "@/lib/remedy-companies";
 import type { Paper, Summary } from "@/lib/types";
 import { Clamped } from "./more";
 import { CopyButton } from "./share";
@@ -20,6 +21,12 @@ const Declared = ({ paper: p }: { paper: Paper }) => <Rows rows={[
   ["Funding", <Statement key="f" text={p.funding} none="The record we hold does not state it" />],
   ["Conflicts of interest, as declared", <Statement key="c" text={p.conflicts} none="The record we hold does not state them" />],
 ]} />;
+
+/** Who paid is part of reading a result, so it does not wait for the rows on funding further down. */
+function Makers({ paper: p }: { paper: Paper }) {
+  const text = remedyMakers(p);
+  return text && <p className="text-[0.9375rem]"><span className="chip mr-1.5 text-[0.8125rem]">Remedy company</span>{text}</p>;
+}
 
 /** What the second model still questions, for the reader to weigh. In its own words, with the part of the summary that each is about. */
 function OpenPoints({ paper: p, summary: s }: { paper: Paper; summary: Summary }) {
@@ -44,10 +51,12 @@ export function SummaryBlock({ paper: p }: { paper: Paper }) {
     <section id="summary" aria-labelledby="summary-title" className="@container rounded-xl border border-rule bg-card px-4 py-3 @md:p-6">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 @md:mb-3">
         <h2 id="summary-title" className="font-display text-lg font-semibold @md:text-xl">{s ? "Summary" : "At a glance"}</h2>
-        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[0.8125rem] @md:gap-x-2">{s && <><span className="chip">AI-generated</span><span className="chip">{s.basis === "full-text" ? "From the full paper" : "From the abstract only"}</span></>}<span className="font-semibold text-soft">Not medical advice</span></p>
+        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[0.8125rem] @md:gap-x-2">{s && <><span className="chip">AI-generated</span><span className="chip">{s.basis === "full-text" ? "From the full paper" : "From the abstract only"}</span></>}</p>
       </div>
+      <p className="mb-3 text-sm text-soft"><strong className="font-semibold text-ink">Not medical advice.</strong> {ADVICE}</p>
       {s ? <div className="space-y-4">
         <Quotable anchor="summary" className="space-y-4"><p className="font-read text-[1.25rem] leading-normal">{s.tldr}</p><Facts paper={p} /></Quotable>
+        <Makers paper={p} />
         <OpenPoints paper={p} summary={s} />
         {/* What was found, then what limits it and who paid, and only then how it was done. */}
         <Quotable anchor="summary" className="space-y-4">
@@ -58,7 +67,7 @@ export function SummaryBlock({ paper: p }: { paper: Paper }) {
         <Quotable anchor="summary" className="space-y-4"><Part title="Question">{s.question}</Part><Part title="Methods">{s.methods}</Part></Quotable>
         <p className="border-t border-rule pt-3 text-sm text-muted">{checkedBy(p, s)} Written by {s.model.startsWith("claude") ? "Claude" : "an AI model"} from the {s.basis === "full-text" ? "full paper" : "abstract only"}. It can contain mistakes, so check it against the source before relying on it. Funding and conflicts are copied from the paper&apos;s record.</p>
         <CopyButton label="Copy summary with its reference" text={summaryText(p) ?? ""} />
-      </div> : <><Facts paper={p} /><Declared paper={p} /><p className="border-t border-rule pt-3 text-sm text-muted">{p.isRetracted ? "There is no summary, because this paper has been retracted." : p.abstractIsExcerpt ? "There is no summary, because this record holds only an excerpt of the abstract." : "There is no summary of this paper yet."}</p></>}
+      </div> : <><Facts paper={p} /><Makers paper={p} /><Declared paper={p} /><p className="border-t border-rule pt-3 text-sm text-muted">{p.isRetracted ? "There is no summary, because this paper has been retracted." : p.abstractIsExcerpt ? "There is no summary, because this record holds only an excerpt of the abstract." : "There is no summary of this paper yet."}</p></>}
     </section>
   );
 }

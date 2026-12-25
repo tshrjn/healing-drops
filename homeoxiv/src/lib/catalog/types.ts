@@ -15,6 +15,8 @@ export type ListQuery = {
   from?: number; to?: number; openAccess?: boolean; /** Can be read here. */ pdf?: boolean; /** Has a comment. */ discussed?: boolean; /** Has a figure that we may show. */ figures?: boolean; /** Has a summary made from the full paper, not only from its abstract. */ fullText?: boolean; follows?: Follows;
   /** Leaves out papers that only mention homeopathy, unless the search is for the paper's own number. */
   about?: boolean;
+  /** Only studies to put forward on our own account: not under a retraction, and with somebody to compare the treated people with. */
+  sound?: boolean;
 };
 /** For each filter, how many papers of the current list each choice would show. The filter's own setting is left out, so the other choices keep their counts. */
 export type Facets = { study: Record<string, number>; outcome: Record<string, number>; topic: Record<string, number>; institution: { id: string; name: string; n: number }[]; openAccess: number; pdf: number; figures: number; fullText: number; mentions: number };

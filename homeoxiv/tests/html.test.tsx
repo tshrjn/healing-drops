@@ -134,6 +134,21 @@ describe("page markup", () => {
     const page = await paperPage("9102");
     expect(page).toMatch(/Another report of this trial was retracted\.<\/strong>.*NCT09999991.*href="\/paper\/9101"/s);
     expect(page).toMatch(/<dialog.*Another report of this trial was retracted\.<\/strong> If you cite this paper, say so/s);
+    expect(page).not.toMatch(/data-star/); // and it cannot be starred, here or from its card
+    const { PaperCard } = await import("../src/components/paper-card"), { cardOf } = await import("../src/lib/card"), { NO_ACTIVITY } = await import("../src/lib/social");
+    const card = (p: Paper, starred = false) => html(<PaperCard paper={cardOf(p)} activity={{ ...NO_ACTIVITY, starred }} signedIn={false} />);
+    expect([/data-star/.test(await card(again)), /data-star/.test(await card(again, true)), /data-star/.test(await card(full))]).toEqual([false, true, true]);
+    expect(await card(again)).toContain("Linked to a retraction");
+  });
+
+  it("says next to the summary not to stop treatment, and who makes the remedies when they paid", async () => {
+    for (const id of ["9100", "9102"]) expect(await paperPage(id)).toMatch(/<section id="summary".*Do not stop or delay treatment because of a paper here\. Talk to a doctor\..*<\/section>/s);
+    const { SummaryBlock } = await import("../src/components/summary"), { Place } = await import("../src/components/details");
+    const block = await html(<SummaryBlock paper={{ ...full, funding: "Laboratoires Boiron" }} />);
+    expect(block).toMatch(/Remedy company<\/span>Boiron is named as a funder\. This is a company that makes homeopathic medicines\..*<h3[^>]*>Findings/s);
+    expect(await html(<SummaryBlock paper={full} />)).not.toContain("Remedy company");
+    const heel = { ...full, institutions: [{ id: "biologische-heilmittel-heel-gmbh", name: "Biologische Heilmittel Heel GmbH", country: "Germany" }] };
+    expect(await html(<Place paper={heel} n={0} />)).toMatch(/<\/a><span[^>]*>Remedy company<\/span>/);
   });
 
   it("shows what the check left open, and then does not call the summary checked", async () => {
@@ -185,7 +200,13 @@ describe("page markup", () => {
 
   it("offers trials to read where readers have starred nothing yet, and no filters that filter nothing", async () => {
     const page = await html(await (await import("../src/app/(home)/page")).default(search({ sort: "starred" })));
-    expect(page).toMatch(/The newest trials.*<article/s);
+    expect(page).toMatch(/The newest controlled trials.*<article/s);
+    // The line above the list says that papers under a retraction are left out, so the list below it leaves them out too.
+    for (const sort of ["starred", "trending"]) for (const shown of [await html(await (await import("../src/app/(home)/page")).default(search({ sort }))), await html(await (await import("../src/app/topic/[id]/page")).default({ ...params("respiratory-allergy"), ...search({ sort }) }))]) {
+      const list = shown.slice(shown.indexOf('id="newest-trials"'));
+      expect(list).toContain("<article");
+      expect(list).not.toMatch(/Second report fixture|Withdrawn fixture/);
+    }
     expect(page).not.toContain('name="from"');
   });
 

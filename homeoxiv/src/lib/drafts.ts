@@ -1,5 +1,5 @@
 /** Unposted comments, kept in this tab only. They come back after sign-in or a reload, and only the reader can post them. */
-export type Draft<T = unknown> = { text: string; on: T | null };
+export type Draft<T = unknown> = { text: string; on: T | null; /** Set once this text was sent, so that sending it again cannot post it twice. */ sent?: string };
 const PREFIX = "draft:";
 const name = (paperId: string, parentId?: string) => `${PREFIX}${paperId}:${parentId ?? "top"}`;
 const store = () => { try { return sessionStorage; } catch { return null; } };

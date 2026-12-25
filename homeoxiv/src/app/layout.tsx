@@ -9,7 +9,7 @@ import { Suspense } from "react";
 import { accountsOpen } from "@/auth/config";
 import { AccountButton } from "@/auth/ui";
 import { NavMenu, SignInLink } from "@/components/account";
-import { BellLink, ThemeToggle } from "@/components/client";
+import { BellLink, Landing, ThemeToggle } from "@/components/client";
 import { Palette, Shortcuts } from "@/components/palette";
 import { Progress } from "@/components/progress";
 import { HeaderSearch, PhoneSearch, SearchBox } from "@/components/search";
@@ -51,7 +51,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
     <html lang="en-GB" suppressHydrationWarning>
       <head><script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME }} /></head>
       <body className="flex min-h-dvh flex-col" data-accounts={accountsOpen ? "open" : undefined}>
-        <Suspense><Progress /></Suspense>
+        <Suspense><Progress /></Suspense><Landing />
         <a href="#main" className="btn btn-main fixed top-2 left-2 z-50 -translate-y-20 focus:translate-y-0">Skip to content</a>
         <header className="sticky top-0 z-30 border-b border-rule bg-paper">
           <div className="mx-auto flex h-14 max-w-7xl items-center gap-x-2 px-4 sm:px-6 md:gap-x-6">

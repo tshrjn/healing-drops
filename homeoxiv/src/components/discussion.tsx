@@ -6,7 +6,9 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { comment, deleteComment, editComment, hideComment, reportComment, voteComment, type Result } from "@/lib/act";
 import { BRAND } from "@/lib/brand";
 import { drafts } from "@/lib/drafts";
-import { initials, num, paperHref } from "@/lib/format";
+import { initials, NAMESAKE, num, paperHref } from "@/lib/format";
+import { tidyComment } from "@/lib/text";
+import { LongText } from "./more";
 import { CopyLink } from "./share";
 import { REASONS } from "@/lib/reports";
 import type { Thread, ThreadComment, ThreadOrder } from "@/lib/social";
@@ -39,23 +41,27 @@ function Composer({ paperId, parentId, viewer, onDone, onPosted, autoFocus }: { 
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
   const [back, setBack] = useState(false);
-  const box = useRef<HTMLTextAreaElement>(null), loaded = useRef(false);
+  const box = useRef<HTMLTextAreaElement>(null), loaded = useRef(false), sent = useRef<{ id: string; what: string } | null>(null);
   const router = useRouter();
   const leave = () => { pending.put(key); router.push(signInHref(parentId ? `#c-${parentId}` : "#discussion")); };
   const post = () => { setError(null); start(async () => {
-    const r = await comment({ paperId, parentId, body, anchor: target?.anchor, quote: target?.quote, page: target?.page }).catch(offline);
+    // One id for one text, kept with the draft: a second press or a try after a lost answer posts nothing twice, and a changed text is a new one.
+    const what = JSON.stringify([body, target?.quote]);
+    if (sent.current?.what !== what) sent.current = { id: crypto.randomUUID(), what };
+    drafts.set(paperId, parentId, { text: body, on: target, sent: sent.current.id });
+    const r = await comment({ paperId, parentId, body, draftId: sent.current.id, anchor: target?.anchor, quote: target?.quote, page: target?.page }).catch(offline);
     if (r.ok) { drafts.drop(paperId, parentId); setBody(""); setBack(false); if (!parentId) quoting.setTarget(null); onDone?.(); onPosted(r.id); return; }
     if (r.signIn) leave(); else setError(r.error);
   }); };
   // An unposted text comes back into its own box. Posting it stays the reader's choice.
   useEffect(() => {
     const d = drafts.get<Target>(paperId, parentId);
-    if (d) { setBody(d.text); setBack(true); if (!parentId && d.on) quoting.setTarget(d.on); }
+    if (d) { if (d.sent) sent.current = { id: d.sent, what: JSON.stringify([d.text, d.on?.quote]) }; setBody(d.text); setBack(true); if (!parentId && d.on) quoting.setTarget(d.on); }
     loaded.current = true;
     if (d && viewer.signedIn && pending.take(key) !== null) requestAnimationFrame(() => { openPanel("discussion"); box.current?.scrollIntoView({ block: "center" }); box.current?.focus({ preventScroll: true }); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEffect(() => { if (loaded.current && body) drafts.set(paperId, parentId, { text: body, on: target }); }, [body, target, paperId, parentId]);
+  useEffect(() => { if (loaded.current && body) drafts.set(paperId, parentId, { text: body, on: target, sent: sent.current?.what === JSON.stringify([body, target?.quote]) ? sent.current.id : undefined }); }, [body, target, paperId, parentId]);
   const write = (text: string) => { setBody(text); if (!text.trim()) { drafts.drop(paperId, parentId); setBack(false); } };
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (!viewer.signedIn) leave(); else if (body.trim()) post(); }} className="space-y-2.5">
@@ -109,13 +115,13 @@ function Item({ c: listed, showParent, paperId, viewer, inPdf, onPosted }: { c: 
     <li id={`c-${c.id}`} style={{ marginLeft: `calc(${c.depth} * var(--step))` }} className={`target:[&>div]:bg-green-soft ${c.depth ? "border-l border-rule pt-4 pl-3 sm:pl-5" : "pt-5"}`}>
       <div className="rounded-lg">
         {c.replyTo !== undefined && <p className={showParent ? "mb-1 text-sm text-muted" : "sr-only"}>Reply to {c.replyTo ?? "a removed comment"}</p>}
-        <div className="flex items-center gap-2 text-sm">
-          {c.author ? <><span aria-hidden className="grid size-7 place-items-center rounded-full bg-green-soft text-[0.6875rem] font-bold text-green">{initials(c.author.name)}</span><Link href={`/u/${c.author.handle}`} className="font-semibold hover:underline">{c.author.name}</Link>{c.author.staff && <span className="chip text-[0.8125rem]">{BRAND.name} staff</span>}</> : <span className="text-muted italic">{c.removed === "deleted" ? "Deleted" : c.removed ? "Hidden" : "Former member"}</span>}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+          {c.author ? <><span aria-hidden className="grid size-7 place-items-center rounded-full bg-green-soft text-[0.6875rem] font-bold text-green">{initials(c.author.name)}</span><Link href={`/u/${c.author.handle}`} className="min-w-0 font-semibold break-words hover:underline">{c.author.name}</Link><span className="min-w-0 text-muted break-all">@{c.author.handle}</span>{c.author.namesake && <span className="chip text-[0.8125rem]">{NAMESAKE}</span>}{c.author.staff && <span className="chip text-[0.8125rem]">{BRAND.name} staff</span>}</> : <span className="text-muted italic">{c.removed === "deleted" ? "Deleted" : c.removed ? "Hidden" : "Former member"}</span>}
           <span className="text-muted"><Ago iso={c.createdAt} />{c.editedAt && ", edited"}</span>
         </div>
         {c.quote && c.anchor && <button type="button" onClick={jump} className="mt-2 block w-full rounded-lg bg-sunk px-3 py-2 text-left text-sm hover:bg-green-soft"><span className="font-semibold">{source(c)}</span><span className="line-clamp-2 font-read text-base text-soft">{c.quote}</span></button>}
-        {mode === "edit" ? <form className="mt-2 space-y-2" onSubmit={(e) => { e.preventDefault(); run(() => editComment({ id: c.id, body: text }), { body: text.trim(), editedAt: new Date().toISOString() }); }}><textarea aria-label="Edit your comment" className="field" rows={3} maxLength={5000} value={text} onChange={(e) => setText(e.target.value)} /><div className="flex gap-2"><button className="btn btn-main" disabled={busy || !text.trim()}>Save</button><button type="button" className="btn" onClick={() => { setText(c.body); setMode("read"); }}>Cancel</button></div></form>
-          : <p className="mt-1.5 max-w-[70ch] whitespace-pre-wrap break-words">{c.removed ? <span className="text-muted italic">{c.removed === "deleted" ? "The writer deleted this comment." : "A moderator hid this comment."}</span> : c.body}</p>}
+        {mode === "edit" ? <form className="mt-2 space-y-2" onSubmit={(e) => { e.preventDefault(); run(() => editComment({ id: c.id, body: text }), { body: tidyComment(text), editedAt: new Date().toISOString() }); }}><textarea aria-label="Edit your comment" className="field" rows={3} maxLength={5000} value={text} onChange={(e) => setText(e.target.value)} /><div className="flex gap-2"><button className="btn btn-main" disabled={busy || !text.trim()}>Save</button><button type="button" className="btn" onClick={() => { setText(c.body); setMode("read"); }}>Cancel</button></div></form>
+          : c.removed ? <p className="mt-1.5 text-muted italic">{c.removed === "deleted" ? "The writer deleted this comment." : "A moderator hid this comment."}</p> : <LongText key={c.body} text={c.body} className="mt-1.5 max-w-[70ch]" />}
         {viewer.open && !c.removed && mode !== "edit" && <div className="-ml-2 flex flex-wrap items-center text-sm">
           {c.mine ? votes > 0 && <span className="quiet"><Star size={14} aria-hidden /><span aria-label={`${votes} found this helpful`}>{votes}</span></span>
             : <button type="button" className={`quiet ${voted ? "text-green" : ""}`} aria-pressed={voted} disabled={busy} aria-label={`Helpful. ${votes} so far.`} onClick={() => { const on = !voted; setVoted(on); start(async () => { const r = await voteComment({ id: c.id, on }).catch(offline); if (!r.ok) { setVoted(!on); if (r.signIn) router.push(signInHref("#discussion")); else setMessage(r.error); } }); }}><Star size={14} aria-hidden fill={voted ? "currentColor" : "none"} />Helpful {votes > 0 && votes}</button>}

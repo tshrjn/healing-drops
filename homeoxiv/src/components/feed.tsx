@@ -51,7 +51,7 @@ export async function Feed({ path, state, fallback, scope, empty, listed }: Prop
   const pages = Math.ceil(total / PAGE_SIZE);
   // Where readers have done nothing yet, there is still something to read.
   const quiet = !total && !narrows(state, {}) && !filtersOn(state) && state.sort !== "following";
-  const [trials, ever] = quiet ? await Promise.all([catalog.list({ sort: "new", study: TRIALS, about: true, pageSize: 5, ...scope }), state.sort === "trending" ? catalog.list({ sort: "starred", pageSize: 1, ...scope }).then((r) => r.total) : 0]) : [null, 0];
+  const [trials, ever] = quiet ? await Promise.all([catalog.list({ sort: "new", study: TRIALS, about: true, sound: true, pageSize: 5, ...scope }), state.sort === "trending" ? catalog.list({ sort: "starred", pageSize: 1, ...scope }).then((r) => r.total) : 0]) : [null, 0];
   const tried = trials && await activityOf(db, me?.id, trials.items.map((p) => p.id));
   const tabs = [
     ...(state.q ? [{ sort: "relevance", label: "Best match" } as (typeof TABS)[number]] : []),
@@ -105,7 +105,7 @@ export async function Feed({ path, state, fallback, scope, empty, listed }: Prop
         : state.sort === "starred" ? "No paper has been starred yet by an account more than a day old."
         : empty ?? "No papers here yet."
       }</div>}
-      {quiet && trials && trials.items.length > 0 && <section aria-labelledby="newest-trials"><div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-rule pb-2"><h2 id="newest-trials" className="font-display text-xl font-semibold">The newest trials</h2><Link className="link text-sm" href={href({ sort: "new", study: TRIALS })}>All {num(trials.total)}</Link></div>
+      {quiet && trials && trials.items.length > 0 && <section aria-labelledby="newest-trials"><div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-rule pb-2"><h2 id="newest-trials" className="font-display text-xl font-semibold">The newest controlled trials</h2><Link className="link text-sm" href={href({ sort: "new", study: TRIALS })}>All trials</Link></div>
         {trials.items.map((p) => <PaperCard key={p.id} paper={p} activity={tried?.get(p.id)} signedIn={!!me} />)}
       </section>}
       {state.sort === "following" && accountsOpen && !scope && <PeopleToFollow className="mt-8 max-w-xl" />}

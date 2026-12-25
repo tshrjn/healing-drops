@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { fullTextHash, sourceHash } from "./store";
-import { checkSummary, OLDEST_PROMPT, PROMPT_VERSION, sourceText, SummarySchema, SYSTEM, type Draft } from "./summary";
+import { checkSummary, contradictsRecord, OLDEST_PROMPT, PROMPT_VERSION, sourceText, SummarySchema, SYSTEM, type Draft } from "./summary";
 import type { Paper, Summary } from "./types";
 
 /*
@@ -9,7 +9,7 @@ import type { Paper, Summary } from "./types";
  */
 export const CHECK_MODEL = "claude-opus-5-5";
 /** Raise this when the questions below change. */
-export const CHECK_VERSION = 3;
+export const CHECK_VERSION = 4;
 /** Checks from this version on still count. */
 const OLDEST_CHECK = 2;
 /** A checked summary that needs no new one, as long as the paper stays the same. */
@@ -76,6 +76,7 @@ Compare each numbered statement with the source text, and only with it. Read the
 - Do not object to style, to wording that means the same, or to something left out that would not change how a reader understands the study. A summary is short and leaves most things out.
 - Raise each problem once, at the statement it concerns. Answer yes to a question at the end only for something that would leave a reader with a wrong idea and that no single statement covers, or that shows in several of them.
 - Judge benefit and lack of benefit by the same standard, and compare the balance of the summary with that of the paper.
+- Lines on funding and on conflicts of interest may stand before the abstract. They are part of the source. A statement that the paper does not say who paid, or names no conflicts, is not supported when such a line says it, also when it says that there was none.
 - The tables, figures and supplements of a paper are not in the source. If the source points to one of them for something, a statement that the paper does not report it is missing-context, because it may stand there.
 - A statistic that cannot be right, such as a p-value that does not fit the number of people, is missing-context when the summary repeats it without a remark, even if the source prints it.
 - Quote exactly, and only from the source, never from the summary. Every quoted passage is searched for in the source, and a check with a passage that is not there, or that is only a word or two, is thrown away. If the source does not name something that the summary names, such as the type of study, quote the passage that shows it.
@@ -168,7 +169,11 @@ const sound = (objections: Objection[]) => !objections.some((o) => o.serious);
  */
 export async function summarise(p: Paper, fullText: string | null, ask: Ask, { writer, checker }: { writer: string; checker: string }): Promise<Result> {
   const source = sourceText(p, fullText);
-  const write = (note: string) => twice((again) => ask(writeRequest(source, writer, [note, again].filter(Boolean).join("\n\n"))), (reply) => checkSummary(parseReply(reply)));
+  const write = (note: string) => twice((again) => ask(writeRequest(source, writer, [note, again].filter(Boolean).join("\n\n"))), (reply) => {
+    const s = checkSummary(parseReply(reply)), unsaid = contradictsRecord(s, p);
+    if (unsaid) throw new Error(`it says that the paper does not state its ${unsaid}, but the source does. Use what stands there, or leave it out`);
+    return s;
+  });
   const done = (s: Draft, objections: Objection[], rewritten: boolean): Summary => {
     const at = new Date().toISOString();
     return { ...s, basis: fullText ? "full-text" : "abstract", model: writer, promptVersion: PROMPT_VERSION, sourceHash: sourceHash(p), fullTextHash: fullTextHash(fullText), generatedAt: at,

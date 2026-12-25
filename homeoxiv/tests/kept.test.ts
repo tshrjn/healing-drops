@@ -1,0 +1,51 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Db } from "../src/db";
+import type { Catalog, ListQuery } from "../src/lib/catalog/types";
+
+// Stands in for the store of Next, which works only inside it: it keeps what was returned, and nothing that failed.
+const store = vi.hoisted(() => new Map<string, unknown>());
+vi.mock("next/cache", () => ({ unstable_cache: (run: () => Promise<unknown>, key: string[]) => async () => { const k = key.join("|"); if (!store.has(k)) store.set(k, JSON.parse(JSON.stringify(await run()))); return store.get(k); } }));
+const { kept, keepList } = await import("../src/lib/catalog");
+
+const loads = { select: () => ({ from: () => ({ orderBy: () => ({ limit: async () => [{ id: 7 }] }) }) }) } as unknown as Db;
+const asked: string[] = [];
+const says = <T,>(name: string, found: (x: string) => T) => async (x: unknown) => { asked.push(name); return found(typeof x === "string" ? x : ((x as ListQuery).q ?? "")); };
+const fake = {
+  get: says("get", (id) => (id === "real" ? { id } : null)), author: says("author", (id) => (id === "real" ? { id } : null)), institution: says("institution", (id) => (id === "real" ? { id } : null)),
+  list: says("list", (q) => ({ items: q === "nothing" ? [] : [{ id: "1" }], total: 1, last: 0 })), facets: says("facets", () => ({ pdf: 3 })),
+  authors: says("authors", () => ({ items: [{ id: "a" }], total: 1 })), institutions: says("institutions", () => ({ items: [], total: 0 })),
+} as unknown as Catalog;
+const missing = new Proxy(fake, { get: (t, k) => t[k as keyof Catalog] ?? (async () => null), ownKeys: () => Reflect.ownKeys(fake) });
+
+describe("what the site keeps between visits", () => {
+  let c: Catalog;
+  const times = (n: string) => asked.filter((a) => a === n).length;
+  beforeEach(() => { store.clear(); asked.length = 0; c = kept(missing, loads); });
+
+  it("keeps a page that exists, and leaves nothing behind for one that does not", async () => {
+    for (let i = 0; i < 3; i++) expect(await c.get("real")).toEqual({ id: "real" });
+    expect([times("get"), store.size]).toEqual([1, 1]);
+    for (let i = 0; i < 300; i++) { expect(await c.get(`junk${i}`)).toBeNull(); expect(await c.author(`junk${i}`)).toBeNull(); }
+    for (let i = 0; i < 300; i++) { await c.list({ sort: "new", institution: `junk${i}` }); await c.facets({ sort: "new", author: `junk${i}` }); }
+    expect(store.size).toBe(1);
+  });
+  it("keeps the lists that many people open, and not every mix of filters", () => {
+    const keep = (q: Partial<ListQuery>) => keepList({ sort: "new", about: true, page: 2, ...q });
+    for (const q of [{}, { topic: ["skin"] }, { topic: ["skin"], study: ["rct" as const] }, { institution: "x" }, { pdf: true, sort: "cited" as const }]) expect(keep(q), JSON.stringify(q)).toBe("load");
+    for (const q of [{ from: 1900 }, { to: 1999 }, { topic: ["a", "b", "c"] }, { topic: ["a"], pdf: true, fullText: true }, { institution: "x", topic: ["skin"] }, { sort: "starred" as const }, { sort: "trending" as const }, { discussed: true }]) expect(keep(q), JSON.stringify(q)).toBe("no");
+    expect(keep({ q: "asthma", topic: ["a", "b", "c"] })).toBe("minute");
+  });
+  it("holds a search for a minute, and only the last 200", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const ask = (q: string) => c.list({ sort: "relevance", q });
+    await Promise.all([ask("asthma"), ask("asthma")]); await ask("asthma");
+    expect([times("list"), store.size]).toEqual([1, 0]);
+    vi.advanceTimersByTime(61_000);
+    await ask("asthma");
+    expect(times("list")).toBe(2);
+    for (let i = 0; i < 200; i++) await ask(`word ${i}`);
+    await ask("asthma");
+    expect(times("list")).toBe(203);
+    vi.useRealTimers();
+  });
+});

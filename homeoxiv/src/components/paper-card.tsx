@@ -4,7 +4,7 @@ import type { Card } from "@/lib/catalog";
 import type { Term } from "@/lib/find";
 import { authorHref, day, institutionHref, num, paperHref, plural, shortJournal } from "@/lib/format";
 import { NO_ACTIVITY, type Activity } from "@/lib/social";
-import { CAVEATS, isPlain, OUTCOMES, studyLabel, TOPIC_BY_ID, type Caveat, type Outcome } from "@/lib/taxonomy";
+import { CAVEATS, isPlain, OUTCOMES, studyLabel, TOPIC_BY_ID, underRetraction, type Caveat, type Outcome } from "@/lib/taxonomy";
 import type { Paper } from "@/lib/types";
 import { StarButton } from "./client";
 import { StudyTag } from "./cover";
@@ -60,7 +60,7 @@ export function PaperCard({ paper: p, activity = NO_ACTIVITY, signedIn, terms }:
           {p.authors.length > 0 && <span className="max-sm:block max-sm:truncate max-sm:-mb-3 max-sm:pb-3">{p.authors.map((a, i) => <span key={a.id}>{i > 0 && ", "}<Link href={authorHref(a.id)} className="name py-1 max-sm:pb-3"><Marked text={a.name} terms={terms} /></Link></span>)}{more > 0 && ` +${num(more)}`}</span>}
         </p>
         <div className="relative z-[1] -mb-1.5 -ml-2 flex max-sm:mt-2 shrink-0 items-center gap-x-0.5 text-[0.8125rem] text-muted sm:mb-0">
-          {(!p.isRetracted || activity.starred) && <StarButton id={p.id} count={activity.stars} initial={activity.starred} signedIn={signedIn} />}
+          {(!underRetraction(p) || activity.starred) && <StarButton id={p.id} count={activity.stars} initial={activity.starred} signedIn={signedIn} />}
           <Link href={`${href}#discussion`} data-discuss className="quiet" aria-label={activity.comments ? `Discussion, ${plural(activity.comments, "comment")}` : "Comment"}><MessageSquare size={15} aria-hidden />{activity.comments > 0 && <span className="tabular-nums">{num(activity.comments)}</span>}</Link>
           <CiteMenu small id={p.id} retracted={p.isRetracted} trial={!!p.retractedTrial} />
           <CopyLink path={href} />

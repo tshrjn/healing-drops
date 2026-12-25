@@ -1,9 +1,8 @@
-import { createHmac } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { headers } from "next/headers";
 import { db, type Db } from "../db";
 import { signInLimits } from "../db/schema";
-import { neon } from "./neon";
+import { keyed } from "./keyed";
 
 /**
  * How many tries in how many minutes. The first of each pair is for one email address, or one address from one place, and stops
@@ -12,13 +11,16 @@ import { neon } from "./neon";
 const LIMITS = { "sign-in": [10, 15], "sign-in-place": [60, 15], code: [5, 60], "code-place": [30, 60], unconfirmed: [5, 60] } as const satisfies Record<string, readonly [number, number]>;
 type Action = keyof typeof LIMITS;
 
-/** The network address of the request. On Vercel the platform sets this header itself. A home often has a whole /64 of IPv6. */
+/**
+ * The network address of the request, from the header that Vercel sets itself and a visitor cannot. Anyone can write the first
+ * address of x-forwarded-for, so it is not read. Without an address only the count for each email holds. A home often has a whole /64 of IPv6.
+ */
 async function place(): Promise<string | null> {
-  const h = await headers(), ip = (h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0])?.trim();
+  const ip = (await headers()).get("x-real-ip")?.trim();
   return ip ? (ip.includes(":") && !ip.includes(".") ? ip.split(":").slice(0, 4).join(":") : ip) : null;
 }
-/** Neither address is stored. Without the site's own secret the hash cannot be matched to one. */
-const hashed = (s: string) => createHmac("sha256", `limits:${neon?.cookieSecret}`).update(s).digest("base64url");
+/** Neither address is stored. */
+const hashed = (s: string) => keyed("limits", s);
 
 const row = (action: Action, who: string) => and(eq(signInLimits.key, hashed(who)), eq(signInLimits.action, action));
 /** If the count cannot be kept, sign-in still works: the provider has limits of its own. */

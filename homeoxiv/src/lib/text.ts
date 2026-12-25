@@ -10,6 +10,12 @@ export function decode(s: string): string {
   });
 }
 
+/** Characters that take part in no text a reader can see, some of which are letters by name only. */
+const UNSEEN = /[\s\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{M}\u115f\u1160\u2800\u3164\uffa0]/gu;
+const blank = (s: string) => !s.replace(UNSEEN, "");
+/** A comment as it is kept: at most one empty line in a row, none at either end, and nothing at all when a reader would see nothing. */
+export const tidyComment = (raw: string) => (blank(raw) ? "" : raw.replace(/\r\n?|[\u2028\u2029\v\f]/g, "\n").split("\n").map((l) => (blank(l) ? "" : l.trimEnd())).filter((l, i, all) => l || (i > 0 && all[i - 1])).join("\n").trim());
+
 /**
  * Plain text from source HTML. Only real tags are removed, so "p < 0.05 and n > 30" survives.
  * Tags are stripped before decoding, then once more, because sources sometimes escape their markup.

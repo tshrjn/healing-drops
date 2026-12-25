@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { catalog, type PeopleQuery } from "@/lib/catalog";
 import { authorHref, initials, institutionHref, num, plural } from "@/lib/format";
 import type { AuthorEntry, InstitutionEntry } from "@/lib/people";
-import { REMEDY_COMPANIES } from "@/lib/remedy-companies";
+import { CompanyChip } from "./details";
 import { followsOf } from "@/lib/social";
 import { TOPIC_BY_ID } from "@/lib/taxonomy";
 import type { Term } from "@/lib/find";
@@ -41,7 +41,7 @@ export const CITED = "Ordered by the citations of their papers on homeopathy her
 const cited = (n: number | undefined) => n !== undefined && <>{plural(n, "citation")}, </>;
 
 export const PlaceRows = ({ places, following, signedIn, terms, className = "" }: { places: InstitutionEntry[]; following: string[]; signedIn: boolean; terms?: Term[]; className?: string }) => <ul className={className}>{places.map((i) => <li key={i.id} className="flex items-center gap-3 border-t border-rule py-2.5">
-  <div className="min-w-0 flex-1"><Link href={institutionHref(i.id)} className="name -my-1 inline-block py-1 font-semibold pointer-coarse:-mt-3 pointer-coarse:-mb-4 pointer-coarse:pt-3 pointer-coarse:pb-4"><Marked text={i.name} terms={terms} /></Link><p className="text-[0.8125rem] text-muted">{i.country && !i.name.includes(i.country) && `${i.country}, `}{cited(i.citations)}{plural(i.paperCount, "paper")}{REMEDY_COMPANIES[i.id] && <span className="chip ml-2">Remedy company</span>}</p></div>
+  <div className="min-w-0 flex-1"><Link href={institutionHref(i.id)} className="name -my-1 inline-block py-1 font-semibold pointer-coarse:-mt-3 pointer-coarse:-mb-4 pointer-coarse:pt-3 pointer-coarse:pb-4"><Marked text={i.name} terms={terms} /></Link><p className="text-[0.8125rem] text-muted">{i.country && !i.name.includes(i.country) && `${i.country}, `}{cited(i.citations)}{plural(i.paperCount, "paper")}<CompanyChip id={i.id} /></p></div>
   <FollowButton quiet kind="institution" id={i.id} name={i.name} initial={following.includes(i.id)} signedIn={signedIn} />
 </li>)}</ul>;
 

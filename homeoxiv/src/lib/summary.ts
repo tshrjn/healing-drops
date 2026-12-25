@@ -5,7 +5,7 @@ import type { Paper, StudyType, Summary } from "./types";
 /** Writes the summaries. Another model checks them: see factcheck.ts. */
 export const SUMMARY_MODEL = "claude-sonnet-5-6";
 /** Raise this when the prompt changes. */
-export const PROMPT_VERSION = 8;
+export const PROMPT_VERSION = 9;
 /** Checked summaries written from this version on still stand, and `summarize` leaves them alone. Raise it only to have the older ones written again. */
 export const OLDEST_PROMPT = 6;
 
@@ -47,6 +47,7 @@ Rules:
 - If the abstract and the full text disagree on a number or a result, give the full text's and mention the difference in the limitations.
 - For a review, count each study once, even when several pooled analyses share it, and say when a figure rests on only one or two studies.
 - If the groups also differed in other treatment, or everyone had another treatment at the same time, put that first in the limitations. Mention it when a maker of the product paid for the study or employed an author.
+- Lines on funding and on conflicts of interest may stand before the abstract. They are the paper's own statements and part of the source. Never write that the paper, or its abstract, does not state funding or conflicts when such a line gives them, also when it says that there was none.
 - Credit the authors only with statements they make. A limitation you add yourself is written as a plain fact about the design, without "the authors note".
 - If the source says this paper, or the trial it analyses, was retracted or had a notice of concern, say so in the tldr.
 - When a field allows null and the source gives nothing for it, return null itself, not the word "null" or "not stated".
@@ -64,6 +65,7 @@ export function sourceText(p: Paper, fullText: string | null): string {
     `Title: ${p.title}`, `Journal: ${p.journal} (${p.publishedAt.slice(0, 4)})`,
     p.isRetracted ? "Status: this paper has been RETRACTED. Say so in the tldr." : "",
     p.isPreprint ? "Status: preprint, not peer reviewed. List this as a limitation." : "",
+    p.funding ? `Funding, as the paper states it: ${p.funding}` : "", p.conflicts ? `Conflicts of interest, as the paper states them: ${p.conflicts}` : "",
     `<abstract>\n${abstract}\n</abstract>`,
     fullText ? `The full text below comes without its tables, figures and supplements.\n<full_text>\n${fullText}\n</full_text>` : "Only the abstract is available.",
   ].filter(Boolean).join("\n\n");
@@ -103,6 +105,26 @@ const ATTRIBUTED = /\b(authors?|report(s|ed|ing)?|(study|trial|review|analysis|s
 /** Talk about our copy of a paper. A reader would take it for a fault of the paper. "The abstract does not state" is fair. */
 const OUR_COPY = /\bsource text\b|\b(supplied|provided) (source|text|copy|excerpt)\b|\bth(e|is) (source|text|copy|excerpt) (that (was|is) )?(supplied|provided|given)\b(?! (to|by)\b)|\bthe source (is|has|does|did|gives|names|says|states|refers|reports|describes|lists|mentions|only)\b|\b(in|by|from) th(e|is) source(?=\s*([.,;:)]|$))/i;
 export const aboutOurCopy = (text: string) => text.match(OUR_COPY)?.[0] ?? null;
+
+const PAID = "(?:who (?:had )?(?:funded|paid|sponsored|financed)|how (?:it|the \\w+) (?:was|were) (?:funded|paid|financed)|funding(?!-)|funders?|sponsors?(?:hip)?(?! and)|source of (?:funds|money))", TIES = "(?:(?:conflicts?|declarations?) of interests?|competing interests?)";
+const TELL = "(?:stat|giv|report|nam|say|said|describ|mention|specif|disclos|indicat|declar|list|show|includ|kn[oe]w|check|clear|availab|information|detail)\\w*";
+/** A sentence that says that the paper is silent on this. "Three trials did not report their funding" and "the maker did not fund it" are something else. */
+const silentOn = (what: string) => new RegExp([
+  `\\b(?:not|nor|cannot|never|without|no)\\b[^.;]*?\\b${TELL}\\b(?!(?: that)? (?:they|there) )[^.;]*?\\b${what}`, // does not state the dose or who funded it
+  `\\b(?:gives?|reports?|provides?|contains?|has|with) no\\b[^.;]*?(?:,|\\bor\\b|\\band\\b|\\bon\\b|\\babout\\b)[^.;]*?\\b${what}`, // gives no effect sizes or funding source
+  `\\b${what}[^.;]*?\\b(?:not|never|cannot be)\\s+(?:be |been )?${TELL}\\b`, `\\b${what}[^.;]*?\\b(?:is|are|remains?) (?:unknown|unclear|unstated)\\b`, // details such as funding are not known
+].join("|"), "i");
+const NO_FUNDING = silentOn(PAID), NO_TIES = silentOn(TIES);
+/** Other people's funding, such as that of the trials in a review, or authors who say that they have no ties. */
+const OF_OTHERS = /\btheir (?:own )?(?:funding|funders?|sponsors?)\b|\b(?:trials|studies|reviews|articles|of (?:them|these|those))\b[^.;]*?\b(?:did|do) not\b|\bauthors? (?:do|did|does) not (?:report|declare|state|disclose) (?:any|a)\b/i;
+const STUDY_PAID = /\b(?:study|trial|work|research|paper|project|analysis|studie|[ée]tude|estudio)\b[^.;]*?\b(?:funded|financed|sponsored|paid for|finanziert|gef[öo]rdert|financ[ée]+e?|financiad[oa])\b/i;
+/** What the summary calls unstated although the paper's record has it. Null when it does no such thing. */
+export function contradictsRecord(s: Draft, p: Pick<Paper, "funding" | "conflicts">): "funding" | "conflicts of interest" | null {
+  const parts = [s.tldr, s.studyDesign, s.question, s.methods, s.findings, ...s.limitations].flatMap((x) => x.split(/(?<=[.;])\s+/)).filter((x) => !OF_OTHERS.test(x));
+  // Who paid sometimes stands among the conflicts, and nowhere else.
+  const paid = p.funding || STUDY_PAID.test(p.conflicts ?? "");
+  return paid && parts.some((x) => NO_FUNDING.test(x)) ? "funding" : p.conflicts && parts.some((x) => NO_TIES.test(x)) ? "conflicts of interest" : null;
+}
 
 /** Cleans one model reply. Throws when it breaks a rule that readers depend on, so the paper is tried again. */
 export function checkSummary(raw: unknown): Draft {

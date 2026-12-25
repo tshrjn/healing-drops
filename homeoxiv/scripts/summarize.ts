@@ -15,7 +15,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { CHECK_MODEL, CHECK_VERSION, stillStands, summarise, type Objection } from "../src/lib/factcheck";
 import { fullTextHash, readPapers, sourceHash, writePapers } from "../src/lib/store";
-import { canSummarize, canUseFullText, PROMPT_VERSION, SUMMARY_MODEL } from "../src/lib/summary";
+import { canSummarize, canUseFullText, contradictsRecord, PROMPT_VERSION, SUMMARY_MODEL } from "../src/lib/summary";
 import type { Paper } from "../src/lib/types";
 import { viaBatches, viaCommand } from "./ask";
 
@@ -30,10 +30,10 @@ const papers = readPapers(args.file);
 const log: Record<string, Entry> = existsSync(args.log) ? JSON.parse(readFileSync(args.log, "utf8")) : {};
 const fullText = (p: Paper) => (canUseFullText(p) && existsSync(`.cache/fulltext/${p.id}.txt`) ? readFileSync(`.cache/fulltext/${p.id}.txt`, "utf8") : null);
 
-/** Done already: it has a checked summary of this source, or these models have tried and it was left out. */
+/** Done already: it has a checked summary of this source that does not deny what the paper's record says, or these models have tried and it was left out. */
 function settled(p: Paper): boolean {
   const s = p.summary, now = fullTextHash(fullText(p));
-  if (stillStands(s) && (!now || s!.fullTextHash === now)) return true;
+  if (stillStands(s) && !contradictsRecord(s!, p) && (!now || s!.fullTextHash === now)) return true;
   const e = log[p.id];
   return e?.result === "left out" && e.writer === args.writer && e.checker === args.checker && e.promptVersion === PROMPT_VERSION && e.checkVersion === CHECK_VERSION && e.sourceHash === sourceHash(p) && e.fullTextHash === now;
 }
@@ -51,8 +51,8 @@ await run(todo.map((p) => async (ask) => {
   const text = fullText(p);
   try {
     const { summary, rounds } = await summarise(p, text, ask, { writer: args.writer, checker: args.checker });
-    // A redo that fails must not take away a summary that was checked and still stands.
-    const kept = !summary && stillStands(p.summary) && p.summary!.sourceHash === sourceHash(p);
+    // A redo that fails must not take away a summary that was checked and still stands. One that denies what the record says does not.
+    const kept = !summary && stillStands(p.summary) && !contradictsRecord(p.summary!, p) && p.summary!.sourceHash === sourceHash(p);
     if (!kept) p.summary = summary;
     if (text) p.fullTextHash = fullTextHash(text);
     const result = kept ? "earlier one kept" : !summary ? "left out" : summary.check!.rewritten ? "passed after a rewrite" : "passed";

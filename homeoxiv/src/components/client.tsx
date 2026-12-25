@@ -131,6 +131,28 @@ export function ThemeToggle({ row }: { /** A line of the phone menu. */ row?: bo
 
 export const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
+/**
+ * Goes to the part of the page that the address names after the #. The browser does that by itself only if the part is laid out
+ * by the time the page has loaded, and the page arrives in two pieces, of which the second is hidden for a few frames.
+ * A page that is loaded again stays where it was.
+ */
+export function Landing() {
+  useEffect(() => {
+    if (!location.hash || (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.type !== "navigate") return;
+    const until = performance.now() + 3000;
+    let frame = 0;
+    const land = () => {
+      if (scrollY) return;
+      const part = document.getElementById(location.hash.slice(1));
+      if (part?.getClientRects().length) part.scrollIntoView();
+      else if (performance.now() < until) frame = requestAnimationFrame(land);
+    };
+    land();
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return null;
+}
+
 export function BellLink({ unread }: { unread: number }) {
   return <Link href="/notifications" className="quiet relative px-2.5" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}><Bell size={18} aria-hidden />{unread > 0 && <span className="absolute top-0 right-0 grid min-w-4.5 place-items-center rounded-full bg-green px-1 text-[0.6875rem] leading-4.5 font-bold text-on-green">{unread > 99 ? "99+" : unread}</span>}</Link>;
 }

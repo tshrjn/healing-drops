@@ -6,33 +6,68 @@ import { loads } from "../../db/schema";
 import { readPapers } from "../store";
 import { memoryCatalog } from "./memory";
 import { postgresCatalog } from "./postgres";
-import type { Catalog } from "./types";
+import type { Catalog, ListQuery } from "./types";
 
 export * from "./types";
 
-const CHECK_EVERY = 30_000;
+const CHECK_EVERY = 30_000, SEARCH_FOR = 60_000, SEARCHES = 200;
+/** Found nothing. Thrown inside the store, which keeps no failure, so that made-up addresses and filters leave nothing behind. */
+class Nothing extends Error { constructor(readonly found: unknown) { super("nothing found"); } }
+const isNothing = (r: unknown) => r == null || (typeof r === "object" && "items" in r && Array.isArray(r.items) && !r.items.length);
+
+/** Kept until the next load, for a minute in this server's own memory, or not at all. */
+type Keep = "load" | "minute" | "no";
+/**
+ * Every mix of filters is an address of its own, and there are millions. So a list is kept only when it is one that many people open:
+ * with two choices at most, one person's or one place's papers with none, and never a range of years, which people type by hand.
+ */
+export function keepList(q: ListQuery): Keep {
+  if (q.follows || q.discussed || q.sort === "starred" || q.sort === "trending" || (q.pageSize ?? 0) > 50) return "no";
+  if (q.q) return "minute";
+  const choices = [...(q.topic ?? []), ...(q.study ?? []), q.outcome, q.openAccess, q.pdf, q.figures, q.fullText].filter(Boolean).length;
+  return q.from || q.to || choices > (q.author || q.institution ? 0 : 2) ? "no" : "load";
+}
+/** What people type into a search box is held for a minute, so that a second page or a step back is quick. It is written nowhere. */
+const keepSearch = (o: { q?: string; ids?: string[] }): Keep => (o.ids ? "no" : o.q ? "minute" : "load");
+
 /**
  * Keeps what the catalogue answers, for every visitor and every server, until the next load. The number of the last load is
  * part of each key and is looked up at most twice a minute, so new papers show within half a minute and nothing has to be
- * cleared by hand. Stars and comments are never kept, nor lists sorted by them, nor what people type into the search box.
+ * cleared by hand. Stars and comments are never kept, nor lists sorted by them.
  */
-function kept(c: Catalog, on: Db): Catalog {
+export function kept(c: Catalog, on: Db): Catalog {
   let last: { at: number; load: Promise<number | null> } | undefined;
   const load = () => {
     if (!last || Date.now() - last.at > CHECK_EVERY) last = { at: Date.now(), load: on.select({ id: loads.id }).from(loads).orderBy(desc(loads.id)).limit(1).then(([r]) => r?.id ?? null, () => null) };
     return last.load;
   };
-  const keep = <A extends unknown[], R>(name: string, run: (...a: A) => Promise<R>, unless?: (...a: A) => unknown, key: (...a: A) => unknown = (...a) => a) => async (...a: A): Promise<R> => {
-    const n = unless?.(...a) ? null : await load();
-    // The build is part of the key too, because a new version may want other fields.
-    return n === null ? run(...a) : unstable_cache(() => run(...a), ["catalogue", process.env.BUILD_STAMP ?? "", String(n), name, JSON.stringify(key(...a))], { revalidate: 86_400 })();
+  const searches = new Map<string, { at: number; found: Promise<unknown> }>();
+  const forMinute = <R>(key: string, run: () => Promise<R>): Promise<R> => {
+    const there = searches.get(key);
+    if (there && Date.now() - there.at < SEARCH_FOR) return there.found as Promise<R>;
+    const found = run();
+    searches.delete(key); searches.set(key, { at: Date.now(), found });
+    // The oldest goes first, because a map remembers the order in which it was filled.
+    if (searches.size > SEARCHES) searches.delete(searches.keys().next().value!);
+    found.catch(() => searches.delete(key));
+    return found;
   };
-  const live = (q: Parameters<Catalog["list"]>[0]) => q.q || q.follows || q.discussed || q.sort === "starred" || q.sort === "trending";
+  const keep = <A extends unknown[], R>(name: string, run: (...a: A) => Promise<R>, how: (...a: A) => Keep | Promise<Keep> = () => "load", key: (...a: A) => unknown = (...a) => a) => async (...a: A): Promise<R> => {
+    const wanted = await how(...a), n = wanted === "no" ? null : await load();
+    if (n === null) return run(...a);
+    const as = [String(n), name, JSON.stringify(key(...a))];
+    if (wanted === "minute") return forMinute(as.join(" "), () => run(...a));
+    // The build is part of the key too, because a new version may want other fields.
+    return unstable_cache(async () => { const r = await run(...a); if (isNothing(r)) throw new Nothing(r); return r; }, ["catalogue", process.env.BUILD_STAMP ?? "", ...as], { revalidate: 86_400 })().catch((e) => { if (e instanceof Nothing) return e.found as R; throw e; });
+  };
+  const author = keep("author", c.author), institution = keep("institution", c.institution);
+  /** An address can name a person or place that does not exist, and its list still has counts for the other filters. */
+  const list = async (q: ListQuery): Promise<Keep> => { const how = keepList(q); return how === "load" && ((q.institution && !(await institution(q.institution))) || (q.author && !(await author(q.author)))) ? "no" : how; };
   return {
-    ...c,
-    list: keep("list", c.list, live), facets: keep("facets", c.facets, live), get: keep("get", c.get), related: keep("related", c.related, undefined, (p, n) => [p.id, n]),
-    author: keep("author", c.author), institution: keep("institution", c.institution), partners: keep("partners", c.partners), years: keep("years", c.years), retracted: keep("retracted", c.retracted), authorsAt: keep("authorsAt", c.authorsAt),
-    authors: keep("authors", c.authors, (o) => o.q || o.ids), institutions: keep("institutions", c.institutions, (o) => o.q || o.ids),
+    ...c, author, institution,
+    list: keep("list", c.list, list), facets: keep("facets", c.facets, list), get: keep("get", c.get), related: keep("related", c.related, undefined, (p, n) => [p.id, n]),
+    partners: keep("partners", c.partners), years: keep("years", c.years), retracted: keep("retracted", c.retracted), authorsAt: keep("authorsAt", c.authorsAt),
+    authors: keep("authors", c.authors, keepSearch), institutions: keep("institutions", c.institutions, keepSearch),
     stats: keep("stats", c.stats), vocabulary: keep("vocabulary", c.vocabulary), ids: keep("ids", c.ids),
   };
 }

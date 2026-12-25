@@ -1,8 +1,12 @@
 import { BRAND } from "./brand";
 import { vancouver } from "./cite";
 import { paperHref } from "./format";
+import { remedyMakers } from "./remedy-companies";
 import { caveatOf, designWords, noComparison } from "./taxonomy";
 import type { Paper } from "./types";
+
+/** On a page about one paper, next to what the paper found. */
+export const ADVICE = "Do not stop or delay treatment because of a paper here. Talk to a doctor.";
 
 export type Blurb = { label: "AI summary" | "From the abstract" | null; text: string };
 /** The short text under a title. The label says who wrote it, because a reader cannot tell an AI summary from an abstract by looking. */
@@ -44,15 +48,16 @@ export function shareText(p: Paper): string {
   return [...heading(p), ...(text ? [`\n${text}`] : [])].join("\n");
 }
 
-/** The summary as text to paste somewhere else. Everything a reader sees around it here goes along: who wrote it, from what, its limits, what the check left open, and the reference. */
+/** The summary as text to paste somewhere else. Everything a reader sees around it here goes along: who wrote it, from what, its limits, what the check left open, who paid, and the reference. */
 export function summaryText(p: Paper): string | null {
-  const s = p.summary, open = s?.check?.notes ?? [], list = (l: string[]) => l.map((x) => `- ${x}`).join("\n");
+  const s = p.summary, open = s?.check?.notes ?? [], makers = remedyMakers(p), list = (l: string[]) => l.map((x) => `- ${x}`).join("\n");
   if (!s || p.isRetracted) return null;
   return [
     heading(p).join("\n"),
-    `AI-generated summary, made from the ${s.basis === "full-text" ? "full paper" : "abstract only"}. It can contain mistakes. Not medical advice.\n${s.tldr}`,
+    `AI-generated summary, made from the ${s.basis === "full-text" ? "full paper" : "abstract only"}. It can contain mistakes. Not medical advice. ${ADVICE}\n${s.tldr}`,
     `Findings: ${s.findings}`, ...(s.limitations.length ? [`Limits:\n${list(s.limitations)}`] : []),
     ...(open.length ? [`${open.length === 1 ? "One open point" : `${open.length} open points`} in this summary, from a second AI model that compared it with the ${s.basis === "full-text" ? "paper" : "abstract"}:\n${list(open)}`] : []),
+    ["Funding and conflicts of interest, copied from the record of the paper:", `Funding: ${p.funding ?? "The record we hold does not state it."}`, `Conflicts of interest, as declared: ${p.conflicts ?? "The record we hold does not state them."}`, ...(makers ? [makers] : [])].join("\n"),
     `Reference: ${vancouver(p)}`, `${BRAND.name}: ${BRAND.url}${paperHref(p.id)}`,
   ].join("\n\n");
 }

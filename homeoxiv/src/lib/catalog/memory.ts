@@ -2,7 +2,7 @@ import { cardOf, type Card } from "../card";
 import { acronym, begins, CLOSE, excerpt, identifier, loose, marks, PLANNED, telling, vocabulary, weigh, words, wordsOf } from "../find";
 import { directory, idsOf, nameSearch, placeSearch, resolveAuthors } from "../people";
 import { withheld } from "../store";
-import { resultOf, TOPIC_BY_ID, underRetraction } from "../taxonomy";
+import { noComparison, resultOf, TOPIC_BY_ID, underRetraction } from "../taxonomy";
 import type { Paper } from "../types";
 import { PAGE_SIZE, POPULAR, type Catalog, type Facets, type ListQuery } from "./types";
 
@@ -56,7 +56,8 @@ export function memoryCatalog(input: Paper[]): Catalog {
       if (on("topic") && q.topic!.length && !p.topics.some((t) => q.topic!.includes(t))) return false;
       if (on("study") && q.study!.length && !q.study!.includes(p.studyType)) return false;
       if (on("about") && !p.aboutHomeopathy && !(number && found(p, number))) return false;
-      if (underRetraction(p) && POPULAR.includes(q.sort)) return false;
+      if (underRetraction(p) && (q.sound || POPULAR.includes(q.sort))) return false;
+      if (q.sound && noComparison(p)) return false;
       if (on("author") && !p.authors.some((a) => a.id === q.author)) return false;
       if (on("institution") && !p.institutions.some((i) => i.id === q.institution)) return false;
       if (on("outcome") && resultOf(p) !== q.outcome) return false;

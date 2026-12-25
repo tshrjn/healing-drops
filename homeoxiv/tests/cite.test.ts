@@ -95,7 +95,7 @@ describe("the text people copy", () => {
   it("takes along with a summary who wrote it, from what, its limits, what is open, and the reference", () => {
     const q = fixturePapers[1], text = summaryText(q)!;
     expect(text).toMatch(/^Asthma and allergy survey\n/);
-    expect(text).toContain("AI-generated summary, made from the abstract only. It can contain mistakes. Not medical advice.\nFIXTURE:");
+    expect(text).toContain("AI-generated summary, made from the abstract only. It can contain mistakes. Not medical advice. Do not stop or delay treatment because of a paper here. Talk to a doctor.\nFIXTURE:");
     for (const part of ["Findings: Invented findings.", "Limits:\n- Invented limit.", `Reference: ${vancouver(q)}`, "/paper/9002"]) expect(text).toContain(part);
     expect(text).not.toMatch(/open point/);
     const open = summaryText({ ...q, retractedTrial: { number: "NCT09999991", report: "9005" }, summary: { ...q.summary!, basis: "full-text", check: { ...q.summary!.check!, notes: ["Findings: One detail is missing."] } } })!;
@@ -103,5 +103,12 @@ describe("the text people copy", () => {
     expect(open).toContain("made from the full paper");
     expect(open.split("\n\n")[0]).toContain("Another report of this trial was retracted.");
     expect([summaryText({ ...q, isRetracted: true }), summaryText(fixturePapers[0])]).toEqual([null, null]);
+  });
+  it("takes along who paid, what the authors declared, and whether a remedy maker is among them", () => {
+    const q = fixturePapers[1], text = summaryText({ ...q, funding: "Laboratoires Boiron", conflicts: "None declared." })!;
+    expect(text).toContain("Funding: Laboratoires Boiron\nConflicts of interest, as declared: None declared.\nBoiron is named as a funder. This is a company that makes homeopathic medicines.");
+    const bare = summaryText({ ...q, funding: null, conflicts: null })!;
+    expect(bare).toContain("Funding: The record we hold does not state it.\nConflicts of interest, as declared: The record we hold does not state them.");
+    expect(bare).not.toMatch(/company that makes/);
   });
 });

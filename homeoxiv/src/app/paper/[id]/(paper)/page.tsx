@@ -8,7 +8,7 @@ import { Publisher } from "@/components/page-head";
 import { PaperActions } from "@/components/paper-actions";
 import { StudyTag } from "@/components/cover";
 import { Discussion } from "@/components/discussion";
-import { Authors, Place, Places, Record, sourceOf } from "@/components/details";
+import { Authors, CompanyChip, Place, Places, Record, sourceOf } from "@/components/details";
 import { Figures } from "@/components/figures";
 import { FollowSheet } from "@/components/follow";
 import { NO_THREAD, threadAt } from "@/lib/params";
@@ -62,14 +62,14 @@ export default async function PaperPage({ params, searchParams }: Props) {
       <article data-paper-page={p.id}>
         <header className="pt-3 pb-1 sm:pt-7 sm:pb-3">
           {p.isRetracted && <p role="note" className="mb-5 rounded-xl border-2 border-warn bg-warn-soft px-4 py-3"><strong className="text-warn">This paper has been retracted.</strong> The journal has withdrawn it, so its results should not be relied on or cited as evidence. {p.retractionNotice ? <a className="link" href={p.retractionNotice.url}>Read the retraction notice</a> : <a className="link" href={source}>See the original record</a>}.</p>}
-          {p.retractedTrial && report && <p role="note" className="mb-5 rounded-xl border border-warn bg-warn-soft px-4 py-3"><strong className="text-warn">Another report of this trial was retracted.</strong> Both belong to the trial registered as {p.retractedTrial.number}. Read <Link className="link" href={paperHref(report.id)}>{report.isRetracted ? "the retracted report and its notice" : "the retraction notice"}</Link> before you rely on this one.</p>}
+          {p.retractedTrial && report && <p role="note" className="mb-5 rounded-xl border border-warn bg-warn-soft px-4 py-3"><strong className="text-warn">Another report of this trial was retracted.</strong> {p.retractedTrial.number ? `Both belong to the trial registered as ${p.retractedTrial.number}.` : "Both have the same title and authors."} Read <Link className="link" href={paperHref(report.id)}>{report.isRetracted ? "the retracted report and its notice" : "the retraction notice"}</Link> before you rely on this one.</p>}
           <p className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted sm:mb-1.5"><span className="flex max-w-full"><span className="truncate">{p.journal}</span><span className="shrink-0">, {day(p.publishedAt)}</span></span><Notices paper={{ ...p, retractedTrial: null }} /></p>
           <h1 className={`max-w-[34ch] font-display text-[1.375rem] leading-[1.22] font-semibold sm:max-w-[46ch] sm:text-[2.125rem] ${p.isRetracted ? "line-through decoration-warn decoration-2" : ""}`}>{p.title}</h1>
           <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm sm:mt-3"><StudyTag large type={p.studyType} label={studyLabel(p.studyType, alone)} plain={isPlain({ ...p, alone, caveat })} />{alone && <AloneChip />}<CaveatChip caveat={caveat} /><ResultChip result={resultOf(p)} /><SampleChip n={p.summary?.participants} /></p>
           {/* A phone has one line for the authors and one for the institutions. Each opens into its list. */}
           <div className="mt-2 sm:hidden">
             {p.authors.length > 0 && <FirstOf about="authors" more={p.authors.length - named} first={p.authors.slice(0, named).map((a, i) => <span key={a.id}>{i > 0 && ", "}<Link href={authorHref(a.id)} className="name py-5">{a.name}</Link></span>)}><p><Authors paper={p} first={p.authors.length} /></p></FirstOf>}
-            {p.institutions.length > 0 && <FirstOf low about="institutions" more={p.institutions.length - 1} first={<Link href={institutionHref(p.institutions[0].id)} className="name py-5">{p.institutions[0].name}</Link>}><Places paper={p} /></FirstOf>}
+            {p.institutions.length > 0 && <FirstOf low about="institutions" more={p.institutions.length - 1} first={<><Link href={institutionHref(p.institutions[0].id)} className="name py-5">{p.institutions[0].name}</Link><CompanyChip id={p.institutions[0].id} /></>}><Places paper={p} /></FirstOf>}
           </div>
           <div className="mt-3 max-sm:hidden">
             {p.authors.length > 0 && <p className="max-w-[90ch] pointer-coarse:leading-11"><Authors paper={p} first={10} /></p>}

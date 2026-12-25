@@ -1,8 +1,10 @@
 import { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
+import { siteAddress } from "../src/lib/brand";
 import { policy } from "../src/lib/csp";
 import { acronym, excerpt, identifier, marks, respell, terms } from "../src/lib/find";
 import { readBody } from "../src/lib/origin";
+import { readFeed, searchOf } from "../src/lib/params";
 import { memoryCatalog } from "../src/lib/catalog/memory";
 import { toStart } from "../src/lib/suggest";
 import proxy, { config } from "../src/proxy";
@@ -102,5 +104,21 @@ describe("drafts", () => {
     drafts.clear();
     expect([...kept.keys()]).toEqual(["other"]);
     vi.unstubAllGlobals();
+  });
+});
+
+describe("the address of the site", () => {
+  it("may be given without https and with a last slash", () => {
+    expect(["https://papers.test", "papers.test", " papers.test/ ", "http://localhost:3000", "localhost:3000", "www.papers.test"].map(siteAddress)).toEqual(["https://papers.test", "https://papers.test", "https://papers.test", "http://localhost:3000", "http://localhost:3000", "https://www.papers.test"]);
+    expect([undefined, "", "  "].map(siteAddress)).toEqual([undefined, undefined, undefined]);
+  });
+  it("names the setting when it is something else", () => {
+    for (const wrong of ["not a site", "https://", "ftp://papers.test", "papers.test/some/page", "https://me@papers.test"]) expect(() => siteAddress(wrong), wrong).toThrow(/NEXT_PUBLIC_SITE_URL/);
+  });
+});
+
+describe("the address of an export", () => {
+  it("keeps every value of a filter given more than once", () => {
+    expect(readFeed(searchOf(new URLSearchParams("study=rct&study=systematic-review&topic=skin&q=a")), "new")).toMatchObject({ study: ["systematic-review", "rct"], topic: ["skin"], q: "a" });
   });
 });

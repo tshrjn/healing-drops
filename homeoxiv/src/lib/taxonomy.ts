@@ -20,11 +20,23 @@ export const saysNotRandomised = (title: string) => title.toLowerCase().search(N
 /** A correction, retraction notice or reply. It is about a study, and must not carry that study's label. "Retracted article: ..." is the study itself. */
 export const isNotice = (title: string) => /^\s*(reply|comment|correction|corrigendum|erratum|addendum|rebuttal) (to|on|of)\b|^\s*response to (["“'‘]|(the |a |your )?(letters?|comments?|editor)\b|drs?\b|[^:]{0,60}\bet al\b)|^\s*(authors?['’]? response to|peer review of)\b|\. comment on\b|^\s*(correction|corrigendum|erratum|addendum|retraction|retraction note|retraction of|retraction notice|expression of concern)\s*:/i.test(title);
 
+/** Somebody who was ill, or a study of a few of them. */
+const PATIENT = /\bpatients?\b|\byears?[- ]old\b|\b(?:wo)?m[ae]n\b|\b(?:girls?|boys?|child(?:ren)?|infants?|(?:fe)?males?)\b/;
+/** "A case study of links between two cities" and a case of publishing ethics are about no patient, and "trials and case reports" is a paper on what others wrote. */
+function noPatient(title: string, abstract: string): boolean {
+  const t = title.toLowerCase();
+  return (/\bcase stud(y|ies)\b/.test(t) && !/\bcase (reports?|series)\b/.test(t) && !PATIENT.test(`${t} ${abstract.toLowerCase()}`)) || /\b(?:trials?|provings?) and case reports\b/.test(t);
+}
+/** Words a paper uses of itself when it talks about research and did none. */
+const DISCUSSES = /\bthis (?:paper|article|essay) (?:elaborates on|discusses|argues|reflects on|explores)\b/;
+/** Everybody in the study was put into one of its groups by chance. A title that says "observational" does not change that. */
+const RANDOM_GROUPS = /\b(?:were|was) randomi[sz]ed (?:in)?to (?:two|three|four|\d) (?:\w+ )?(?:groups|arms)\b/;
+
 /** Subjects that are not people. Plants are here too, because they are sorted the same way. */
-const ANIMAL = "(?:pig(?:let)?s?|swine|sows?|mice|mouse|murine|rats?|rodents?|hamsters?|rabbits?|dogs?|canines?|cats?|felines?|cows?|cattle|bovines?|calf|calves|heifers?|buffalo(?:es)?|sheep|ewes?|lambs?|goats?|horses?|equines?|chicks?|chickens?|broilers?|hens?|poultry|quails?|birds?|fish|tilapia|zebrafish|livestock|animals?|beagles?|penguins?|scallops?|shrimps?|artemia|snappers?|larvae|tadpoles?|frogs?|daphnia|duckweed|lemna|cress|seedlings?)";
+const ANIMAL = "(?:pig(?:let)?s?|swine|sows?|mice|mouse|murine|rats?|rodents?|hamsters?|rabbits?|dogs?|canines?|cats?|felines?|cows?|cattle|bovines?|calf|calves|heifers?|buffalo(?:es)?|sheep|ewes?|lambs?|goats?|horses?|equines?|chicks?|chickens?|broilers?|hens?|poultry|quails?|birds?|fish|tilapia|zebrafish|livestock|animals?|beagles?|penguins?|scallops?|shrimps?|artemia|snappers?|larvae|tadpoles?|frogs?|axolotls?|snakes?|pythons?|tortoises?|turtles?|lizards?|reptiles?|parrots?|ferrets?|camels?|donkeys?|monkeys?|elephants?|dolphins?|bees?|daphnia|duckweed|lemna|cress|seedlings?)";
 const PERSON = "(?:patients?|participants?|volunteers?|subjects?|people|persons?|humans?|women|men|children|infants?|adolescents?|adults?|girls|boys|students?|farmers?|veterinarians?)";
 /** Animals named in a title about people. */
-const NOT_ANIMAL = /\b(swine|bird|avian) (flu|influenza)\b|\bchicken ?pox\b|\bcat[- ]scratch\b|\bcow['’]?s?[- ]milk\b|\b(dog|cat|animal|horse|fish) (allerg\w*|dander|bites?|oil)\b/g;
+const NOT_ANIMAL = /\b(swine|bird|avian) (flu|influenza)\b|\bchicken ?pox\b|\bcat[- ]scratch\b|\bcow['’]?s?[- ]milk\b|\b(snake|bee)[- ]?(venoms?|bites?|poison\w*|stings?)\b|\bmonkey ?pox\b|\b(dog|cat|animal|horse|fish) (allerg\w*|dander|bites?|oil)\b/g;
 const DONE_TO = "(?:received|underwent|(?:were|was) (?:\\w+ ){0,2}?(?:divided|allocated|allotted|assigned|randomi[sz]ed|distributed|enrolled|recruited|included|selected|treated|fed|given|administered|housed|infected|inoculated|immuni[sz]ed|injected|supplemented|challenged|sacrificed|euthani[sz]ed|used))";
 const ANIMALS = new RegExp(`\\b${ANIMAL}\\b`, "g"), PEOPLE = new RegExp(`\\b${PERSON}\\b`, "g");
 const NUMBER = "(?:\\d+|two|three|four|five|six|eight|ten|twelve|fifteen|sixteen|eighteen|twenty|thirty|forty|fifty|sixty|eighty|ninety)";
@@ -85,14 +97,17 @@ export function classifyStudy(pubTypes: string[], title: string, abstract: strin
     // Several trials in a title means a paper about trials, not a trial.
     if (/randomi[sz]ed controlled trial/.test(pt) || /randomi[sz]ed(?!.{0,40}\b(trials|studies)\b)|\brct\b/.test(t)) return animals ? "laboratory" : "rct";
   }
-  if (/case reports?/.test(pt) || /\bcase (report|series|stud(y|ies))\b|: a case\b|\bseries of \w+ (cases|patients)\b|^(two|three|four|five) cases\b/.test(t)) return "case-report";
+  if (RANDOM_GROUPS.test(a) && t.search(PEOPLE) < 0 && !animals && a.search(PEOPLE) >= 0 && !saysNotRandomised(title) && /\bobservational\b/.test(t)) return "rct";
+  if (!noPatient(title, abstract) && (/case reports?/.test(pt) || /\bcase (report|series|stud(y|ies))\b|: a case\b|\bseries of \w+ (cases|patients)\b|^(two|three|four|five) cases\b/.test(t))) return animals ? "laboratory" : "case-report";
+  if (/\bdelphi (study|survey|consensus|technique)\b/.test(t)) return "observational";
+  if (/\b(hypothetical|theoretical) model\b/.test(t)) return "commentary";
   // An open-label study that calls itself observational assigned no treatment. A paper that discusses trials as a method is not one.
   const discusses = /^the (?:[\w-]+ ){1,3}trial(:| as\b)|\btrials?: an explanation\b/.test(t);
   if (/\bobservational (cohort |pilot )?study\b/.test(t)) return "observational";
   if (discusses && !/clinical trial/.test(pt)) return "other";
   if (/clinical trial/.test(pt) || /open-label|(clinical|controlled|pilot) trial\b|single-(arm|group)|(?<!non[-\s]?)\binterventional (study|trial)\b/.test(t)) return animals ? "laboratory" : !saysNotRandomised(title) && (WAS_RANDOMISED.test(a) || statedDesign(a) === "rct") ? "rct" : "clinical-trial";
   if (/\breview\b/.test(pt) || /\breview\b|overview/.test(t)) return "review";
-  if (/observational study/.test(pt) || /observational|cohort|cross-sectional|survey|retrospective|prevalence|questionnaire|\bqualitative\b|\binterviews?\b/.test(t)) return "observational";
+  if (/observational study/.test(pt) || /observational|cohort|cross-sectional|survey(?! of the (?:work|literature|evidence))|retrospective|prevalence|questionnaire|\bqualitative\b|\binterviews?\b/.test(t)) return "observational";
   if ((BENCH_TITLE.test(t) && t.search(PEOPLE) < 0 && !/\b(theory|hypothes[ie]s|model of homeopathy|role of)\b/.test(t)) || /\bmice\b|\bmouse\b|\brats?\b|\bseedlings?\b|\bzebrafish\b|\bduckweed\b/.test(t)) return "laboratory";
   const { lab, animalsStudied } = weigh(abstract);
   if (WAS_RANDOMISED.test(a)) return animals || animalsStudied || lab ? "laboratory" : "rct";
@@ -100,7 +115,9 @@ export function classifyStudy(pubTypes: string[], title: string, abstract: strin
   if (review) return /systematic/.test(review) ? "systematic-review" : "review";
   const stated = statedDesign(a);
   if (stated === "rct") return animals || animalsStudied || lab ? "laboratory" : "rct";
+  if (stated === "case-report" && (animals || animalsStudied)) return "laboratory";
   if (stated) return stated;
+  if (DISCUSSES.test(a)) return "other";
   if (/cross-sectional|observational study|cohort study|questionnaire/.test(a)) return "observational";
   // A title about animals is not enough here: it may be an opinion piece or a review.
   if (lab || (animals && animalsStudied)) return "laboratory";
@@ -120,6 +137,10 @@ export function recheckStudy(stored: StudyType, title: string, abstract: string)
     if (inAnimals([], title, abstract)) return "laboratory";
     if (stored === "clinical-trial" && /\bobservational\b/i.test(title)) return "observational";
   }
+  if (stored === "case-report" && (inAnimals([], title, abstract) || noPatient(title, abstract))) return now;
+  // Random groups, laboratory work, or a paper on methods that studied nobody.
+  if (stored === "observational" && (now === "rct" ? RANDOM_GROUPS.test(abstract.toLowerCase()) : now === "laboratory" ? BENCH_TITLE.test(title.toLowerCase()) : now === "other" && DISCUSSES.test(abstract.toLowerCase()))) return now;
+  if ((stored === "review" && /\bdelphi (study|survey)\b/i.test(title)) || (stored === "laboratory" && now === "commentary")) return now;
   return stored;
 }
 
@@ -206,7 +227,7 @@ export const OUTCOMES: Record<Outcome, { label: string; short: string }> = {
   "favours-comparator": { label: "Authors report the comparison did better", short: "The comparison did better" },
   unclear: { label: "Result unclear from the source", short: "Unclear" },
 };
-/** The paper was retracted, or another report of the same trial was. No list puts such a paper forward, and no label repeats its result. */
+/** The paper was retracted, or another report of the same trial was. No list puts such a paper forward, no label repeats its result or says how well it was done, and it takes no stars. */
 export const underRetraction = (p: { isRetracted: boolean; retractedTrial?: unknown }) => p.isRetracted || !!p.retractedTrial;
 
 /** A study that can compare a treatment with something else, and that nothing speaks against. */
@@ -246,7 +267,7 @@ export function caveatOf(p: Paper): Caveat | null {
 export type Against = "blind-placebo" | "blind" | "placebo" | "group";
 export function againstOf(p: Paper): Against | null {
   const c = p.summary?.control ?? "";
-  if (p.isRetracted || noComparison(p) || !["rct", "clinical-trial", "observational", "laboratory"].includes(p.studyType)) return null;
+  if (underRetraction(p) || noComparison(p) || !["rct", "clinical-trial", "observational", "laboratory"].includes(p.studyType)) return null;
   if (p.studyType === "rct" && !caveatOf(p) && (p.summary || p.abstract.length)) return p.summary ? "blind-placebo" : "blind";
   return !c || /^\s*(no|none|not|without|uncontrolled)\b/i.test(c) ? null : /^\s*([\w-]+ ){0,2}(placebo|sham|dummy)\b/i.test(c) ? "placebo" : "group";
 }

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, customType, date, index, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { boolean, check, customType, date, index, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Card } from "../lib/card";
 import type { Paper } from "../lib/types";
 
@@ -68,6 +68,11 @@ export const users = pgTable("users", {
   id: text().primaryKey(), handle: text().notNull().unique(), name: text().notNull(), imageUrl: text("image_url"),
   createdAt: at("created_at").notNull().defaultNow(), /** Set by a moderator. The account can then change nothing but delete itself. */ suspendedAt: at("suspended_at"),
 });
+/**
+ * Suspended readers who deleted their data. `key` is a keyed hash of the email address, and nothing else is kept. The row goes when
+ * the same address signs up again, because the new account is then suspended itself and a moderator can lift that.
+ */
+export const suspendedEmails = pgTable("suspended_emails", { key: text().primaryKey(), /** When the account was suspended. */ since: at("since").notNull() });
 const userId = (name = "user_id") => text(name).notNull().references(() => users.id, { onDelete: "cascade" });
 const paperId = () => text("paper_id").notNull().references(() => papers.id, { onDelete: "cascade" });
 
@@ -88,7 +93,8 @@ export const comments = pgTable("comments", {
   anchor: text({ enum: ["abstract", "summary", "figure", "pdf"] }), quote: text(), page: smallint(),
   voteCount: integer("vote_count").notNull().default(0),
   createdAt: at("created_at").notNull().defaultNow(), editedAt: at("edited_at"), deletedAt: at("deleted_at"), /** Set by a moderator. */ hiddenAt: at("hidden_at"),
-}, (t) => [index("comments_paper_idx").on(t.paperId, t.createdAt), index("comments_user_idx").on(t.userId, t.createdAt), index("comments_parent_idx").on(t.parentId), check("comments_body_len", sql`length(${t.body}) <= 5000`)]);
+  /** Made by the browser for each text it holds, so that a text sent twice is posted once. */ draftId: uuid("draft_id"),
+}, (t) => [uniqueIndex("comments_draft_idx").on(t.userId, t.draftId), index("comments_paper_idx").on(t.paperId, t.createdAt), index("comments_user_idx").on(t.userId, t.createdAt), index("comments_parent_idx").on(t.parentId), check("comments_body_len", sql`length(${t.body}) <= 5000`)]);
 
 /**
  * A reader's own highlight, note, or both. It is sent to nobody else: no count, page or list for others is made from this table.

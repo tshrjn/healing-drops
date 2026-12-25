@@ -6,6 +6,7 @@ import { connect } from "../src/db";
 import { postgresCatalog } from "../src/lib/catalog/postgres";
 import { loadCatalogue } from "../src/lib/load";
 import { adminIds } from "../src/lib/env";
+import { forgetNames } from "../src/lib/namesakes";
 import * as n from "../src/lib/notes";
 import * as s from "../src/lib/social";
 import { UNSAFE } from "../src/lib/reports";
@@ -90,6 +91,15 @@ describe.skipIf(!base)("community (postgres)", () => {
     expect((await s.library(db, "ana", 1, 10)).ids).toContain("9005");
     await s.setStar(db, "ana", "9005", false);
     expect(await starsOf("9005")).toBe(0);
+  });
+  it("gives no new stars to another report of a retracted trial, and still takes one back", async () => {
+    await db.execute(sql`update papers set card = jsonb_set(card, '{retractedTrial}', '{"number":null,"report":"9005"}') where id = '9004'`);
+    await expect(s.setStar(db, "ana", "9004", true)).rejects.toMatchObject({ status: 409, message: expect.stringContaining("Another report of this trial was retracted") });
+    await db.execute(sql`insert into stars (user_id, paper_id) values ('ana', '9004')`);
+    await db.execute(sql`update papers set star_count = 1 where id = '9004'`);
+    await s.setStar(db, "ana", "9004", false);
+    expect(await starsOf("9004")).toBe(0);
+    await db.execute(sql`update papers set card = card - 'retractedTrial' where id = '9004'`);
   });
 
   it("keeps counts exact when many people act at once", async () => {
@@ -346,6 +356,61 @@ describe.skipIf(!base)("community (postgres)", () => {
     for (const u of ["loud", "kind"]) await s.eraseUser(db, u);
   });
 
+  it("stops counting the stars, follows and marks of a suspended account, and counts them again when it is back", async () => {
+    for (const u of ["quiet", "writer"]) await user(u);
+    const c = await s.addComment(db, "writer", { paperId: "9002", body: "Useful" }), votes = async () => (await s.thread(db, "9002", null)).items.find((x) => x.id === c)!.votes;
+    const [had, followed] = [await starsOf("9006"), await s.followerCount(db, "topic", "skin")];
+    await s.setStar(db, "quiet", "9006", true); await s.setCommentVote(db, "quiet", c, true); await s.setFollow(db, "quiet", "topic", "skin", true);
+    const all = async () => [await starsOf("9006"), await votes(), await s.followerCount(db, "topic", "skin")];
+    expect(await all()).toEqual([had + 1, 1, followed + 1]);
+    await s.suspend(db, "quiet");
+    expect(await all()).toEqual([had, 0, followed]);
+    // Someone else's star counts everything again, and still without it.
+    await s.setStar(db, "writer", "9006", true);
+    expect(await starsOf("9006")).toBe(had + 1);
+    for (const late of [() => s.setStar(db, "quiet", "9002", true), () => s.setFollow(db, "quiet", "topic", "skin", true), () => s.setCommentVote(db, "quiet", c, true), () => s.rename(db, "quiet", "New Name")]) await expect(late()).rejects.toMatchObject({ status: 403 });
+    await s.restore(db, "quiet");
+    expect(await all()).toEqual([had + 2, 1, followed + 1]);
+    await s.suspend(db, "quiet"); await s.eraseUser(db, "quiet"); // without an address there is nothing to keep
+    expect(await all()).toEqual([had + 1, 0, followed]);
+    await s.eraseUser(db, "writer");
+  });
+
+  it("answers two readers who reply to each other at the same moment", async () => {
+    for (const u of ["left", "right"]) await user(u);
+    const [a, b] = [await s.addComment(db, "left", { paperId: "9002", body: "A" }), await s.addComment(db, "right", { paperId: "9002", body: "B" })];
+    for (let i = 0; i < 2; i++) expect((await Promise.allSettled([s.addComment(db, "left", { paperId: "9002", body: "To B", parentId: b }), s.addComment(db, "right", { paperId: "9002", body: "To A", parentId: a })])).map((r) => r.status)).toEqual(["fulfilled", "fulfilled"]);
+    for (const u of ["left", "right"]) await s.eraseUser(db, u);
+  });
+
+  it("keeps no run of empty lines and no comment that a reader would see as empty", async () => {
+    await user("tall");
+    const id = await s.addComment(db, "tall", { paperId: "9002", body: `Top${"\n".repeat(4900)}middle\n \u200b\n\u3164\nend\n\n\n` });
+    const body = async () => (await s.thread(db, "9002", null)).items.find((c) => c.id === id)!.body;
+    expect(await body()).toBe("Top\n\nmiddle\n\nend");
+    await s.editComment(db, "tall", id, "One\r\n\r\n\r\n\r\n  two  ");
+    expect(await body()).toBe("One\n\n  two");
+    for (const empty of ["\u200b\u200b", "\u2800", "\u3164 \u115f", " \n\u2060\n ", "\u0301"]) {
+      await expect(s.addComment(db, "tall", { paperId: "9002", body: empty }), JSON.stringify(empty)).rejects.toMatchObject({ status: 400 });
+      await expect(s.editComment(db, "tall", id, empty)).rejects.toMatchObject({ status: 400 });
+    }
+    for (const fine of ["?", "👍", "धन्यवाद"]) await s.editComment(db, "tall", id, fine);
+    await s.eraseUser(db, "tall");
+  });
+
+  it("marks a reader who goes by the name of an author here, but not staff", async () => {
+    const author = fixturePapers.flatMap((p) => p.authors)[0].name;
+    forgetNames();
+    await user("double", author); await user("single", "Quentin Unlisted");
+    for (const u of ["double", "single"]) await s.addComment(db, u, { paperId: "9002", body: `By ${u}` });
+    const marks = async () => Object.fromEntries((await s.thread(db, "9002", null)).items.filter((c) => c.body.startsWith("By ")).map((c) => [c.body, c.author!.namesake]));
+    expect(await marks()).toEqual({ "By double": true, "By single": false });
+    const handle = (await s.thread(db, "9002", null)).items.find((c) => c.body === "By double")!.author!.handle;
+    expect((await s.publicProfile(db, handle))!.namesake).toBe(true);
+    adminIds.add("double"); expect(await marks()).toMatchObject({ "By double": false }); adminIds.delete("double");
+    for (const u of ["double", "single"]) await s.eraseUser(db, u);
+  });
+
   it("shows the oldest comments first unless asked otherwise, keeps replies in time order, and drops removed comments nobody answered", () => {
     const row = (id: string, parentId: string | null, votes = 0, removed = false) => ({ id, parentId, votes, removed });
     const rows = [row("a", null), row("b", null, 2), row("a1", "a"), row("a2", "a", 1), row("gone", null, 9, true), row("kept", null, 0, true), row("k1", "kept"), row("k2", "k1", 0, true)];
@@ -357,6 +422,7 @@ describe.skipIf(!base)("community (postgres)", () => {
 
   it("limits comments per minute, even when sent at once", async () => {
     await user("fast");
+    await db.execute(sql`update users set created_at = now() - interval '25 hours' where id = 'fast'`);
     const r = await Promise.allSettled(Array.from({ length: 9 }, (_, i) => s.addComment(db, "fast", { paperId: "9005", body: `n${i}` })));
     expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(5);
   });

@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseAffiliation } from "../src/lib/affiliations";
 import NAMES from "../src/lib/institution-names.json";
@@ -5,7 +6,7 @@ import COUNTRIES from "../src/lib/institution-countries.json";
 import PAIRS from "../src/lib/institution-pairs.json";
 import { institution, institutionsIn, joinInstitutions } from "../src/lib/institutions";
 import { renamedPlaces } from "../src/lib/people";
-import { REMEDY_COMPANIES } from "../src/lib/remedy-companies";
+import { MAKERS, REMEDY_COMPANIES, remedyMakers } from "../src/lib/remedy-companies";
 import { readPapers } from "../src/lib/store";
 import { fixturePapers } from "./fixtures/papers";
 
@@ -112,11 +113,30 @@ describe("one institution, one page", () => {
 
   it("calls a company a remedy company only with the words of its name or of a paper here", () => {
     const papers = new Map(readPapers("data/papers.ndjson").map((p) => [p.id, p])), places = new Set(joinInstitutions([...papers.values()]).flatMap((p) => p.institutions.map((i) => i.id)));
-    for (const [place, { why, says, paper }] of Object.entries(REMEDY_COMPANIES)) {
-      expect(places.has(place), place).toBe(true);
+    for (const place of Object.keys(REMEDY_COMPANIES)) expect(places.has(place), place).toBe(true);
+    for (const { name, id, why, says, paper, inText } of MAKERS) {
       expect(why).not.toMatch(/\b(biased|vested|unreliable|profit|unfortunately)\b/i);
-      if (paper) { const p = papers.get(paper)!; expect(`${p.funding} ${p.conflicts}`, place).toContain(says); } else expect(place).toMatch(/homeopath/);
+      if (!paper) { expect(id, name).toMatch(/homeopath/); continue; }
+      const p = papers.get(paper)!, text = `.cache/fulltext/${paper}.txt`;
+      // Words of a full text are checked where the text is at hand. It is not kept in the repository.
+      if (inText) { expect(p.license, name).toMatch(/^CC BY/); if (existsSync(text)) expect(readFileSync(text, "utf8").replace(/\s+/g, " "), name).toContain(says); }
+      else expect([p.funding, p.conflicts, ...p.abstract.map((s) => s.text)].join(" "), name).toContain(says);
     }
+  });
+
+  it("says when a remedy maker paid for a paper or employs an author, whatever the paper found", () => {
+    const papers = new Map(joinInstitutions(readPapers("data/papers.ndjson")).map((p) => [p.id, p])), of = (id: string) => remedyMakers(papers.get(id)!);
+    // Named as the funder, as a funder only in the conflicts, by an address, by an employee, and by a post that it pays for.
+    expect(of("30194492")).toBe("Boiron is named as a funder. This is a company that makes homeopathic medicines.");
+    expect(of("32823347")).toBe("Heel is named as a funder. This is a company that makes homeopathic medicines.");
+    expect(of("40827368")).toBe("Dr. Willmar Schwabe India is the employer or address of an author. This is a company that makes homeopathic medicines.");
+    expect(of("34349821")).toBe("Boiron is the employer or address of an author. This is a company that makes homeopathic medicines.");
+    expect(of("39778535")).toBe("Deutsche Homöopathie-Union (DHU) is named as a funder, and as the employer or address of an author. This is a company that makes homeopathic medicines.");
+    expect(["21241504", "19370613", "42843797"].map((id) => /^(?:Heel|Weleda) is /.test(of(id)!))).toEqual([true, true, true]);
+    // A fee, or advice given to a company on other work, is in the declared conflicts and is not called funding or employment.
+    expect(["37907242", "42865583", "34798672", "31434111", "23088629", "28340607"].map(of)).toEqual([null, null, null, null, null, null]);
+    expect(remedyMakers({ funding: null, conflicts: "The study was not funded by Boiron. No author is employed by Heel.", institutions: [] })).toBeNull();
+    expect(remedyMakers({ funding: "Weleda AG; Laboratoires Boiron", conflicts: null, institutions: [] })).toBe("Boiron and Weleda are named as funders. These are companies that make homeopathic or anthroposophic medicines.");
   });
 
   it("uses the spelling and country most papers print, and links the authors to the joined page", () => {

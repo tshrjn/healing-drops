@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { cardOf } from "../src/lib/card";
+import { cardOf, tileOf } from "../src/lib/card";
 import { memoryCatalog } from "../src/lib/catalog/memory";
 import { facts } from "../src/lib/quotes";
 import { readPapers } from "../src/lib/store";
 import { checkSummary, countsTooMany } from "../src/lib/summary";
-import { caveatOf, classifyTopics, designWords, isPlain, noComparison, resultDisputed, resultOf, studyLabel } from "../src/lib/taxonomy";
+import { againstOf, caveatOf, classifyTopics, designWords, isPlain, noComparison, resultDisputed, resultOf, studyLabel, underRetraction } from "../src/lib/taxonomy";
 import type { Paper, Summary } from "../src/lib/types";
 import { fixturePapers } from "./fixtures/papers";
 
@@ -99,7 +99,10 @@ describe("the papers in the catalogue", () => {
   it("label no result of a retracted trial, and none that the check questions", () => {
     const bad = papers.filter((p) => resultOf(p) && (p.isRetracted || p.retractedTrial || p.summary!.check!.notes.some((n) => n.startsWith("Result label"))));
     expect(bad.map((p) => p.id)).toEqual([]);
-    expect(papers.filter((p) => p.retractedTrial).map((p) => p.id).sort()).toEqual(["28325221", "29871025", "42720799"]);
+    expect(papers.filter((p) => p.retractedTrial).map((p) => p.id).sort()).toEqual(["28325221", "29871025", "33660386", "42720799"]);
+    // What a paper compared is not printed as a plus for it either.
+    expect(papers.filter((p) => underRetraction(p) && againstOf(p))).toEqual([]);
+    for (const p of papers.filter((x) => x.retractedTrial)) expect(tileOf(cardOf(p)), p.id).toMatchObject({ lines: ["Linked to a retraction"], warn: true });
   });
   it("have no heading run into a statement, and no funder that is only a broken sentence", () => {
     expect(papers.filter((p) => /^(Declaration|Conflicts? of|Funding[:.]|StatementThe|funded by$)/i.test(p.conflicts ?? "") || /^(funded by$|Funding[:. ])/i.test(p.funding ?? "")).map((p) => p.id)).toEqual([]);

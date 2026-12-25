@@ -58,7 +58,7 @@ export function ChangeName({ name }: { name: string }) {
   </form>;
 }
 
-export function AccountData({ signOut }: { signOut: React.ReactNode }) {
+export function AccountData({ signOut, suspended }: { signOut: React.ReactNode; suspended?: boolean }) {
   const [step, setStep] = useState<"" | "ask" | "busy" | "kept">("");
   const [error, setError] = useState<string | null>(null);
   async function erase() {
@@ -73,7 +73,7 @@ export function AccountData({ signOut }: { signOut: React.ReactNode }) {
   return (
     <section aria-labelledby="your-data" aria-busy={step === "busy"} className="mt-10 max-w-prose border-t border-rule pt-6">
       <h2 id="your-data" className="font-display text-xl font-semibold">Your data</h2>
-      <p className="mt-1 text-soft">You can delete everything this site holds about you: stars, follows, highlights, notes, notifications and the text of your comments, and your sign-in.</p>
+      <p className="mt-1 text-soft">You can delete everything this site holds about you: stars, follows, highlights, notes, notifications and the text of your comments, and your sign-in.{suspended && " Because your account is suspended, a scrambled code made from your email address stays, with the date of the suspension. It cannot be turned back into the address, and it keeps the suspension in place if you sign up with that address again."}</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {step === "busy" ? <p role="status" className="py-1.5 font-semibold">Deleting... This can take a few seconds.</p>
           : step === "ask" ? <><span>This cannot be undone.</span><button type="button" className="btn border-warn text-warn" onClick={erase}>Delete my data</button><button type="button" className="btn" onClick={() => { setStep(""); setError(null); }}>Keep it</button></>

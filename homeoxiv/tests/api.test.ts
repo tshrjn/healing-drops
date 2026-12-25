@@ -9,7 +9,7 @@ const base = process.env.TEST_DATABASE_URL;
 const session = vi.hoisted(() => ({ id: null as string | null }));
 const jar = vi.hoisted(() => new Map<string, string>());
 vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ getAll: () => [...jar].map(([name, value]) => ({ name, value })), set: (n: string, v: string, o: { maxAge?: number }) => (o.maxAge === 0 ? jar.delete(n) : jar.set(n, v)) }) }));
-vi.mock("../src/auth/session", async (real) => ({ ...(await real<typeof import("../src/auth/session")>()), sessionUser: async () => (session.id ? { id: session.id, profile: async () => ({ name: session.id === "evil" ? "<img src=x onerror=alert(1)>" : session.id, imageUrl: null }) } : null) }));
+vi.mock("../src/auth/session", async (real) => ({ ...(await real<typeof import("../src/auth/session")>()), sessionUser: async () => (session.id ? { id: session.id, emailKey: () => `key of ${session.id}`, profile: async () => ({ name: session.id === "evil" ? "<img src=x onerror=alert(1)>" : session.id, imageUrl: null }) } : null) }));
 
 vi.mock("next/cache", () => ({ unstable_cache: (run: unknown) => run })); // only works inside Next
 
@@ -39,7 +39,7 @@ describe.skipIf(!base)("write endpoints", () => {
     delete (globalThis as { homeoxivDb?: unknown }).homeoxivDb;
     vi.resetModules();
     const { POST } = await import("../src/app/api/social/[action]/route");
-    call = (a, b, h) => send(POST, a, b, h);
+    call = (a, b, h) => send(POST, a, a === "comment" ? { draftId: crypto.randomUUID(), ...(b as object) } : b, h);
   });
   beforeEach(() => { session.id = null; });
 
@@ -135,8 +135,46 @@ describe.skipIf(!base)("write endpoints", () => {
   });
   it("answers a flood of comments with 429", async () => {
     session.id = "evil";
-    const r = await Promise.all(Array.from({ length: 8 }, () => call("comment", { paperId: "9002", body: "<script>alert(1)</script>" })));
-    expect(r.map((x) => x.status).sort()).toEqual([200, 200, 200, 200, 200, 429, 429, 429]);
+    const flood = (n: number) => Promise.all(Array.from({ length: n }, () => call("comment", { paperId: "9002", body: "<script>alert(1)</script>" })));
+    expect((await flood(4)).map((x) => x.status).sort()).toEqual([200, 200, 200, 429]); // three on the first day
+    await db.execute(sql`delete from comments where user_id = 'evil'`);
+    await db.execute(sql`update users set created_at = now() - interval '25 hours' where id = 'evil'`);
+    expect((await flood(8)).map((x) => x.status).sort()).toEqual([200, 200, 200, 200, 200, 429, 429, 429]);
+  });
+  it("posts one text once, however often it is sent, and needs the id that makes this possible", async () => {
+    session.id = "twice";
+    const before = (await rows()).c as number, one = { paperId: "9003", body: "Once", draftId: "7d5a3f6e-2f0b-4a53-9b0e-0c8f3a1b2c3d" };
+    const r = await Promise.all(Array.from({ length: 8 }, () => call("comment", one)));
+    expect([new Set(r.map((x) => x.status)), new Set(r.map((x) => x.id)).size, (await rows()).c]).toEqual([new Set([200]), 1, before + 1]);
+    session.id = "other"; // someone else's id is not theirs
+    expect((await call("comment", one)).id).not.toBe(r[0].id);
+    expect(await call("comment", { paperId: "9003", body: "Once", draftId: undefined })).toMatchObject({ status: 400 });
+  });
+  it("keeps a suspension when the reader deletes their data and signs up again", async () => {
+    const { getViewer } = await import("../src/lib/viewer");
+    await db.execute(sql`delete from suspended_emails`);
+    session.id = "banned";
+    await call("comment", { paperId: "9003", body: "Spam" });
+    session.id = "owner"; await call("suspend", { id: "banned", on: true });
+    session.id = "banned"; expect(await call("erase-me", {})).toMatchObject({ status: 200 });
+    expect((await db.execute(sql`select key from suspended_emails`)).rows).toEqual([{ key: "key of banned" }]);
+    expect(await getViewer()).toMatchObject({ suspended: true });
+    expect(await call("comment", { paperId: "9003", body: "Back" })).toMatchObject({ status: 403 });
+    session.id = "owner"; expect(await call("suspend", { id: "banned", on: false })).toMatchObject({ status: 200 });
+    session.id = "banned"; expect(await call("comment", { paperId: "9003", body: "Sorry" })).toMatchObject({ status: 200 });
+    expect((await db.execute(sql`select count(*)::int n from suspended_emails`)).rows[0].n).toBe(0);
+    await call("erase-me", {});
+    expect((await db.execute(sql`select count(*)::int n from suspended_emails`)).rows[0].n).toBe(0); // an account in good standing leaves nothing
+  });
+  it("follows the page an old address leads to, under the id it has now", async () => {
+    await db.execute(sql`insert into page_aliases (kind, id, target_id) values ('institution', 'old-beta', 'beta-hospital')`);
+    session.id = "mover";
+    const mine = async () => (await db.execute(sql`select target_id from follows where user_id = 'mover'`)).rows.map((r) => r.target_id);
+    expect(await call("follow", { kind: "institution", id: "old-beta", on: true })).toMatchObject({ status: 200 });
+    expect(await mine()).toEqual(["beta-hospital"]);
+    expect(await call("follow", { kind: "institution", id: "nowhere", on: true })).toMatchObject({ status: 404 });
+    expect(await call("follow", { kind: "institution", id: "old-beta", on: false })).toMatchObject({ status: 200 });
+    expect(await mine()).toEqual([]);
   });
 });
 

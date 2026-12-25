@@ -37,7 +37,7 @@ async function joinPapers(tx: Tx, m: Moves) {
   await tx.execute(sql`delete from notifications n using ${pairs(m)} where n.paper_id = m.old and n.kind = 'paper' and exists (select 1 from notifications o where o.user_id = n.user_id and o.kind = 'paper' and o.paper_id = m.now)`);
   await tx.execute(sql`update notifications n set paper_id = m.now from ${pairs(m)} where n.paper_id = m.old`);
   await tx.execute(sql`delete from papers p using ${pairs(m)} where p.id = m.old`); // with the stars that are on both
-  await tx.execute(sql`update papers p set star_count = (select count(*) from stars s where s.paper_id = p.id),
+  await tx.execute(sql`update papers p set star_count = (select count(*) from stars s join users u on u.id = s.user_id where s.paper_id = p.id and u.suspended_at is null),
     comment_count = (select count(*) from comments c where c.paper_id = p.id and c.deleted_at is null and c.hidden_at is null) where p.id = any(${sql.param(m.map(([, now]) => now))}::text[])`);
 }
 

@@ -8,6 +8,8 @@ export type FeedState = {
   sort: Sort | "following"; topic?: string[]; study?: StudyType[]; outcome?: Outcome; institution?: string; from?: number; to?: number; oa: boolean; pdf: boolean; discussed: boolean; figures: boolean; full: boolean; mentions: boolean; page: number; q?: string;
 };
 
+/** The same shape that a page gets, with every value of a name that is given more than once. */
+export const searchOf = (p: URLSearchParams): Search => Object.fromEntries([...new Set(p.keys())].map((k) => { const all = p.getAll(k); return [k, all.length > 1 ? all : all[0]]; }));
 export const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 const year = (v: string | undefined) => (v && /^(18|19|20)\d\d$/.test(v) ? Number(v) : undefined);
 

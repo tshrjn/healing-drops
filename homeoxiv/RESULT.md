@@ -16,9 +16,10 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 - Command box on Ctrl K or ⌘K, and a strip of papers per year on author and institution pages
 - Search over papers, people, institutions and topics, with suggestions while typing. A question that no paper matches in full shows the closest papers, labelled as that. Pages for each author, institution and topic, and lists of all people and institutions
 - Accounts by email, stars, follows, threaded comments on a chosen passage, drafts that survive sign-in, notifications, reports, daily limits and moderation
-- Reported comments stay in the queue as they were written, and a moderator can suspend an account
+- Reported comments stay in the queue as they were written, and a moderator can suspend an account, which then holds for its email address
+- A line by the summary when a maker of homeopathic medicines paid for the work or employs an author (47 papers)
 - Names that could pass for the doctor, the site or its staff are refused, and only accounts named in the settings carry a staff label
-- Retracted papers show no summary, figure or PDF, take no stars, and are kept out of the popular lists and related papers. A paper on a trial whose other report was retracted says so
+- Retracted papers show no summary, figure or PDF, take no stars, and are kept out of the popular lists and related papers. A paper on a trial whose other report was retracted says so and takes no stars either
 - “Not medical advice” and the clinic's name on every page that shows research
 - A randomised trial that was open label, single-blind or without a placebo says so beside its result, and a treatment study without a comparison group is called “Uncontrolled study”
 - Points that the second AI model still questions are shown in the summary, which then does not count as checked
@@ -31,9 +32,9 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 
 | What | How |
 |---|---|
-| Rules, catalogue, community, sign-in | 468 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
+| Rules, catalogue, community, sign-in | 521 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
 | Sign-up, code, reset, star, comment, reply, report, hide, delete my data | 40 steps driven through Chromium against that stand-in, plus 34 for private highlights and notes, 11 for drafts and PDF marks, 27 for names, the phone header, the section bar and the citation sheet, 29 for the PDF page and 35 for its contents, views and panel, 44 for the safety rules, 32 for citing, sharing, filters, figures, commands and keys, and 27 for the institution field, year bars, copying, list files and links to comments |
-| Names, reports, suspension, order of comments | 21 more steps driven through Chromium with a writer, a reader and a moderator |
+| Names, reports, suspension, order of comments | 21 more steps driven through Chromium with a writer, a reader and a moderator. Then 28 for a comment sent twice or after a lost answer, a very long comment, the first-day limit, a reader named like an author, a suspension that outlasts “Delete my data”, and 300 made-up addresses, which leave nothing in the cache |
 | A database that drops connections | A small go-between dropped them on purpose. A lost read or a failed connection is tried once more, a write never is. With the database away, every page keeps its header and offers “Try again” |
 | Accounts on the real sign-in service | Names of the doctor and the clinic are refused. One email with a code at sign-up, and one at a sign-in that is not confirmed yet. The tenth wrong password blocks the address for 15 minutes. A star asked for before signing in is in the Library afterwards. After “Delete my data”, the old email and password are refused |
 | A slow line | With saving slowed to 1.5 seconds and the refresh of the page to 2.5 more, Star, Follow and Helpful show a press within 10 ms. An edited or deleted comment and a highlight show it once they are saved. Before, most of these took 4 seconds |
@@ -84,7 +85,7 @@ Before the site opens to readers:
 
 - When to merge. Merging builds the production version, with accounts on. By the project's current protection setting it stays behind Vercel login until a custom domain is added or protection is turned off. Check this right after merging.
 - The public name and address. The name is set once, in `src/lib/brand.ts`, and the address in `NEXT_PUBLIC_SITE_URL`
-- Who moderates. Comments appear at once and are not read beforehand, so somebody has to look at reports at `/moderation`. A suspended person can delete their account and sign up again, so a suspension stops a nuisance and not a determined one. That person's account goes into `ADMIN_USER_IDS`
+- Who moderates. Comments appear at once and are not read beforehand, so somebody has to look at reports at `/moderation`. A suspension also holds when the person deletes their account and signs up again with the same email address. With another address they start anew, so it stops a nuisance and not a determined one. That person's account goes into `ADMIN_USER_IDS`
 - Which email provider sends the confirmation codes. The shared one that comes with Neon Auth is limited in number
 - Whether the few lines about privacy on the About page are enough. There is no separate privacy policy and there are no terms of use, and the site keeps names, email addresses and comments
 - How often to refresh the catalogue, on which machine, and who pays for the summaries of new papers

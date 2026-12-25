@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { check, CHECK_VERSION, occurs, parseReply, readCheck, statementsOf, stillStands, summarise, type Ask, type Question, type Request } from "../src/lib/factcheck";
-import { mayShow, sourceHash } from "../src/lib/store";
-import { PROMPT_VERSION, SummarySchema, type Draft } from "../src/lib/summary";
+import { mayShow, readPapers, sourceHash } from "../src/lib/store";
+import { contradictsRecord, PROMPT_VERSION, sourceText, SummarySchema, SYSTEM, type Draft } from "../src/lib/summary";
 import type { Summary } from "../src/lib/types";
 import audit from "./fixtures/summary-audit.json";
 import { fixturePapers } from "./fixtures/papers";
@@ -106,6 +106,47 @@ describe("writing with a check", () => {
     const ours = script(JSON.stringify({ ...draft, limitations: ["The supplied text has no tables."] }), w, reply(draft));
     expect((await summarise(paper, text, ours.ask, models)).summary?.limitations).toEqual(draft.limitations);
     expect(ours.asked[1].user).toContain('instead of the paper: "supplied text"');
+  });
+});
+
+describe("who paid for a study", () => {
+  const paid = { ...paper, funding: "Testum GmbH.", conflicts: "One author works for Testum GmbH." };
+  it("is part of the source for both models, and is left out of it when we do not hold it", async () => {
+    const source = sourceText(paid, null);
+    expect(source).toContain("Funding, as the paper states it: Testum GmbH.");
+    expect(source).toContain("Conflicts of interest, as the paper states them: One author works for Testum GmbH.");
+    expect(sourceText({ ...paper, funding: null, conflicts: null }, null)).not.toMatch(/Funding|Conflicts/);
+    expect(SYSTEM).toContain("Never write that the paper, or its abstract, does not state funding or conflicts when such a line gives them");
+    const { ask, asked } = script(JSON.stringify(draft), reply(draft));
+    await summarise(paid, text, ask, models);
+    for (const r of asked) expect(r.user).toContain("Funding, as the paper states it: Testum GmbH.");
+  });
+  const says = (limit: string, p: { funding: string | null; conflicts: string | null } = paid) => contradictsRecord({ ...draft, limitations: [limit] }, p);
+  it.each([
+    "Only the abstract was available, and it does not state who funded the study.", "The abstract does not give group sizes, antibiotic prescription figures or funding source.", "It gives no effect sizes, group sizes or funding source.",
+    "Only the abstract was available, so details such as other treatments, funding and statistical methods could not be checked.", "Details such as which factors were adjusted for and funding are not known.",
+    "It does not state what other treatments people had, or how the study was funded.", "The funding source is unclear.", "It has no information on harms or funding.",
+  ])("a summary may not say that it is not stated when the record has it: %s", (x) => { expect(says(x)).toBe("funding"); expect(says(x, { funding: null, conflicts: null })).toBeNull(); });
+  it.each([
+    "Four of the 11 studies were funded by manufacturers, and three did not report their funding.", "The authors state that the company did not fund the paper.", "The study was funded by Testum GmbH, and the authors declare no conflicts of interest.",
+    "The authors report no external funding.", "The authors do not report any competing interests.", "Several analyses found no significant difference, including those without funding-related vested interests.", "The abstract does not state the dose.",
+  ])("and may say this: %s", (x) => expect(says(x)).toBeNull());
+  it("goes for conflicts of interest too, and for a payer who is named only among them", () => {
+    expect(says("The abstract does not state conflicts of interest.")).toBe("conflicts of interest");
+    expect(says("It does not state who funded the study.", { funding: null, conflicts: "None declared." })).toBeNull();
+    expect(says("It does not state who funded the study.", { funding: null, conflicts: "Die Studie wurde von der Firma Testum finanziert." })).toBe("funding");
+  });
+  it("is asked for again when the writer denies it, and the paper is given up when it does so twice", async () => {
+    const denies = JSON.stringify({ ...draft, limitations: ["The paper does not state who funded the trial."] });
+    const again = script(denies, JSON.stringify(draft), reply(draft));
+    expect((await summarise(paid, text, again.ask, models)).summary?.limitations).toEqual(draft.limitations);
+    expect(again.asked[1].user).toContain("does not state its funding, but the source does");
+    await expect(summarise(paid, text, script(denies, denies).ask, models)).rejects.toThrow("does not state its funding");
+  });
+  /** Written before the record was part of the source, and to be written again. Take an id away once its new summary is in. */
+  const WAITING = ["42720799", "40906611", "39778535", "38714214", "38593861", "38062637", "37406672", "36376237", "32823347", "30665525", "30194492", "27914568", "27912951", "15165409"];
+  it("is denied by no summary of the catalogue but those waiting to be written again", () => {
+    expect(readPapers("data/papers.ndjson").filter((p) => p.summary && contradictsRecord(p.summary, p)).map((p) => p.id).filter((id) => !WAITING.includes(id))).toEqual([]);
   });
 });
 

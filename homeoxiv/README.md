@@ -34,6 +34,19 @@ Check a change with `npm run typecheck`, `npm run build` and `TEST_DATABASE_URL=
 
 Run `db:migrate` and `db:load` by hand, never from a build: previews and production share a database. When a change adds a migration, run `db:migrate` before or right after pushing it, because the new code needs the new columns.
 
+## Limit how often one visitor can read
+
+Writing has limits in the code. Reading has none, because the place for that is in front of the site, where a refused request costs nothing. In Vercel, open the project's Firewall, add a custom rule and publish it:
+
+| Field | Value |
+|---|---|
+| Name | Reads per visitor |
+| If | *Request path* starts with one of `/search`, `/export`, `/api/`, `/paper/`, `/topic/`, `/author/`, `/institution/`, `/people`, `/institutions` |
+| Then | *Rate limit*, fixed window, 60 seconds, 300 requests, counted by IP address |
+| When over the limit | *Too many requests* (429) |
+
+A person who types in the search box asks for suggestions several times a second at most, and the PDF page fetches a file in parts, so do not go far below 300. Start with the action *Log* for a day to see who would be stopped, search engines above all.
+
 ## Fill the catalogue
 
 ```sh
@@ -53,7 +66,7 @@ Nothing runs on a schedule yet. To bring in new papers, corrections and retracti
 1. `npm run ingest`. Papers already in the file stay and are updated. A summary is dropped when its paper's title, abstract or retraction status has changed.
 2. `npm run summarize -- --dry-run` says how many papers have no checked summary, and the same without `--dry-run` writes them. Papers that have one are left alone.
 3. Look at the change in `data/papers.ndjson`, which holds one paper per line, and at `data/summary-checks.json`, which says what the checker objected to. Commit both.
-4. `npm run db:load`. Readers see the new list within half a minute, and the site needs no new build.
+4. `npm run db:load`. Readers see the new list within half a minute, or a minute for a search, and the site needs no new build.
 
 ### What a load changes
 

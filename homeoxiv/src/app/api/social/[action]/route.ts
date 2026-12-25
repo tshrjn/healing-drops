@@ -22,10 +22,12 @@ const moderator = (me: Viewer) => { if (!me.isAdmin) throw new social.UserError(
 const ACTIONS: Record<string, Action> = {
   star: action(z.object({ id, on: z.boolean() }), (d, me, v) => social.setStar(d, me.id, v.id, v.on)),
   follow: action(z.object({ kind: z.enum(["author", "institution", "topic"]), id, on: z.boolean() }), async (d, me, v) => {
-    if (v.on && !(v.kind === "topic" ? TOPIC_BY_ID.has(v.id) : await catalog[v.kind](v.id))) throw new social.UserError("That page is no longer in the catalogue.", 404);
-    await social.setFollow(d, me.id, v.kind, v.id, v.on);
+    // A page can be asked for by an id it used to have. The one it has now is stored, so that the button and new papers find it.
+    const now = v.kind === "topic" ? TOPIC_BY_ID.get(v.id) : await catalog[v.kind](v.id);
+    if (v.on && !now) throw new social.UserError("That page is no longer in the catalogue.", 404);
+    await social.setFollow(d, me.id, v.kind, now?.id ?? v.id, v.on);
   }),
-  comment: action(z.object({ paperId: id, parentId: commentId.nullish(), body: z.string().max(6000), anchor: z.enum(["abstract", "summary", "figure", "pdf"]).nullish(), quote: z.string().max(5000).nullish(), page: z.number().int().min(1).max(5000).nullish() }), (d, me, v) => social.addComment(d, me.id, v)),
+  comment: action(z.object({ paperId: id, parentId: commentId.nullish(), body: z.string().max(6000), anchor: z.enum(["abstract", "summary", "figure", "pdf"]).nullish(), quote: z.string().max(5000).nullish(), page: z.number().int().min(1).max(5000).nullish(), draftId: z.uuid() }), (d, me, v) => social.addComment(d, me.id, v)),
   "add-note": action(z.object({ paperId: id, note: z.string().max(6000).nullish(), anchor: z.enum(["abstract", "summary", "pdf"]).nullish(), quote: z.string().max(6000).nullish(), page: z.number().int().min(1).max(5000).nullish(), nth: z.number().int().min(0).max(9999).nullish() }), (d, me, v) => notes.addNote(d, me.id, v)),
   "edit-note": action(z.object({ id: commentId, note: z.string().max(6000) }), (d, me, v) => notes.editNote(d, me.id, v.id, v.note)),
   "delete-note": action(z.object({ id: commentId }), (d, me, v) => notes.deleteNote(d, me.id, v.id)),
@@ -40,7 +42,7 @@ const ACTIONS: Record<string, Action> = {
   rename: action(z.object({ name: z.string().max(200) }), (d, me, v) => social.rename(d, me.id, v.name)),
   "mark-read": action(z.object({}), (d, me) => social.markAllRead(d, me.id)),
   // `id` says whether the sign-in went too.
-  "erase-me": action(z.object({}), async (d, me) => { await social.eraseUser(d, me.id); return (await deleteSignIn(d, me.id).catch((e) => { console.error("could not delete a sign-in", e); return false; })) ? "all" : "data"; }),
+  "erase-me": action(z.object({}), async (d, me) => { await social.eraseUser(d, me.id, me.emailKey); return (await deleteSignIn(d, me.id).catch((e) => { console.error("could not delete a sign-in", e); return false; })) ? "all" : "data"; }),
 };
 
 const reply = (status: number, r: Result) => Response.json(r, { status, headers: { "Cache-Control": "no-store" } });

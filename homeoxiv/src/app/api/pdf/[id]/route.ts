@@ -10,7 +10,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const range = req.headers.get("range");
   const r = await fetch(p.pdfUrl, { headers: range && /^bytes=\d*-\d*$/.test(range) ? { range } : {}, signal: req.signal, cache: "no-store" }).catch(() => null);
   if (!r || !(r.status === 200 || r.status === 206)) { await r?.body?.cancel(); return new Response("The PDF could not be loaded", { status: r?.status === 416 ? 416 : 502 }); }
-  const headers = new Headers({ "Content-Type": "application/pdf", "Content-Disposition": "inline", "Accept-Ranges": "bytes", "Cache-Control": "public, max-age=86400", Vary: "Range" });
+  const headers = new Headers({ "Content-Type": "application/pdf", "Content-Disposition": "inline", "Accept-Ranges": "bytes", "Cache-Control": "public, max-age=86400, s-maxage=86400", Vary: "Range" });
   for (const h of ["content-length", "content-range", "etag"]) { const v = r.headers.get(h); if (v) headers.set(h, v); }
   return new Response(r.body, { status: r.status, headers });
 }

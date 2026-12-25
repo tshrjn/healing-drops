@@ -10,7 +10,7 @@ const volume = (p: Paper) => p.volume && `${p.volume}${p.issue ? `(${p.issue})` 
 /** No full stop after a title that already ends with a mark. */
 const stop = (s: string) => (/[.?!]["”’)]?$/.test(s) ? s : `${s}.`);
 /** Travels with the reference as a note, because the paper itself does not say it. */
-const warning = (p: Paper) => (p.isRetracted ? "Retracted" : p.retractedTrial ? `Another report of this trial (${p.retractedTrial.number}) was retracted.` : null);
+const warning = (p: Paper) => (p.isRetracted ? "Retracted" : p.retractedTrial ? `Another report of this trial${p.retractedTrial.number ? ` (${p.retractedTrial.number})` : ""} was retracted.` : null);
 const marked = (p: Paper) => `${p.isRetracted ? "[Retracted] " : ""}${p.title}`;
 
 /** The styles that people paste as text have no field for a note, so the warning follows the reference. "Retracted" stands in the title already. */

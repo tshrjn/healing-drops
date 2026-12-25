@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { nameProblem, reserved, tidyName } from "../src/lib/display-name";
+import { namesake, namesOf } from "../src/lib/namesakes";
+
+describe("a reader with the name of an author here", () => {
+  const known = namesOf(["Robert T Mathie", "Klaus Linde", "J Clausen", "Harald Walach", "Shang Aijing", "Müller-Lüdenscheidt Eva"]);
+  it("is found however the name is written", () => {
+    for (const n of ["Robert T Mathie", "robert mathie", "Dr Robert Mathie", "R. T. Mathie", "R Mathie", "RT Mathie", "Mathie Robert", "Klaus Lindé", "J. Clausen", "Aijing Shang", "Κlaus Linde"]) expect(namesake(n, known), n).toBe(true);
+  });
+  it("is not anyone who shares only a surname or a first name", () => {
+    for (const n of ["Jürgen Clausen", "Rita Mathie", "Robert Smith", "Mathie", "Reader", "Harald", "S Linde", "Klaus L", "Dr Linde"]) expect(namesake(n, known), n).toBe(false);
+  });
+});
 
 describe("a reader's name", () => {
   it("cannot pass for the doctor, the site or its staff", () => {

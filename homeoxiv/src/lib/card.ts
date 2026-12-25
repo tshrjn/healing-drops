@@ -1,7 +1,7 @@
 import { blurb, partialSample, type Blurb } from "./blurb";
 import { groupsIn, subjectIn, type Subject } from "./drawing";
 import { num } from "./format";
-import { againstOf, CAVEATS, caveatOf, noComparison, OUTCOMES, pooled, resultOf, studyLabel, TOPIC_BY_ID, type Against, type Caveat, type Outcome } from "./taxonomy";
+import { againstOf, CAVEATS, caveatOf, noComparison, OUTCOMES, pooled, resultOf, studyLabel, TOPIC_BY_ID, underRetraction, type Against, type Caveat, type Outcome } from "./taxonomy";
 import type { Paper } from "./types";
 
 /** What a list shows of a paper, and nothing else. It is worked out when the catalogue is loaded, so a list never reads whole papers. */
@@ -26,7 +26,7 @@ export const cardOf = (p: Paper): Card => ({
 });
 
 /** Only of a study that compares people, so that men and women, or the towns of a survey, are not drawn as if they had been. */
-const groupsOf = (p: Paper) => (p.isRetracted || noComparison(p) || !(p.studyType === "rct" || againstOf(p)) ? null : groupsIn(p.summary?.sampleSize, p.summary?.participants));
+const groupsOf = (p: Paper) => (underRetraction(p) || noComparison(p) || !(p.studyType === "rct" || againstOf(p)) ? null : groupsIn(p.summary?.sampleSize, p.summary?.participants));
 
 /** An abstract is cut to what two or three lines can hold. An AI summary is never cut. */
 const short = (b: Blurb | null) => (b?.label === "From the abstract" && b.text.length > 420 ? { ...b, text: `${b.text.slice(0, 420).replace(/\s+\S*$/, "")}...` } : b);
@@ -38,10 +38,10 @@ export type Tile = { count: [string, string] | null; /** What it is, in words, w
 /** The words on the drawing of a study, and what it draws. Each is a fact we hold, and what we do not know is left out. */
 export function tileOf(p: Card): Tile {
   const count: Tile["count"] = p.participants ? [num(p.participants), p.participants === 1 ? "person" : "people"] : p.pooled ? [num(p.pooled.n), p.pooled.of] : null;
-  const lines = p.isRetracted ? ["Withdrawn by the journal"] : p.alone ? ["No comparison group"] : p.caveat ? [`${CAVEATS[p.caveat].label}${p.caveat !== "no-placebo" && p.against === "placebo" ? ", placebo" : ""}`]
+  const lines = p.isRetracted ? ["Withdrawn by the journal"] : p.retractedTrial ? ["Linked to a retraction"] : p.alone ? ["No comparison group"] : p.caveat ? [`${CAVEATS[p.caveat].label}${p.caveat !== "no-placebo" && p.against === "placebo" ? ", placebo" : ""}`]
     : [...(p.studyType === "systematic-review" && count ? [] : [PLAINLY[p.studyType] ?? []].flat()), ...(p.against ? [AGAINST[p.against]] : [])];
   const kind = count || p.isRetracted ? null : p.subject ? WHERE[p.subject] : p.studyType === "laboratory" ? "Laboratory study" : p.studyType === "other" ? "Other paper" : studyLabel(p.studyType, p.alone);
   const topic = TOPIC_BY_ID.get(p.topics?.[0] ?? "");
   if (kind && !lines.length && topic) lines.push(topic.name);
-  return { count, kind, lines, warn: p.isRetracted || p.alone, result: p.result && p.result !== "unclear" ? OUTCOMES[p.result].label.replace("Authors report ", "") : null, groups: count ? p.groups ?? [p.participants || p.pooled!.n] : null };
+  return { count, kind, lines, warn: underRetraction(p) || p.alone, result: p.result && p.result !== "unclear" ? OUTCOMES[p.result].label.replace("Authors report ", "") : null, groups: count ? p.groups ?? [p.participants || p.pooled!.n] : null };
 }

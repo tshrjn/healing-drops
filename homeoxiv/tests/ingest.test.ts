@@ -137,7 +137,17 @@ describe("classification", () => {
     ["index headings name both", ["Randomized Controlled Trial"], "X for wounds", "Patients were treated with X.", ["Animals", "Humans"], "rct"],
     ["abbreviated in the title", [], "Exercise-induced muscle damage in healthy subjects: a double-blind RCT", "", [], "rct"],
     // Neither is a trial, whatever the species.
-    ["case report", ["Case Reports"], "Homeopathic treatment of a dog with warts", "", ["Animals"], "case-report"],
+    // One animal is still an animal: a case report here means a person.
+    ["case report of an animal", ["Case Reports"], "Homeopathic treatment of a dog with warts", "", ["Animals"], "laboratory"],
+    ["case series of animals", [], "Homeopathic treatment of foot sores in penguins", "This case series included five captive penguins. The penguins were treated with X.", [], "laboratory"],
+    ["reptile", ["Case Reports"], "Action of X on ovaries in the snake Python regius - two case reports", "", [], "laboratory"],
+    ["person bitten by an animal", ["Case Reports"], "Homeopathic treatment after a snake bite: a case report", "A 40-year-old man was treated.", [], "case-report"],
+    ["case study with no patient", [], "The spread of homeopathy: a case study of links between two cities", "Archives show that homeopaths travelled between them.", [], "other"],
+    ["case study of a patient", [], "Eczema treated with X: a case study", "A 6-year-old girl was treated for 3 months.", [], "case-report"],
+    ["paper on what others wrote", ["Case Reports"], "A clinical history of X: pathogenetic trials and case reports", "", [], "other"],
+    ["methods discussion", [], "Learning from practice: reducing noise", "This paper elaborates on noise. Measures include the use of questionnaires.", [], "other"],
+    ["random groups under an observational title", [], "X in lung disease: an observational, prospective study", "Patients (n=106) were randomized into two groups.", [], "rct"],
+    ["Delphi study", [], "A Delphi study on the management of infertility by homeopaths", "Twelve homeopaths took part.", [], "observational"],
     ["farmer survey", [], "Farmers' use of homeopathy on dairy cattle farms: a survey", "36 farmers replied about 4000 cows.", [], "observational"],
     ["review of animal trials", [], "Efficacy of homeopathy in livestock", "A literature review has been conducted. It found 34 trials in cattle and 12 trials in pigs.", [], "review"],
     ["opinion", [], "Homeopathy for livestock: a dead horse", "", ["Animals"], "other"],

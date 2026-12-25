@@ -23,6 +23,13 @@ export function Clamped({ text }: { text: string }) {
   return <><span ref={ref} className={open ? "" : "max-sm:line-clamp-3"}>{text}</span>{(cut || open) && <button type="button" className="link text-sm sm:hidden pointer-coarse:py-2" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Show less" : "Show all"}</button>}</>;
 }
 
+/** A reader's text, with a button for the rest when it is long. A page of empty lines or one endless word cannot push the others away. */
+export function LongText({ text, className = "" }: { text: string; className?: string }) {
+  const [open, setOpen] = useState(false), [cut, setCut] = useState(text.length > 1000 || text.split("\n").length > 12), ref = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { const el = ref.current; if (el && !open && el.offsetParent) setCut(el.scrollHeight > el.clientHeight + 2); }, [open, text]);
+  return <><p ref={ref} className={`whitespace-pre-wrap break-words ${open ? "" : "line-clamp-12"} ${className}`}>{text}</p>{(cut || open) && <button type="button" className="link text-sm pointer-coarse:py-2.5" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Show less" : "Show more"}</button>}</>;
+}
+
 /** A row that can be wider than the screen. It fades at the side where there is more. */
 export function Rail({ children, className = "", inner }: { children: React.ReactNode; className?: string; inner?: React.Ref<HTMLDivElement> }) {
   const ref = useRef<HTMLDivElement>(null);
