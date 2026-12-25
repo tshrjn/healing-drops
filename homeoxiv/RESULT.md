@@ -47,6 +47,7 @@ The site is built and runs on the full catalogue: 1,507 real papers from 1980 to
 ## Not checked yet
 
 - Real Neon Auth: account deletion since the fix. Sign-up, sign-in, sign-out and password reset worked
+- Sign-in on the Vercel address itself
 - The summaries written from abstracts. 30 of them will be read the same way once they are loaded
 - Questions about a paper against the live model
 - Google sign-in, which is switched off
@@ -68,6 +69,7 @@ The site is built and runs on the full catalogue: 1,507 real papers from 1980 to
 
 Before the site opens to readers:
 
+- When to merge. Merging builds the production version, with accounts on. By the project's current protection setting it stays behind Vercel login until a custom domain is added or protection is turned off. Check this right after merging.
 - The public name and address. The name is set once, in `src/lib/brand.ts`, and the address in `NEXT_PUBLIC_SITE_URL`
 - Who moderates. Comments appear at once and are not read beforehand, so somebody has to look at reports at `/moderation`. That person's account goes into `ADMIN_USER_IDS`
 - Which email provider sends the confirmation codes. The shared one that comes with Neon Auth is limited in number
