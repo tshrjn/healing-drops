@@ -1,12 +1,13 @@
 import { z } from "zod";
+import { canShowFigure } from "./license";
 import type { Paper } from "./types";
 
 export const SUMMARY_MODEL = "claude-haiku-5-5";
 /** Raise this when the prompt changes. Papers summarised with an older version are then redone. */
-export const PROMPT_VERSION = 3;
+export const PROMPT_VERSION = 4;
 
 export const SummarySchema = z.object({
-  tldr: z.string().describe("One sentence, at most 35 words: study type, sample size if given, what was tested, what was reported."),
+  tldr: z.string().describe("One or two short sentences, at most 35 words in total: study type, sample size if given, what was tested, and what the authors report. If there was no comparison group, or the work was in animals or cells, say so here."),
   studyDesign: z.string().describe("Study design in a few words, e.g. 'Double-blind randomised trial' or 'Single case report'."),
   sampleSize: z.string().nullable().describe("The total sample size as the source gives it, e.g. '120 participants'. If it gives only the size of one group, say which group, e.g. '30 in the homeopathy group; total not stated'. Null if not given."),
   participants: z.number().int().nullable().describe("Human participants only: must be null if the subjects were animals, plants or cells, and for reviews. Otherwise the number of people in the whole study, as a number, adding up the groups only when the source gives the size of every group. Null if the source gives only some of the groups or no number."),
@@ -18,15 +19,17 @@ export const SummarySchema = z.object({
   findings: z.string().describe("What the authors report, with numbers where given. Two to four sentences."),
   limitations: z.array(z.string()).describe("Two to four short limitations."),
   reportedResult: z.enum(["favours-homeopathy", "no-difference", "mixed", "favours-comparator", "not-applicable", "unclear"])
-    .describe("Direction of the main outcome as reported. Use not-applicable unless homeopathy was compared with something."),
+    .describe("Direction of the main outcome as reported. Use not-applicable unless the paper itself compared homeopathy with something in people. Animal, cell, plant and laboratory work, single cases, reviews without a pooled result, surveys and commentary are not-applicable."),
 });
 
 export const SYSTEM = `You write short, neutral summaries of published research on homeopathy for a public website run by a clinic. Readers are patients, students and researchers, and some may make health decisions after reading, so accuracy matters more than readability.
 
 Rules:
 - Use only the source text you are given. Do not add facts, numbers or context from memory. If something is not stated, say it is not stated.
-- Attribute results to the authors: "the authors report", "the trial found". Never state or imply in your own voice that a remedy works, is safe, or should be used.
+- Attribute every result to the authors, in the tldr too: "the authors report lower scores", never "the remedy lowered scores" or "the remedy beat placebo". Never state or imply in your own voice that a remedy works, is safe, or should be used.
 - Give null, negative and mixed results the same prominence as positive ones. If the main outcome showed no significant difference, the tldr must say so.
+- If the source says this paper, or the trial it analyses, was retracted or had a notice of concern, say so in the tldr.
+- When a field allows null and the source gives nothing for it, return null itself, not the word "null" or "not stated".
 - Name the study type. Give the sample size when the source gives it.
 - For a case report or a study without a comparison group, say in the limitations that it cannot show the treatment caused the change.
 - Limitations come from the authors where they state them. You may add ones that follow directly from the design, such as a small sample, no blinding or no control group.
@@ -46,9 +49,12 @@ export function sourceText(p: Paper, fullText: string | null): string {
   ].filter(Boolean).join("\n\n");
 }
 
-/** Too little text gives the model nothing to summarise, and it would have to guess. */
+/** This site belongs to a clinic, so a full paper is used only under a licence that allows commercial reuse and adaptation. */
+export const canUseFullText = (p: Paper) => canShowFigure(p.license);
+
+/** Too little text gives the model nothing to summarise, and it would have to guess. A retracted paper gets the notice, not a summary. */
 export function canSummarize(p: Paper): boolean {
-  return !p.abstractIsExcerpt && p.abstract.reduce((n, s) => n + s.text.length, 0) >= 250;
+  return !p.isRetracted && !p.abstractIsExcerpt && p.abstract.reduce((n, s) => n + s.text.length, 0) >= 250;
 }
 
 const NOT_PEOPLE = /\b(pig(let)?s?|swine|sows?|mice|mouse|rats?|rabbits?|dogs?|cats?|cows?|cattle|calves|heifers?|sheep|lambs?|goats?|horses?|chicks?|chickens?|broilers?|hens?|birds?|fish|tilapia|animals?|plants?|seeds?|seedlings?|larvae|cells?|samples?|studies|articles|papers|trials)\b/i;
@@ -56,4 +62,17 @@ const NOT_PEOPLE = /\b(pig(let)?s?|swine|sows?|mice|mouse|rats?|rabbits?|dogs?|c
 export function peopleOnly<T extends { participants: number | null; sampleSize: string | null }>(s: T): T {
   // Only the first few words say what was counted; later ones often describe subgroups.
   return NOT_PEOPLE.test((s.sampleSize ?? "").split(/\s+/).slice(0, 4).join(" ")) ? { ...s, participants: null } : s;
+}
+
+const EMPTY = /^\s*(null|none|n\/a|not (stated|given|named|specified|described|reported|applicable))\b[^;:,]{0,60}$/i;
+const ATTRIBUTED = /\b(authors?|report(s|ed|ing)?|(study|trial|review|analysis|survey|researchers) (found|concluded|describes?)|argues?|proposes?|retracted)\b/i;
+/** Cleans one model reply. Throws when it breaks a rule that readers depend on, so the paper is tried again. */
+export function checkSummary(raw: unknown): z.infer<typeof SummarySchema> {
+  const s = peopleOnly(SummarySchema.parse(raw));
+  for (const k of ["sampleSize", "blinding", "control", "primaryOutcome"] as const) if (s[k] && EMPTY.test(s[k])) s[k] = null;
+  if ([s.sampleSize, s.blinding, s.control, s.primaryOutcome].some((v) => /^\s*null\b/i.test(v ?? ""))) throw new Error("a field starts with the word null");
+  if (!s.studyDesign.trim() || !s.limitations.length) throw new Error("no study design or no limitations");
+  if (s.tldr.split(/\s+/).length > 45) throw new Error("the one-line summary is too long");
+  if (!["not-applicable", "unclear"].includes(s.reportedResult) && !ATTRIBUTED.test(s.tldr)) throw new Error("the one-line summary does not say whose result it is");
+  return s;
 }

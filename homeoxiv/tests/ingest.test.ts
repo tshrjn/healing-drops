@@ -4,7 +4,7 @@ import { normalizeRecord, parseAbstract, type EpmcRecord } from "../src/lib/inge
 import { applyOa, readJats } from "../src/lib/ingest/pmc-oa";
 import { parsePubmed } from "../src/lib/ingest/pubmed";
 import { canShowFigure, canShowPdf, normalizeLicense } from "../src/lib/license";
-import { canSummarize, peopleOnly } from "../src/lib/summary";
+import { canSummarize, canUseFullText, checkSummary, peopleOnly } from "../src/lib/summary";
 import { aboutHomeopathy, classifyStudy, classifyTopics, recheckStudy } from "../src/lib/taxonomy";
 import { plain } from "../src/lib/text";
 import { readPapers } from "../src/lib/store";
@@ -175,6 +175,7 @@ describe("summaries", () => {
     expect(canSummarize(p)).toBe(false);
     expect(canSummarize(long)).toBe(true);
     expect(canSummarize({ ...long, abstractIsExcerpt: true })).toBe(false);
+    expect(canSummarize({ ...long, isRetracted: true })).toBe(false);
   });
 });
 
@@ -245,5 +246,27 @@ describe("study types from the text", () => {
     expect(aboutHomeopathy("Towards \"homeopathic\" palladium-catalysed coupling", "Chem")).toBe(false);
     expect(aboutHomeopathy("Homeopathic traction reduction of fractures", "Injury")).toBe(false);
     expect(aboutHomeopathy("Homeopathic Arnica after fractures", "Injury")).toBe(true);
+  });
+});
+
+describe("summary rules", () => {
+  const good = {
+    tldr: "Randomised trial of 60 adults; the authors report lower pain scores than placebo.", studyDesign: "Randomised trial", sampleSize: "60 adults", participants: 60,
+    blinding: "Double-blind", control: "Placebo", primaryOutcome: "Pain score", question: "Q", methods: "M", findings: "F", limitations: ["Small sample."], reportedResult: "favours-homeopathy",
+  };
+  it("accepts a good reply", () => expect(checkSummary(good)).toMatchObject(good));
+  it("turns written-out blanks into real ones, and keeps real text", () => {
+    expect(checkSummary({ ...good, primaryOutcome: "Null", blinding: "Not stated", control: "None stated." })).toMatchObject({ primaryOutcome: null, blinding: null, control: null });
+    expect(checkSummary({ ...good, primaryOutcome: "Not stated; sleep scores were measured" }).primaryOutcome).toBe("Not stated; sleep scores were measured");
+  });
+  it.each([
+    ["a result in the site's own voice", { tldr: "Trial of 60 adults; homeopathic medicines beat placebo." }],
+    ["a one-liner that would be cut off", { tldr: `The authors report ${"many ".repeat(50)}things.` }],
+    ["no limitations", { limitations: [] }],
+    ["the word null in front of text", { primaryOutcome: "Null. The source does not name a primary outcome, which was looked for in the whole of the text." }],
+  ])("refuses %s", (_, change) => expect(() => checkSummary({ ...good, ...change })).toThrow());
+  it("uses full text only under a licence that allows it", () => {
+    const paper = normalizeRecord(record)!;
+    expect(["CC BY", "CC0", "CC BY-SA", "CC BY-NC", "CC BY-ND", null].filter((license) => canUseFullText({ ...paper, license }))).toEqual(["CC BY", "CC0", "CC BY-SA"]);
   });
 });

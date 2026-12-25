@@ -11,8 +11,9 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import type { Paper } from "../src/lib/types";
 import { readPapers, sourceHash, writePapers } from "../src/lib/store";
-import { canSummarize, peopleOnly, PROMPT_VERSION, sourceText, SUMMARY_MODEL, SummarySchema, SYSTEM } from "../src/lib/summary";
+import { canSummarize, canUseFullText, checkSummary, PROMPT_VERSION, sourceText, SUMMARY_MODEL, SummarySchema, SYSTEM } from "../src/lib/summary";
 
 const { values: args } = parseArgs({ options: {
   limit: { type: "string", default: "100000" }, "dry-run": { type: "boolean", default: false }, file: { type: "string", default: "data/papers.ndjson" },
@@ -22,8 +23,8 @@ type State = { batchId: string; basis: Record<string, "abstract" | "full-text"> 
 
 const papers = readPapers(args.file);
 const todo = papers.filter((p) => canSummarize(p) && p.summary?.promptVersion !== PROMPT_VERSION).slice(0, Number(args.limit));
-const fullText = (id: string) => (existsSync(`.cache/fulltext/${id}.txt`) ? readFileSync(`.cache/fulltext/${id}.txt`, "utf8") : null);
-console.log(`${papers.length} papers, ${todo.length} to summarise (${todo.filter((p) => fullText(p.id)).length} from full text)`);
+const fullText = (p: Paper) => (canUseFullText(p) && existsSync(`.cache/fulltext/${p.id}.txt`) ? readFileSync(`.cache/fulltext/${p.id}.txt`, "utf8") : null);
+console.log(`${papers.length} papers, ${todo.length} to summarise (${todo.filter((p) => fullText(p)).length} from full text)`);
 if (args["dry-run"]) process.exit(0);
 
 const client = new Anthropic();
@@ -32,7 +33,7 @@ if (!state) {
   if (!todo.length) process.exit(0);
   const basis: State["basis"] = {};
   const requests = todo.map((p) => {
-    const text = fullText(p.id);
+    const text = fullText(p);
     basis[p.id] = text ? "full-text" : "abstract";
     return {
       custom_id: p.id,
@@ -68,11 +69,11 @@ for await (const r of await client.messages.batches.results(state.batchId)) {
   try {
     const text = m.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
     paper.summary = {
-      ...peopleOnly(SummarySchema.parse(JSON.parse(text))),
+      ...checkSummary(JSON.parse(text)),
       basis: state.basis[r.custom_id], model: SUMMARY_MODEL, promptVersion: PROMPT_VERSION, sourceHash: sourceHash(paper), generatedAt: new Date().toISOString(),
     };
     ok++;
-  } catch { problems.push(`${r.custom_id}: reply did not match the schema`); }
+  } catch { problems.push(`${r.custom_id}: reply broke a rule`); }
 }
 writePapers(args.file, papers);
 rmSync(STATE);
