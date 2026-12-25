@@ -3,9 +3,9 @@ import { canShowFigure } from "./license";
 import type { Paper, StudyType, Summary } from "./types";
 
 /** Writes the summaries. Another model checks them: see factcheck.ts. */
-export const SUMMARY_MODEL = "claude-haiku-5-5";
+export const SUMMARY_MODEL = "claude-sonnet-5-6";
 /** Raise this when the prompt changes. Papers summarised with an older version are then redone. */
-export const PROMPT_VERSION = 5;
+export const PROMPT_VERSION = 6;
 
 export const SummarySchema = z.object({
   tldr: z.string().describe("One or two short sentences, at most 35 words in total: study type, sample size if given, what was tested, and what the authors report. If there was no comparison group, or the work was in animals or cells, say so here."),
@@ -35,6 +35,7 @@ Rules:
 - A difference between a remedy and placebo is "the difference from placebo", never "a placebo effect".
 - Include results that went against the treatment, such as more symptoms, more pain or harm, and say which treatment they were seen with.
 - Give the authors' overall conclusion in the findings. If they say what the study was not designed to show, say that too.
+- When you put in your own words what the authors assume, claim or conclude, keep its direction and every negation: what did better or worse, more or less, and whether they affirm it, doubt it or deny it.
 - Keep what authors claim apart from what they observed. If they claim an effect but describe no patients or data, say that, and never write as if patients were seen to improve.
 - If the abstract and the full text disagree on a number or a result, give the full text's and mention the difference in the limitations.
 - For a review, count each study once, even when several pooled analyses share it, and say when a figure rests on only one or two studies.

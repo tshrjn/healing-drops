@@ -5,7 +5,7 @@
  *   npm run summarize -- --dry-run                 count what would be done, call nothing
  *   npm run summarize -- --limit 20                try a few first
  *   npm run summarize -- --ids 34977136,37805577   only these, even if they are done
- *   npm run summarize -- --writer claude-sonnet-5-6 --checker claude-opus-5-5
+ *   npm run summarize -- --writer claude-haiku-5-5 --checker claude-opus-5-5
  *   npm run summarize -- --command "node ask.mjs"  call the models through a program of your own (see ask.ts)
  *   npm run summarize -- --fresh                   ask again instead of reusing kept replies
  *
@@ -57,7 +57,7 @@ await run(todo.map((p) => async (ask) => {
     log[p.id] = { result, writer: args.writer, checker: args.checker, promptVersion: PROMPT_VERSION, checkVersion: CHECK_VERSION, sourceHash: sourceHash(p), fullTextHash: fullTextHash(text), at: new Date().toISOString(), rounds };
     count[result] = (count[result] ?? 0) + 1;
   } catch (e) { problems.push(`${p.id}: ${(e as Error).message.split("\n")[0]}`); }
-  if (++done % 25 === 0) { save(); console.log(`${done} of ${todo.length}`); }
+  if (++done % 10 === 0) { save(); console.log(`${done} of ${todo.length}`); }
 }));
 save();
 console.log(Object.entries(count).map(([k, n]) => `${n} ${k}`).join(", ") || "Nothing finished.");

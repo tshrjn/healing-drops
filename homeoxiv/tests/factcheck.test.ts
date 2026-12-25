@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { check, occurs, parseReply, readCheck, statementsOf, summarise, type Ask, type Question, type Request } from "../src/lib/factcheck";
+import { check, CHECK_VERSION, occurs, parseReply, readCheck, statementsOf, summarise, type Ask, type Question, type Request } from "../src/lib/factcheck";
 import { mayShow, sourceHash } from "../src/lib/store";
 import { PROMPT_VERSION, SummarySchema, type Draft } from "../src/lib/summary";
 import type { Summary } from "../src/lib/types";
@@ -45,6 +45,7 @@ describe("reading a check", () => {
     expect(f(reply(draft, { 1: { quotes: ["seventy adults were randomised"] } }))).toContain("not in the source");
     expect(f(reply(draft, {}, { nullPlayedDown: { quotes: ["scores rose sharply later"], why: null, yes: false } }))).toContain("not in the source");
     expect(f(reply(draft, { 1: { quotes: [] } }))).toContain("no passage is quoted");
+    expect(f(reply(draft, { 1: { quotes: ["not differ"] } }))).toContain("too short to show anything"); // it is there, so say what is wrong with it
     const short = JSON.parse(reply(draft)); short.statements.pop();
     expect(f(JSON.stringify(short))).toContain("has no entry");
   });
@@ -67,7 +68,7 @@ describe("writing with a check", () => {
     const { ask, asked } = script(w, reply(draft)), { summary, rounds } = await summarise(paper, text, ask, models);
     expect(asked.map((r) => [r.task, r.model])).toEqual([["write", "writer-1"], ["check", "checker-1"]]);
     expect(asked[1].user).toContain("more people did so in the Testum arm"); // it reads the full text, not only the abstract
-    expect(summary).toMatchObject({ tldr: draft.tldr, basis: "full-text", model: "writer-1", promptVersion: PROMPT_VERSION, sourceHash: sourceHash(paper), check: { model: "checker-1", version: 1, rewritten: false, notes: [] } });
+    expect(summary).toMatchObject({ tldr: draft.tldr, basis: "full-text", model: "writer-1", promptVersion: PROMPT_VERSION, sourceHash: sourceHash(paper), check: { model: "checker-1", version: CHECK_VERSION, rewritten: false, notes: [] } });
     expect(summary!.fullTextHash).toMatch(/^[0-9a-f]{16}$/);
     expect(rounds).toEqual([[]]);
   });
