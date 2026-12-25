@@ -2,6 +2,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { nameProblem, tidyName } from "@/lib/display-name";
 import { localPath, signInPath } from "@/lib/format";
 import { siteOrigin } from "@/lib/origin";
 import { accountsOpen } from "./config";
@@ -41,10 +42,11 @@ export async function signIn(_: FormState, form: FormData): Promise<FormState> {
 
 export async function signUp(_: FormState, form: FormData): Promise<FormState> {
   if (!auth || !accountsOpen) return CLOSED;
-  const name = text(form, "name").replace(/\s+/g, " "), address = email.safeParse(text(form, "email")), secret = password.safeParse(String(form.get("password") ?? ""));
+  const name = tidyName(text(form, "name")), address = email.safeParse(text(form, "email")), secret = password.safeParse(String(form.get("password") ?? ""));
   const back = { name, email: text(form, "email") };
-  if (!name || name.length > 80) return { ...back, error: "Enter the name to show beside your comments, up to 80 characters." };
-  if (name.includes("@")) return { ...back, error: "Your name is public, so it cannot be an email address." };
+  // It is checked again when the profile is made. Here the reader can still choose another name.
+  const problem = nameProblem(name);
+  if (problem) return { ...back, error: problem };
   if (!address.success) return { ...back, error: BAD_EMAIL };
   if (!secret.success) return { ...back, error: BAD_PASSWORD };
   const { data, error } = await auth.signUp.email({ name, email: address.data, password: secret.data });

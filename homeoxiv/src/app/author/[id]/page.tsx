@@ -24,7 +24,7 @@ export default async function AuthorPage({ params, searchParams }: Props) {
   const others = maybeSame(a, same.items), list = { path: authorHref(a.id), state: readFeed(await searchParams, "new"), fallback: "new", scope: { author: a.id } } as const;
   return <>
     <PageHead title={a.name} mark={<Initials name={a.name} className="size-14 text-xl" />} action={<Follow kind="author" id={a.id} name={a.name} />}>
-      {places.length > 0 && <p>{places.map((i, n) => <span key={i.id}>{n > 0 && ", "}<Link href={institutionHref(i.id)} className="hover:text-green hover:underline">{i.name}</Link></span>)}</p>}
+      {places.length > 0 && <p>{places.map((i, n) => <span key={i.id}>{n > 0 && ", "}<Link href={institutionHref(i.id)} className="name">{i.name}</Link></span>)}</p>}
       <p className="text-sm text-muted">{plural(a.paperCount, "paper")} here{a.orcid && <>. ORCID <a className="link" href={`https://orcid.org/${a.orcid}`}>{a.orcid}</a></>}. {places.length > 0 && "Affiliations are as printed on the papers, and may be out of date."}</p>
       <p className="mt-1 text-sm text-muted">{a.orcid ? "We grouped these papers by ORCID and name." : a.paperCount > 1 ? "We grouped these papers by matching the name, plus a shared institution, co-authors or journal. The match has not been confirmed." : "This page is based on a name match alone."} The author did not make this page and has not joined this site by being listed.</p>
     </PageHead>

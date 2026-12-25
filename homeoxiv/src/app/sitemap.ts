@@ -8,5 +8,5 @@ export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const at = (path: string) => BRAND.url + path;
-  return [...["/", "/explore", "/about"].map((p) => ({ url: at(p) })), ...TOPICS.map((t) => ({ url: at(`/topic/${t.id}`) })), ...(await catalog.ids()).map((p) => ({ url: at(paperHref(p.id)), lastModified: p.publishedAt }))];
+  return [...["/", "/explore", "/people", "/institutions", "/about"].map((p) => ({ url: at(p) })), ...TOPICS.map((t) => ({ url: at(`/topic/${t.id}`) })), ...(await catalog.ids()).map((p) => ({ url: at(paperHref(p.id)), lastModified: p.publishedAt }))];
 }

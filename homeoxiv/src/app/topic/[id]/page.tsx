@@ -19,7 +19,7 @@ export default async function TopicPage({ params, searchParams }: Props) {
   const path = `/topic/${t.id}`, state = { ...readFeed(await searchParams, "new"), topic: undefined };
   return <>
     <PageHead title={t.name} action={<Follow kind="topic" id={t.id} name={t.name} />}><p>{t.blurb}</p><Publisher className="mt-1" /></PageHead>
-    <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-10">
+    <div className="relative lg:grid lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-10">
       <div className="lg:order-2 lg:pt-3"><Filters path={path} state={state} fallback="new" scope={{ topic: t.id }} /></div>
       <div><Feed path={path} state={state} fallback="new" scope={{ topic: t.id }} />{state.page === 1 && <PeopleToFollow topic={t.id} className="mt-8 max-w-xl" />}</div>
     </div>

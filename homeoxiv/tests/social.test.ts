@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { connect } from "../src/db";
 import { postgresCatalog } from "../src/lib/catalog/postgres";
 import { loadCatalogue } from "../src/lib/load";
+import { adminIds } from "../src/lib/env";
 import * as s from "../src/lib/social";
 import { OUTCOMES } from "../src/lib/taxonomy";
 import { fixturePapers } from "./fixtures/papers";
@@ -39,6 +40,32 @@ describe.skipIf(!base)("community (postgres)", () => {
     expect(same[0].handle).toBe(same[1].handle);
   });
 
+  it("never lets a name pass for the site or its doctor, whatever the sign-in service says", async () => {
+    const fake = await user("x5", "Dr Sheet\u0430l Jain");
+    expect([fake.name, /^reader-/.test(fake.handle)]).toEqual(["Reader", true]);
+    expect((await user("x6", "Ana\u202e <b>")).name).toBe("Ana b");
+    for (const n of ["Sheetal Jain", "Moderator", "a@b.example", " "]) await expect(s.rename(db, "x5", n), n).rejects.toThrow(s.UserError);
+    const handle = await s.rename(db, "x5", "Dana  Muster");
+    expect([handle, (await s.publicProfile(db, handle))!.user.name]).toEqual(["dana-muster", "Dana Muster"]);
+    expect(await s.rename(db, "x5", "Dana Other")).toBe("dana-muster"); // a chosen address stays
+    expect(await s.rename(db, "x6", "Dana Muster")).toBe("ana-b");
+    const reader = await user("x7", "Admin");
+    expect(await s.rename(db, "x7", "Dana Muster")).toMatch(/^dana-muster-/);
+    expect(reader.name).toBe("Reader");
+    for (const n of ["A a", "B b", "C c"]) await s.rename(db, "x5", n);
+    await expect(s.rename(db, "x5", "D d")).rejects.toThrow(/5 times today/);
+  });
+  it("marks as staff only the accounts named in the settings", async () => {
+    adminIds.add("x8");
+    const own = await user("x8", "Dr Sheetal Jain");
+    expect(own.name).toBe("Dr Sheetal Jain");
+    await s.addComment(db, "x8", { paperId: "9003", body: "From the clinic" });
+    await s.addComment(db, "x6", { paperId: "9003", body: "From a reader" });
+    expect((await s.thread(db, "9003", null)).items.map((c) => [c.body, c.author!.staff])).toEqual([["From the clinic", true], ["From a reader", false]]);
+    expect([(await s.publicProfile(db, own.handle))!.staff, (await s.publicProfile(db, "ana-b"))!.staff]).toEqual([true, false]);
+    adminIds.delete("x8");
+    for (const id of ["x6", "x8"]) await s.eraseUser(db, id);
+  });
   it("counts one star per person and lists it in their library", async () => {
     for (const id of ["9002", "9002", "9003"]) await s.setStar(db, "ana", id, true);
     await s.setStar(db, "bo", "9002", true);

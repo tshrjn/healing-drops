@@ -4,6 +4,7 @@ import Link from "@/components/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { comment, deleteComment, editComment, hideComment, reportComment, voteComment, type Result } from "@/lib/act";
+import { BRAND } from "@/lib/brand";
 import { drafts } from "@/lib/drafts";
 import { initials, num, paperHref } from "@/lib/format";
 import type { Thread, ThreadComment } from "@/lib/social";
@@ -38,11 +39,12 @@ function Composer({ paperId, parentId, viewer, onDone, onPosted, autoFocus }: { 
   const [back, setBack] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null), loaded = useRef(false);
   const router = useRouter();
+  const leave = () => { pending.put(key); router.push(signInHref(parentId ? `#c-${parentId}` : "#discussion")); };
   const post = () => start(async () => {
     setError(null);
     const r = await comment({ paperId, parentId, body, anchor: target?.anchor, quote: target?.quote, page: target?.page }).catch(offline);
     if (r.ok) { drafts.drop(paperId, parentId); setBody(""); setBack(false); if (!parentId) quoting.setTarget(null); onDone?.(); onPosted(r.id); return; }
-    if (r.signIn) { pending.put(key); router.push(signInHref(parentId ? `#c-${parentId}` : "#discussion")); } else setError(r.error);
+    if (r.signIn) leave(); else setError(r.error);
   });
   // An unposted text comes back into its own box. Posting it stays the reader's choice.
   useEffect(() => {
@@ -55,7 +57,7 @@ function Composer({ paperId, parentId, viewer, onDone, onPosted, autoFocus }: { 
   useEffect(() => { if (loaded.current && body) drafts.set(paperId, parentId, { text: body, on: target }); }, [body, target, paperId, parentId]);
   const write = (text: string) => { setBody(text); if (!text.trim()) { drafts.drop(paperId, parentId); setBack(false); } };
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (body.trim()) post(); }} className="space-y-2.5">
+    <form onSubmit={(e) => { e.preventDefault(); if (!viewer.signedIn) leave(); else if (body.trim()) post(); }} className="space-y-2.5">
       {target && <div className="flex items-start gap-2 rounded-lg bg-sunk py-2 pr-2 pl-3 text-sm">
         <div className="min-w-0 flex-1"><p className="font-semibold">{WHERE[target.anchor]}{target.page ? `, page ${target.page}` : ""}</p><p className="line-clamp-3 font-read text-base text-soft">{target.quote}</p></div>
         <button type="button" className="quiet" aria-label="Remove the quoted passage" onClick={() => quoting.setTarget(null)}><X size={16} aria-hidden /></button>
@@ -64,9 +66,10 @@ function Composer({ paperId, parentId, viewer, onDone, onPosted, autoFocus }: { 
         <textarea ref={box} id={parentId ? undefined : "comment-box"} value={body} onChange={(e) => write(e.target.value)} rows={parentId ? 2 : 3} maxLength={5000} autoFocus={autoFocus} placeholder={parentId ? "Write a reply" : "Ask a question or discuss the methods, results or limits"} className="field resize-y" onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit(); }} />
       </label>
       {back && <p role="status" className="text-sm font-semibold">Your draft is back. It has not been posted.</p>}
+      {!viewer.signedIn && <p className="text-sm">You need an account to comment. Your text is kept while you sign in.</p>}
       <p className="text-sm text-muted">Comments are public. Please do not post details about your health or anyone else&apos;s.</p>
       {error && <p role="alert" className="text-sm text-warn">{error}</p>}
-      <div className="flex items-center gap-2"><button className="btn btn-main" disabled={busy || !body.trim()}>{busy ? "Posting" : parentId ? "Post reply" : "Post comment"}</button>{onDone && <button type="button" className="btn" onClick={() => { drafts.drop(paperId, parentId); onDone(); }}>Cancel</button>}</div>
+      <div className="flex items-center gap-2"><button className="btn btn-main" disabled={busy || (viewer.signedIn && !body.trim())}>{!viewer.signedIn ? "Sign in to post" : busy ? "Posting" : parentId ? "Post reply" : "Post comment"}</button>{onDone && <button type="button" className="btn" onClick={() => { drafts.drop(paperId, parentId); onDone(); }}>Cancel</button>}</div>
     </form>
   );
 }
@@ -100,7 +103,7 @@ function Item({ c, showParent, paperId, viewer, inPdf, onPosted }: { c: ThreadCo
       <div className="rounded-lg">
         {c.replyTo !== undefined && <p className={showParent ? "mb-1 text-sm text-muted" : "sr-only"}>Reply to {c.replyTo ?? "a removed comment"}</p>}
         <div className="flex items-center gap-2 text-sm">
-          {c.author ? <><span aria-hidden className="grid size-7 place-items-center rounded-full bg-green-soft text-[0.6875rem] font-bold text-green">{initials(c.author.name)}</span><Link href={`/u/${c.author.handle}`} className="font-semibold hover:underline">{c.author.name}</Link></> : <span className="text-muted italic">{c.removed === "deleted" ? "Deleted" : c.removed ? "Hidden" : "Former member"}</span>}
+          {c.author ? <><span aria-hidden className="grid size-7 place-items-center rounded-full bg-green-soft text-[0.6875rem] font-bold text-green">{initials(c.author.name)}</span><Link href={`/u/${c.author.handle}`} className="font-semibold hover:underline">{c.author.name}</Link>{c.author.staff && <span className="chip text-[0.8125rem]">{BRAND.name} staff</span>}</> : <span className="text-muted italic">{c.removed === "deleted" ? "Deleted" : c.removed ? "Hidden" : "Former member"}</span>}
           <span className="text-muted"><Ago iso={c.createdAt} />{c.editedAt && ", edited"}</span>
         </div>
         {c.quote && c.anchor && <button type="button" onClick={jump} className="mt-2 block w-full rounded-lg bg-sunk px-3 py-2 text-left text-sm hover:bg-green-soft"><span className="font-semibold">{source(c)}</span><span className="line-clamp-2 font-read text-base text-soft">{c.quote}</span></button>}

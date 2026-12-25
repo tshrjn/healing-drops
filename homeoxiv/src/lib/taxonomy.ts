@@ -186,10 +186,10 @@ export const OUTCOMES: Record<Outcome, { label: string; short: string }> = {
   "favours-comparator": { label: "Authors report the comparison did better", short: "The comparison did better" },
   unclear: { label: "Result unclear from the source", short: "Unclear" },
 };
-/** These cannot show whether a treatment works in people, so their results are never counted as a benefit or a lack of one. */
+/** These cannot show whether a treatment works in people, so their results are never counted as a benefit or a lack of one. A summary that no second model has checked is not counted either. */
 const NO_VERDICT = new Set<StudyType>(["case-report", "laboratory", "commentary", "review", "protocol"]);
 export const resultOf = (p: Paper): Outcome | null =>
-  !p.summary || p.isRetracted || NO_VERDICT.has(p.studyType) || p.summary.reportedResult === "not-applicable" ? null : p.summary.reportedResult;
+  !p.summary?.check || p.isRetracted || NO_VERDICT.has(p.studyType) || p.summary.reportedResult === "not-applicable" ? null : p.summary.reportedResult;
 
 const ALONE = /\b(single[- ]arm|one[- ]arm|uncontrolled (study|trial|pilot|cohort|observational|clinical|open)|(no|without an?|without any|lack of an?|absence of an?) (control|comparison|comparator)( group| arm)?s?\b)/i;
 /** "No treatment" is not here: people who went untreated are a comparison group. */

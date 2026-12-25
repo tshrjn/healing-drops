@@ -119,9 +119,10 @@ export function postgresCatalog(db: Db): Catalog {
       return paged(db.select().from(authors).where(where).orderBy(...order, asc(authors.name), asc(authors.id)).limit(o.limit).offset(o.offset ?? 0), db.select({ n: count() }).from(authors).where(where));
     },
     institutions: (o) => {
-      const where = and(named(institutions.search, o.q), o.ids ? inArray(institutions.id, o.ids) : undefined);
-      return paged(db.select().from(institutions).where(where).orderBy(desc(institutions.paperCount), asc(institutions.name)).limit(o.limit).offset(o.offset ?? 0), db.select({ n: count() }).from(institutions).where(where));
+      const where = and(named(institutions.search, o.q), o.ids ? inArray(institutions.id, o.ids) : undefined, o.country ? eq(institutions.country, o.country) : undefined);
+      return paged(db.select().from(institutions).where(where).orderBy(...(o.sort === "name" ? [] : [desc(institutions.paperCount)]), asc(institutions.name), asc(institutions.id)).limit(o.limit).offset(o.offset ?? 0), db.select({ n: count() }).from(institutions).where(where));
     },
+    countries: async () => (await db.select({ name: institutions.country, n: count() }).from(institutions).where(isNotNull(institutions.country)).groupBy(institutions.country)).map((c) => ({ name: c.name!, n: c.n })).sort((a, b) => a.name.localeCompare(b.name)),
     partners: async (kind, id, limit) => {
       const [col, table] = kind === "author" ? [papers.authorIds, authors] as const : [papers.institutionIds, institutions] as const;
       return (await db.execute<{ id: string; name: string; shared: number }>(sql`select t.id, t.name, count(*)::int as shared from ${papers}, unnest(${col}) x join ${table} t on t.id = x where ${arrayContains(col, [id])} and x <> ${id} group by t.id, t.name order by 3 desc, t.name limit ${limit}`)).rows;

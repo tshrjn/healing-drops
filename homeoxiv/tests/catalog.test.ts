@@ -121,6 +121,9 @@ function contract(name: string, make: () => Promise<Catalog>) {
     });
     it("finds people and places, treating % as text", async () => {
       expect((await c.institutions({ q: "beta", limit: 5 })).items.map((i) => [i.name, i.country, i.paperCount])).toEqual([["Beta Hospital", "India", 3]]);
+      expect(await c.countries()).toEqual([{ name: "Germany", n: 1 }, { name: "India", n: 2 }]);
+      expect((await c.institutions({ country: "India", limit: 5 })).items.map((i) => i.id)).toContain("beta-hospital");
+      expect((await c.institutions({ sort: "name", limit: 2, offset: 1 })).items.map((i) => i.name)).toEqual((await c.institutions({ limit: 9 })).items.map((i) => i.name).sort().slice(1, 3));
       expect(await c.authors({ q: "%", limit: 5 })).toEqual({ items: [], total: 0 });
       expect((await c.authors({ institution: "beta-hospital", limit: 9 })).items.map((a) => a.name).sort()).toEqual(["Ana Exemplo", "Bo Sample", "Cy Muster"]);
     });

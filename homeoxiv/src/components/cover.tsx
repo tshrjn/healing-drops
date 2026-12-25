@@ -1,4 +1,3 @@
-import type { Card } from "@/lib/catalog";
 import type { StudyType } from "@/lib/types";
 
 /** Colours come from the Healing Drops palette: background and drawing for a light page, then for a dark one. Green is for randomised trials only. */
@@ -9,53 +8,25 @@ const TINT: Record<StudyType, [string, string, string, string]> = {
 };
 const colours = (type: StudyType) => { const [bg, fg, dbg, dfg] = TINT[type]; return { "--bg": bg, "--fg": fg, "--dbg": dbg, "--dfg": dfg } as React.CSSProperties; };
 
-const W = 320, H = 240;
-function rng(seed: string) {
-  let h = 2166136261;
-  for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; };
-}
-const n = (x: number) => Math.round(x * 10) / 10;
-
-function Ripple({ x, y, r, rings }: { x: number; y: number; r: number; rings: number }) {
-  return <>{Array.from({ length: rings }, (_, i) => <circle key={i} cx={n(x)} cy={n(y)} r={n((r * (i + 1)) / rings)} opacity={n(1 - (i / rings) * 0.75)} />)}<circle cx={n(x)} cy={n(y)} r={3.5} fill="currentColor" stroke="none" /></>;
-}
-
 /** `x`, `y` is the middle of its round end. */
-const Drop = ({ x, y, s, fill }: { x: number; y: number; s: number; fill?: boolean }) => <path d="M0-50C10-28 30-12 30 8A30 30 0 1 1-30 8C-30-12-10-28 0-50Z" transform={`translate(${n(x)} ${y}) scale(${s})`} strokeWidth={3.4 / s} fill={fill ? "currentColor" : "none"} opacity={fill ? 0.8 : 1} />;
+const Drop = ({ x, s }: { x: number; s: number }) => <path d="M0-50C10-28 30-12 30 8A30 30 0 1 1-30 8C-30-12-10-28 0-50Z" transform={`translate(${x} 11) scale(${s})`} strokeWidth={1.5 / s} />;
+const dots = (list: [number, number, number][], filled = true) => <g fill={filled ? "currentColor" : "none"} stroke={filled ? "none" : "currentColor"}>{list.map(([cx, cy, r]) => <circle key={`${cx} ${cy}`} cx={cx} cy={cy} r={r} />)}</g>;
 
-/** The drawing shows the design of the study: two arms for a trial, a dilution series for lab work, one drop for a case, a crowd for an observational study. */
-function Motif({ type, seed }: { type: StudyType; seed: string }) {
-  const r = rng(seed);
-  switch (type) {
-    case "rct": { const y = 105 + r() * 30, s = 62 + r() * 14; return <><Ripple x={98} y={y} r={s} rings={6} /><Ripple x={222} y={y} r={s} rings={6} /></>; }
-    case "clinical-trial": return <Ripple x={130 + r() * 60} y={100 + r() * 40} r={128} rings={9} />;
-    case "case-report": return <Ripple x={110 + r() * 100} y={90 + r() * 60} r={52} rings={4} />;
-    case "systematic-review": return <>{Array.from({ length: 11 }, (_, i) => <Ripple key={i} x={34 + (i % 4) * 84 + r() * 18} y={38 + Math.floor(i / 4) * 82 + r() * 14} r={16 + r() * 26} rings={3} />)}</>;
-    case "laboratory": return <g fill="currentColor" stroke="none">{Array.from({ length: 12 * 9 }, (_, i) => { const c = i % 12; return r() > c / 12.5 ? <circle key={i} cx={24 + c * 24.7} cy={24 + Math.floor(i / 12) * 24} r={n(6.5 - c * 0.38)} opacity={n(1 - c * 0.055)} /> : null; })}</g>;
-    // A crowd, some with and some without. It is spread evenly, so that it never looks like a trend.
-    case "observational": return <>{Array.from({ length: 48 }, (_, i) => { const full = r() < 0.45; return <circle key={i} cx={n(30 + (i % 8) * 37 + (r() - 0.5) * 13)} cy={n(30 + Math.floor(i / 8) * 36 + (r() - 0.5) * 13)} r={n(7 + r() * 5)} fill={full ? "currentColor" : "none"} opacity={full ? 0.85 : 0.75} />; })}</>;
-    case "review": { const x = r() < 0.5 ? 0 : W; return <>{Array.from({ length: 9 }, (_, i) => <circle key={i} cx={x} cy={H} r={52 + i * 27} strokeWidth={n(5 - i * 0.4)} opacity={n(0.95 - i * 0.08)} />)}<circle cx={x} cy={H} r={26} fill="currentColor" stroke="none" /></>; }
-    // A trial that is still only drawn: its two arms in outline.
-    case "protocol": { const y = 105 + r() * 30, s = 58 + r() * 14; return <g strokeDasharray="7 8">{[98, 222].map((x) => [1, 0.55].map((k) => <circle key={`${x}${k}`} cx={x} cy={n(y)} r={n(s * k)} />))}</g>; }
-    case "commentary": { const x = 92 + r() * 28; return <><Drop x={x} y={118} s={1.5} fill /><Drop x={x + 106} y={118} s={1.5} fill /></>; }
-    default: { const x = 120 + r() * 80; return <><Drop x={x} y={92} s={1.35} />{[1, 2, 3].map((i) => <ellipse key={i} cx={n(x)} cy={186} rx={26 * i + 8} ry={7 * i + 2} opacity={1 - i * 0.22} />)}</>; }
-  }
-}
-
-export function Cover({ paper, className = "" }: { paper: Pick<Card, "id" | "studyType" | "figure">; className?: string }) {
-  if (paper.figure) {
-    // Plain <img>: the files are already small and sit on a public CDN-backed bucket.
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={paper.figure} alt="" loading="lazy" decoding="async" className={`rounded-md border border-rule bg-white object-cover ${className}`} />;
-  }
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" aria-hidden className={`tint rounded-md ${className}`} style={colours(paper.studyType)}>
-      <g fill="none" stroke="currentColor" strokeWidth={1.8}><Motif type={paper.studyType} seed={paper.id} /></g>
-    </svg>
-  );
-}
+/** The drawing shows the design of the study: two arms for a trial, a dilution series for lab work, one dot for a case, a crowd for an observational study. */
+const MARK: Record<StudyType, React.ReactNode> = {
+  rct: <><circle cx={6} cy={10} r={3.2} /><circle cx={14} cy={10} r={3.2} /></>,
+  "clinical-trial": <><circle cx={10} cy={10} r={5.6} />{dots([[10, 10, 1.8]])}</>,
+  "case-report": dots([[10, 10, 3.2]]),
+  "systematic-review": <>{[6, 14].flatMap((x) => [6, 14].map((y) => <circle key={`${x}${y}`} cx={x} cy={y} r={2.3} />))}</>,
+  laboratory: dots([4.6, 10, 15.4].flatMap((y) => [[4.6, y, 2.1], [10, y, 1.5], [15.4, y, 0.9]] as [number, number, number][])),
+  observational: <>{dots([[5, 5.5, 1.7], [14.5, 7, 1.7], [9.5, 11, 1.7], [15, 14.5, 1.7]])}{dots([[10, 5, 1.4], [4.5, 11.5, 1.4], [8.5, 15.5, 1.4]], false)}</>,
+  review: <>{[4, 8, 12].map((r) => <path key={r} d={`M4 ${16 - r}A${r} ${r} 0 0 1 ${4 + r} 16`} />)}</>,
+  // A trial that is still only drawn: its two arms in outline.
+  protocol: <g strokeDasharray="2 1.6"><circle cx={6} cy={10} r={3.2} /><circle cx={14} cy={10} r={3.2} /></g>,
+  commentary: <g fill="currentColor"><Drop x={6.2} s={0.095} /><Drop x={13.8} s={0.095} /></g>,
+  other: <Drop x={10} s={0.14} />,
+};
 
 export function StudyTag({ type, label }: { type: StudyType; label: string }) {
-  return <span className="inline-flex items-center gap-1.5 font-semibold text-ink"><span aria-hidden className="tint-dot size-2.5 rounded-full" style={colours(type)} />{label}</span>;
+  return <span className="inline-flex items-center gap-1.5 font-semibold text-ink"><svg viewBox="0 0 20 20" aria-hidden className="tint size-4.5 shrink-0 rounded-[0.3rem]" style={colours(type)}><g fill="none" stroke="currentColor" strokeWidth={1.5}>{MARK[type]}</g></svg>{label}</span>;
 }

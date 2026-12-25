@@ -1,4 +1,4 @@
-import type { Follows, ListQuery, PeopleQuery, Sort } from "./catalog/types";
+import type { Follows, ListQuery, PeopleQuery, PlaceQuery, Sort } from "./catalog/types";
 import { OUTCOMES, STUDY_TYPES, TOPIC_BY_ID, type Outcome } from "./taxonomy";
 import type { Thread } from "./social";
 import type { StudyType } from "./types";
@@ -58,13 +58,18 @@ export function readPeople(s: Search): PeopleState {
   const { q, topic, page } = readFeed(s, "new"), sort = one(s.sort);
   return { q, topic, page, sort: sort === "recent" || sort === "name" ? sort : "papers" };
 }
-export function peopleHref(state: PeopleState, change: Partial<PeopleState>): string {
-  const n = { ...state, page: 1, ...change }, p = new URLSearchParams();
-  if (n.q) p.set("q", n.q);
-  if (n.topic) p.set("topic", n.topic);
-  if (n.sort !== "papers") p.set("sort", n.sort);
-  if (n.page > 1) p.set("page", String(n.page));
-  return p.size ? `/people?${p}` : "/people";
+export type PlacesState = { q?: string; country?: string; sort: NonNullable<PlaceQuery["sort"]>; page: number };
+export function readPlaces(s: Search): PlacesState {
+  const { q, page } = readFeed(s, "new");
+  return { q, page, country: one(s.country)?.slice(0, 60) || undefined, sort: one(s.sort) === "name" ? "name" : "papers" };
+}
+/** The address of a page of people or institutions, with its filters. */
+export function pageHref(path: string, { page, sort, ...filters }: { page: number; sort: string } & Record<string, string | number | undefined>): string {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(filters)) if (v) p.set(k, String(v));
+  if (sort !== "papers") p.set("sort", sort);
+  if (page > 1) p.set("page", String(page));
+  return p.size ? `${path}?${p}` : path;
 }
 
 /** Which part of a long discussion to show: a page, or the page that holds one comment. */

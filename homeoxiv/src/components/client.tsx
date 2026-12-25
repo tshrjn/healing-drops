@@ -2,7 +2,7 @@
 import { Bell, Check, ChevronDown, Copy, Download, Link2, Moon, Quote, Search, Share2, Star, Sun, X } from "lucide-react";
 import Link from "@/components/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { follow, star, type Result } from "@/lib/act";
 import { terms } from "@/lib/find";
 import { signInPath } from "@/lib/format";
@@ -88,7 +88,7 @@ function CopyButton({ label, text }: { label: string; text: string }) {
 }
 
 /** Opens where there is room, above or below its button, and never past the side of the screen. It closes when something in it is chosen. */
-export function Menu({ label, icon, narrow, children }: { label: React.ReactNode; icon?: React.ReactNode; narrow?: boolean; children: React.ReactNode }) {
+export function Menu({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   const ref = useRef<HTMLDetailsElement>(null), panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const close = (e: Event) => {
@@ -108,19 +108,27 @@ export function Menu({ label, icon, narrow, children }: { label: React.ReactNode
     box.style.left = `${Math.min(0, room - left)}px`;
     box.scrollIntoView({ block: "nearest" });
   };
-  return <details ref={ref} className="relative" onToggle={place}><summary className="btn list-none">{icon}{label}{narrow && <ChevronDown size={15} aria-hidden />}</summary><div ref={panel} className={`absolute left-0 z-20 rounded-xl border border-rule bg-card shadow-lg shadow-ink/10 mt-2 data-[up=true]:bottom-full data-[up=true]:mt-0 data-[up=true]:mb-2 ${narrow ? "w-56 p-1.5" : "w-[min(27rem,calc(100vw-2rem))] p-4"}`}>{children}</div></details>;
+  return <details ref={ref} className="relative" onToggle={place}><summary className="btn list-none">{label}<ChevronDown size={15} aria-hidden /></summary><div ref={panel} className="absolute left-0 z-20 mt-2 w-56 rounded-xl border border-rule bg-card p-1.5 shadow-lg shadow-ink/10 data-[up=true]:bottom-full data-[up=true]:mt-0 data-[up=true]:mb-2">{children}</div></details>;
 }
 
+/** A dialog in the middle of a wide screen, and a sheet at the bottom of a phone. It closes with its button, Escape or a click outside. */
 export function CiteMenu({ path, ...p }: { path: string; apa: string; ama: string; bibtex: string; ris: string }) {
-  return <Menu label="Cite" icon={<Quote size={15} aria-hidden />}>
-    <div className="max-h-[65vh] space-y-4 overflow-y-auto">
-      {([["APA", p.apa], ["AMA", p.ama]] as const).map(([name, text]) => <div key={name}><div className="mb-1 flex items-center justify-between gap-3"><h3 className="text-sm font-bold">{name}</h3><CopyButton label={`Copy ${name}`} text={text} /></div><p className="text-sm break-words text-soft select-all">{text}</p></div>)}
-      <div className="border-t border-rule pt-3"><h3 className="mb-2 text-sm font-bold">For a reference manager</h3><div className="flex flex-wrap gap-2">
-        <a className="btn px-3" href={`${path}/cite?as=bib`} download><Download size={14} aria-hidden />.bib</a><a className="btn px-3" href={`${path}/cite?as=ris`} download><Download size={14} aria-hidden />.ris</a>
-        <CopyButton label="Copy BibTeX" text={p.bibtex} /><CopyButton label="Copy RIS" text={p.ris} />
-      </div></div>
-    </div>
-  </Menu>;
+  const box = useRef<HTMLDialogElement>(null), title = useId();
+  return <>
+    <button type="button" className="btn" aria-haspopup="dialog" onClick={() => box.current?.showModal()}><Quote size={15} aria-hidden />Cite</button>
+    <dialog ref={box} aria-labelledby={title} onClick={(e) => { if (e.target === box.current) box.current.close(); }} className="sheet rounded-2xl border border-rule bg-card text-left whitespace-normal text-ink backdrop:bg-black/50">
+      <div className="flex max-h-[80dvh] flex-col">
+        <div className="flex items-center justify-between gap-3 border-b border-rule py-2 pr-2 pl-5"><h2 id={title} className="font-display text-xl font-semibold">Cite this paper</h2><form method="dialog"><button className="quiet px-3"><X size={17} aria-hidden />Close</button></form></div>
+        <div className="space-y-5 overflow-y-auto px-5 py-4">
+          {([["APA", p.apa], ["AMA", p.ama]] as const).map(([name, text]) => <div key={name}><div className="mb-1 flex items-center justify-between gap-3"><h3 className="text-sm font-bold">{name}</h3><CopyButton label={`Copy ${name}`} text={text} /></div><p className="text-sm break-words text-soft select-all">{text}</p></div>)}
+          <div className="border-t border-rule pt-3"><h3 className="mb-2 text-sm font-bold">For a reference manager</h3><div className="flex flex-wrap gap-2">
+            <a className="btn px-3" href={`${path}/cite?as=bib`} download><Download size={14} aria-hidden />.bib</a><a className="btn px-3" href={`${path}/cite?as=ris`} download><Download size={14} aria-hidden />.ris</a>
+            <CopyButton label="Copy BibTeX" text={p.bibtex} /><CopyButton label="Copy RIS" text={p.ris} />
+          </div></div>
+        </div>
+      </div>
+    </dialog>
+  </>;
 }
 
 /** On a touch screen only, and beside Copy link, which always works. */
@@ -132,12 +140,19 @@ export function ShareButton({ path, title }: { path: string; title: string }) {
   return <button type="button" className="btn hidden pointer-coarse:inline-flex" onClick={() => { setFailed(false); navigator.share({ url: new URL(path, location.origin).href, title }).catch((e) => setFailed(e?.name !== "AbortError")); }}><Share2 size={15} aria-hidden /><span aria-live="polite">{failed ? "Not shared" : "Share"}</span></button>;
 }
 
-export function ThemeToggle() {
-  return <button type="button" className="quiet px-2.5" aria-label="Switch between light and dark" onClick={() => {
+export function ThemeToggle({ row }: { /** A line of the phone menu. */ row?: boolean }) {
+  // The page for a missing paper is put together in the browser, where the script in its head never runs.
+  useLayoutEffect(() => {
+    if (document.documentElement.dataset.theme) return;
+    let kept: string | null = null;
+    try { kept = localStorage.getItem("theme"); } catch { /* private browsing */ }
+    document.documentElement.dataset.theme = kept === "dark" || kept === "light" ? kept : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  }, []);
+  return <button type="button" className={row ? "flex min-h-11 w-full items-center gap-2 rounded-md px-3 font-medium hover:bg-sunk sm:hidden" : "quiet px-2.5"} aria-label="Switch between light and dark" onClick={() => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = next;
     try { localStorage.setItem("theme", next); } catch { /* private browsing */ }
-  }}><Moon size={18} aria-hidden className="dark:hidden" /><Sun size={18} aria-hidden className="hidden dark:block" /></button>;
+  }}><Moon size={18} aria-hidden className="dark:hidden" /><Sun size={18} aria-hidden className="hidden dark:block" />{row && <><span className="dark:hidden">Dark</span><span className="hidden dark:inline">Light</span></>}</button>;
 }
 
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
@@ -175,7 +190,7 @@ export function SearchBox({ initial = "", autoFocus }: { initial?: string; autoF
   return <form action="/search" role="search" className="relative w-full" onSubmit={(e) => { e.preventDefault(); if (words) go(at >= 0 && at < flat.length && shown ? flat[at].href : all); }}>
     <Search size={17} aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted" />
     <input ref={ref} name="q" type="search" value={q} autoFocus={autoFocus} maxLength={200} autoComplete="off" role="combobox" aria-expanded={shown} aria-controls={`${id}-list`} aria-autocomplete="list" aria-activedescendant={shown && at >= 0 ? `${id}-${at}` : undefined}
-      aria-label="Search papers, people and institutions" placeholder="Search papers, people, institutions" className="h-10 w-full rounded-full border border-rule-strong bg-card pr-4 pl-10 text-ink placeholder:text-muted"
+      aria-label="Search papers, people and institutions" placeholder="Search papers, people, institutions" className="h-10 w-full rounded-full border border-control bg-card pointer-coarse:h-11 pr-4 pl-10 text-ink placeholder:text-muted"
       onChange={(e) => { typed.current = true; setQ(e.target.value); setOpen(true); setAt(-1); }} onFocus={() => setOpen(typed.current)} onBlur={() => setOpen(false)}
       onKeyDown={(e) => {
         if (e.key === "Escape" && shown) { e.preventDefault(); setOpen(false); }
@@ -195,6 +210,17 @@ export function SearchBox({ initial = "", autoFocus }: { initial?: string; autoF
 export function HeaderSearch() {
   const q = useSearchParams().get("q") ?? "", initial = usePathname() === "/search" ? q : "";
   return <SearchBox key={initial} initial={initial} />;
+}
+
+/** On a phone the header has room for one row, so its search box opens over it. */
+export function PhoneSearch() {
+  const [open, setOpen] = useState(false), button = useRef<HTMLButtonElement>(null), path = usePathname(), query = useSearchParams().toString();
+  useEffect(() => setOpen(false), [path, query]);
+  const close = () => { setOpen(false); button.current?.focus(); };
+  return <>
+    <button ref={button} type="button" className="quiet px-2.5 md:hidden" aria-label="Search" aria-expanded={open} onClick={() => setOpen(true)}><Search size={19} aria-hidden /></button>
+    {open && <div className="absolute inset-0 z-10 flex items-center gap-1 bg-paper pr-2 pl-4 md:hidden" onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) close(); }}><SearchBox autoFocus /><button type="button" className="quiet px-2.5" aria-label="Close search" onClick={close}><X size={19} aria-hidden /></button></div>}
+  </>;
 }
 
 export function BellLink({ unread }: { unread: number }) {

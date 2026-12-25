@@ -8,8 +8,9 @@ import { PaperActions } from "@/components/paper-actions";
 import { StudyTag } from "@/components/cover";
 import { Discussion } from "@/components/discussion";
 import { NO_THREAD, threadAt } from "@/lib/params";
-import { AloneChip, Notices, PaperLine, SampleChip } from "@/components/paper-card";
+import { AloneChip, Notices, PaperLine, ResultChip, SampleChip } from "@/components/paper-card";
 import { CommentOnFigure, Quotable, QuotingProvider, SelectionButton } from "@/components/quoting";
+import { SectionBar, type Section } from "@/components/section-bar";
 import { SummaryBlock } from "@/components/summary";
 import { db } from "@/db";
 import { description as describe } from "@/lib/blurb";
@@ -18,7 +19,7 @@ import { accountsOpen } from "@/auth/config";
 import { CHAT_DAILY_LIMIT, chatEnabled } from "@/lib/env";
 import { authorHref, day, institutionHref, num, paperHref, param } from "@/lib/format";
 import { activityOf, NO_ACTIVITY, thread } from "@/lib/social";
-import { noComparison, STUDY_TYPES, TOPIC_BY_ID } from "@/lib/taxonomy";
+import { noComparison, resultOf, STUDY_TYPES, TOPIC_BY_ID } from "@/lib/taxonomy";
 import { getViewer } from "@/lib/viewer";
 
 type Props = { params: Promise<{ id: string }>; searchParams?: Promise<{ thread?: string | string[]; comment?: string | string[] }> };
@@ -43,7 +44,9 @@ export default async function PaperPage({ params, searchParams }: Props) {
   const readers = activity.get(p.id) ?? NO_ACTIVITY;
   const institutions = new Map(p.institutions.map((i, n) => [i.id, n + 1]));
   const source = p.doi ? `https://doi.org/${p.doi}` : p.sourceUrl;
-  const Authors = ({ from, to }: { from: number; to?: number }) => <>{p.authors.slice(from, to).map((a, i) => <span key={a.id}>{from + i > 0 && ", "}<Link href={authorHref(a.id)} className="hover:text-green hover:underline pointer-coarse:py-2">{a.name}</Link>{p.institutions.length > 1 && a.institutionIds.some((x) => institutions.has(x)) && <sup className="ml-0.5 text-muted">{a.institutionIds.map((x) => institutions.get(x)).filter(Boolean).join(",")}</sup>}</span>)}</>;
+  const Authors = ({ from, to }: { from: number; to?: number }) => <>{p.authors.slice(from, to).map((a, i) => <span key={a.id}>{from + i > 0 && ", "}<Link href={authorHref(a.id)} className="name pointer-coarse:py-2">{a.name}</Link>{p.institutions.length > 1 && a.institutionIds.some((x) => institutions.has(x)) && <sup className="ml-0.5 text-muted">{a.institutionIds.map((x) => institutions.get(x)).filter(Boolean).join(",")}</sup>}</span>)}</>;
+  const places = p.institutions.length > 0 && <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-soft">{p.institutions.map((i, n) => <li key={i.id} className="pointer-coarse:py-1.5">{p.institutions.length > 1 && <sup className="mr-0.5 text-muted">{n + 1}</sup>}<Link href={institutionHref(i.id)} className="name pointer-coarse:py-2">{i.name}{i.country && !i.name.includes(i.country) && `, ${i.country}`}</Link></li>)}</ul>;
+  const sections: Section[] = [{ id: "summary", label: p.summary ? "Summary" : "At a glance" }, { id: "abstract", label: "Abstract", beside: true }, ...(p.figure ? [{ id: "figure", label: "Figure" }] : []), { id: "discussion", label: discussion.count ? `Discussion ${num(discussion.count)}` : "Discussion" }, ...(related.length ? [{ id: "related", label: "Related" }] : [])];
   const details: [string, React.ReactNode][] = [
     ["Journal", [p.journal, p.volume && `${p.volume}${p.issue ? `(${p.issue})` : ""}`, p.pages].filter(Boolean).join(", ")], ["Published", day(p.publishedAt)],
     ...(p.doi ? [["DOI", <a key="d" className="link break-all" href={source}>{p.doi}</a>]] as [string, React.ReactNode][] : []),
@@ -54,27 +57,36 @@ export default async function PaperPage({ params, searchParams }: Props) {
   return (
     <QuotingProvider>
       <article data-paper-page>
-        <header className="pt-6 pb-5 sm:pt-8">
+        <header className="pt-3 pb-1 sm:pt-7 sm:pb-3">
           {p.isRetracted && <p role="note" className="mb-5 rounded-xl border-2 border-warn bg-warn-soft px-4 py-3"><strong className="text-warn">This paper has been retracted.</strong> The journal has withdrawn it, so its results should not be relied on or cited as evidence. {p.retractionNotice ? <a className="link" href={p.retractionNotice.url}>Read the retraction notice</a> : <a className="link" href={source}>See the original record</a>}.</p>}
-          <p className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted"><StudyTag type={p.studyType} label={STUDY_TYPES[p.studyType].label} /><SampleChip n={p.summary?.participants} />{noComparison(p) && <AloneChip />}<span>{p.journal}, {day(p.publishedAt)}</span><Notices paper={p} /></p>
-          <h1 className={`max-w-[34ch] font-display text-[1.625rem] leading-[1.2] font-semibold sm:max-w-[46ch] sm:text-[2.125rem] ${p.isRetracted ? "line-through decoration-warn decoration-2" : ""}`}>{p.title}</h1>
-          {p.authors.length > 0 && <div className="mt-3 max-w-[90ch] pointer-coarse:leading-9"><Authors from={0} to={10} />{p.authors.length > 10 && <details className="inline"><summary className="link ml-1 inline list-none">and {num(p.authors.length - 10)} more</summary><Authors from={10} /></details>}</div>}
-          {p.institutions.length > 0 && <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-soft">{p.institutions.map((i, n) => <li key={i.id} className="pointer-coarse:py-1.5">{p.institutions.length > 1 && <sup className="mr-0.5 text-muted">{n + 1}</sup>}<Link href={institutionHref(i.id)} className="hover:text-green hover:underline pointer-coarse:py-2">{i.name}{i.country && !i.name.includes(i.country) && `, ${i.country}`}</Link></li>)}</ul>}
-          <div className="mt-4 flex flex-wrap items-center gap-2">
+          <p className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted sm:mb-1.5"><span className="flex max-w-full"><span className="truncate">{p.journal}</span><span className="shrink-0">, {day(p.publishedAt)}</span></span><Notices paper={p} /></p>
+          <h1 className={`max-w-[34ch] font-display text-[1.375rem] leading-[1.22] font-semibold sm:max-w-[46ch] sm:text-[2.125rem] ${p.isRetracted ? "line-through decoration-warn decoration-2" : ""}`}>{p.title}</h1>
+          <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm sm:mt-3"><StudyTag type={p.studyType} label={STUDY_TYPES[p.studyType].label} />{noComparison(p) && <AloneChip />}<ResultChip result={resultOf(p)} /><SampleChip n={p.summary?.participants} /></p>
+          {/* A phone shows three names. The other names and the institutions open together. */}
+          <div className="mt-1.5 sm:hidden">
+            <Authors from={0} to={3} />
+            {(p.authors.length > 3 || p.institutions.length > 0) && <details className="inline"><summary className="link inline list-none pointer-coarse:py-2">{p.authors.length > 3 ? <span className="ml-1">and {num(p.authors.length - 3)} more</span> : <span className="ml-2">{p.institutions.length === 1 ? "Institution" : "Institutions"}</span>}</summary><Authors from={3} />{places}</details>}
+          </div>
+          <div className="mt-3 max-sm:hidden">
+            {p.authors.length > 0 && <div className="max-w-[90ch] pointer-coarse:leading-9"><Authors from={0} to={10} />{p.authors.length > 10 && <details className="inline"><summary className="link ml-1 inline list-none">and {num(p.authors.length - 10)} more</summary><Authors from={10} /></details>}</div>}
+            {places}
+          </div>
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 sm:mt-4">
             {p.pdfUrl && <Link href={`${paperHref(p.id)}/pdf`} className="btn btn-main"><FileText size={15} aria-hidden />Read PDF</Link>}
             <a href={p.fullTextUrl ?? source} className={`btn ${p.pdfUrl ? "" : "btn-main"}`}><ExternalLink size={15} aria-hidden />{p.fullTextUrl ? "Free full text" : "View at source"}</a>
             <PaperActions paper={p} activity={readers} signedIn={!!me} />
           </div>
         </header>
-        <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        <SectionBar sections={sections} />
+        <div className="grid grid-cols-1 items-start gap-x-10 gap-y-8 pt-3 sm:pt-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
           <SummaryBlock paper={p} />
           <div className="space-y-8 lg:pt-5">
-            <section aria-labelledby="abstract-title">
+            <section id="abstract" aria-labelledby="abstract-title">
               <h2 id="abstract-title" className="mb-2 font-display text-xl font-semibold">{p.isRetracted ? "Abstract of the retracted paper" : p.abstractIsExcerpt ? "Abstract, excerpt" : "Original abstract"}</h2>
               {p.abstract.length ? <Quotable anchor="abstract" className="max-w-[70ch] space-y-3 font-read text-[1.0625rem] leading-relaxed">{p.abstract.map((s, i) => <p key={i}>{s.label && <strong className="font-sans text-[0.9375rem] font-bold">{s.label}. </strong>}{s.text}</p>)}</Quotable> : <p className="text-soft">The source record has no abstract.</p>}
               {p.abstractIsExcerpt && <p className="mt-3 text-sm"><a className="link" href={p.sourceUrl}>Read the whole abstract at the source</a></p>}
             </section>
-            {p.figure && <figure data-anchor="figure">
+            {p.figure && <figure id="figure" data-anchor="figure">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <a href={p.figure.url}><img src={p.figure.url} alt={p.figure.caption ? "Figure from the paper, described in the caption below" : "Figure from the paper"} loading="lazy" className="max-h-96 rounded-lg border border-rule bg-white object-contain" /></a>
               <figcaption className="mt-2 max-w-[70ch] text-sm text-soft">{p.figure.caption} <span className="text-muted">{p.figure.attribution}. {p.figure.license}.</span></figcaption>
@@ -82,18 +94,18 @@ export default async function PaperPage({ params, searchParams }: Props) {
             </figure>}
           </div>
         </div>
-      </article>
-      {chatEnabled && <Chat paperId={p.id} signedIn={!!me} limit={CHAT_DAILY_LIMIT} />}
-      <div className="mt-12 grid items-start gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div>
-          <Discussion paperId={p.id} thread={discussion} viewer={{ open: accountsOpen, signedIn: !!me, isAdmin: !!me?.isAdmin }} />
-          {related.length > 0 && <section className="mt-12" aria-labelledby="related-title"><h2 id="related-title" className="font-display text-xl font-semibold">Related papers</h2><ul>{related.map((r) => <PaperLine key={r.id} paper={r} />)}</ul></section>}
+        {chatEnabled && <Chat paperId={p.id} signedIn={!!me} limit={CHAT_DAILY_LIMIT} />}
+        <div className="mt-12 grid grid-cols-1 items-start gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <div>
+            <Discussion paperId={p.id} thread={discussion} viewer={{ open: accountsOpen, signedIn: !!me, isAdmin: !!me?.isAdmin }} />
+            {related.length > 0 && <section id="related" className="mt-12" aria-labelledby="related-title"><h2 id="related-title" className="font-display text-xl font-semibold">Related papers</h2><ul>{related.map((r) => <PaperLine key={r.id} paper={r} />)}</ul></section>}
+          </div>
+          <aside aria-label="About this paper" className="space-y-6">
+            <section><h2 className="mb-1 font-display text-xl font-semibold">Details</h2><dl className="text-sm">{details.map(([k, v]) => <div key={k} className="border-t border-rule py-2.5 first:border-0"><dt className="font-bold">{k}</dt><dd className="break-words text-soft">{v}</dd></div>)}</dl></section>
+            {p.topics.length > 0 && <section><h2 className="rail-title">Topics</h2><ul className="flex flex-wrap gap-2">{p.topics.map((t) => TOPIC_BY_ID.get(t) && <li key={t}><Link href={`/topic/${t}`} className="btn">{TOPIC_BY_ID.get(t)!.name}</Link></li>)}</ul></section>}
+          </aside>
         </div>
-        <aside aria-label="About this paper" className="space-y-6">
-          <section><h2 className="mb-1 font-display text-xl font-semibold">Details</h2><dl className="text-sm">{details.map(([k, v]) => <div key={k} className="border-t border-rule py-2.5 first:border-0"><dt className="font-bold">{k}</dt><dd className="break-words text-soft">{v}</dd></div>)}</dl></section>
-          {p.topics.length > 0 && <section><h2 className="rail-title">Topics</h2><ul className="flex flex-wrap gap-2">{p.topics.map((t) => TOPIC_BY_ID.get(t) && <li key={t}><Link href={`/topic/${t}`} className="btn">{TOPIC_BY_ID.get(t)!.name}</Link></li>)}</ul></section>}
-        </aside>
-      </div>
+      </article>
       {accountsOpen && <SelectionButton />}
     </QuotingProvider>
   );

@@ -12,7 +12,7 @@ import type { StudyType } from "@/lib/types";
 import { getViewer } from "@/lib/viewer";
 import { Menu } from "./client";
 import { PaperCard } from "./paper-card";
-import { PeopleToFollow } from "./people";
+import { Pager, PeopleToFollow } from "./people";
 
 type Props = { path: string; state: FeedState; fallback: Sort; scope?: Partial<ListQuery>; empty?: React.ReactNode };
 
@@ -56,10 +56,10 @@ export async function Feed({ path, state, fallback, scope, empty }: Props) {
       <div className="hidden items-center justify-between gap-5 border-b border-rule sm:flex"><nav aria-label="Sort papers" className="flex flex-wrap gap-x-5">
         {tabs.map((t) => <Link key={t.sort} href={href({ sort: t.sort })} aria-current={state.sort === t.sort ? "page" : undefined} scroll={false} className="-mb-px border-b-2 border-transparent py-2 font-semibold whitespace-nowrap text-muted hover:text-ink aria-[current]:border-green aria-[current]:text-ink pointer-coarse:py-3">{t.label}</Link>)}
       </nav>{total > 0 && <p className="shrink-0 text-sm text-muted tabular-nums">{pages > 1 && items.length ? <>{num(from + 1)} to {num(from + items.length)} of {plural(total, "paper")}</> : plural(total, "paper")}</p>}</div>
-      {/* All the choices do not fit across a phone, so there they open from one button. */}
-      <div className="flex items-center justify-between gap-3 border-b border-rule py-2 sm:hidden">
-        <Menu label={<><span className="font-normal text-muted">Sort</span> {tab.label}</>} narrow><nav aria-label="Sort papers">{tabs.map((t) => <Link key={t.sort} href={href({ sort: t.sort })} aria-current={state.sort === t.sort ? "page" : undefined} scroll={false} className="flex min-h-11 items-center rounded-md px-3 font-medium hover:bg-sunk aria-[current]:bg-green-soft aria-[current]:font-semibold aria-[current]:text-green">{t.label}</Link>)}</nav></Menu>
-        {total > 0 && <span className="text-sm text-muted tabular-nums">{plural(total, "paper")}</span>}
+      {/* All the choices do not fit across a phone, so there they open from one button, on the row that starts with Filters. */}
+      <div className="absolute top-0 right-0 flex h-11 items-center gap-3 sm:hidden">
+        {total > 0 && <span className="text-sm text-muted tabular-nums max-[22.5rem]:hidden">{plural(total, "paper")}</span>}
+        <Menu label={<><span className="font-normal text-muted">Sort</span> {tab.label}</>}><nav aria-label="Sort papers">{tabs.map((t) => <Link key={t.sort} href={href({ sort: t.sort })} aria-current={state.sort === t.sort ? "page" : undefined} scroll={false} className="flex min-h-11 items-center rounded-md px-3 font-medium hover:bg-sunk aria-[current]:bg-green-soft aria-[current]:font-semibold aria-[current]:text-green">{t.label}</Link>)}</nav></Menu>
       </div>
       {tab.note && <p className="pt-3 text-sm text-muted">{tab.note}</p>}
       {active.length > 0 && <ul className="flex flex-wrap items-center gap-2 pt-3" aria-label="Active filters">
@@ -77,11 +77,7 @@ export async function Feed({ path, state, fallback, scope, empty }: Props) {
         : empty ?? "No papers here yet."
       }</div>}
       {state.sort === "following" && accountsOpen && !scope && <PeopleToFollow className="mt-8 max-w-xl" />}
-      {pages > 1 && state.page <= pages && <nav aria-label="Pages" className="flex items-center justify-between py-6">
-        {state.page > 1 ? <Link className="btn" href={href({ page: state.page - 1 })}><ArrowLeft size={15} aria-hidden />Previous</Link> : <span className="w-24" />}
-        <span className="text-sm text-muted">Page {num(state.page)} of {num(pages)}</span>
-        {state.page < pages ? <Link className="btn" href={href({ page: state.page + 1 })}>Next<ArrowRight size={15} aria-hidden /></Link> : <span className="w-24" />}
-      </nav>}
+      <Pager page={state.page} pages={pages} to={(page) => href({ page })} />
     </section>
   );
 }
@@ -122,7 +118,7 @@ export async function Filters({ path, state, fallback, scope }: Omit<Props, "emp
     {!scope?.topic && <><Options title="Conditions" items={topics("Condition")} /><Options title="Fields" items={topics("Field")} /></>}
   </div>;
   return <>
-    <details className="mt-3 rounded-xl border border-rule bg-card lg:hidden"><summary className="flex min-h-11 list-none items-center gap-2 px-4 font-semibold"><SlidersHorizontal size={16} aria-hidden />Filters{set > 0 && <span className="font-normal text-muted">{num(set)} on</span>}</summary><div className="border-t border-rule p-4">{body}</div></details>
+    <details className="border-b border-rule pb-2 lg:hidden"><summary className="btn list-none"><SlidersHorizontal size={16} aria-hidden />Filters{set > 0 && <span className="font-normal text-muted">{num(set)} on</span>}</summary><div className="mt-2 rounded-xl border border-rule bg-card p-4">{body}</div></details>
     <div className="hidden lg:block">{body}</div>
   </>;
 }

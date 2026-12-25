@@ -3,15 +3,16 @@
 Pull request: https://github.com/tshrjn/healing-drops/pull/19 (not merged)
 Preview: https://homeoxiv-git-claude-adoring-ptolemy-yi27rp-ironlabs-ai.vercel.app
 
-The site is built and runs on the full catalogue: 1,508 real papers from 1980 to 2026, of which 1,401 are about homeopathy and 107 only mention it. They come from 1,286 institutions and 4,417 authors. 1,071 have an AI summary written from the abstract. The 174 written from full papers are hidden: 40 of them were read against the papers, and 13 had something important wrong. A second AI model now checks every new summary, and those will come back once they have passed.
+The site is built and runs on the full catalogue: 1,508 real papers from 1980 to 2026, of which 1,401 are about homeopathy and 107 only mention it. They come from 1,286 institutions and 4,443 authors. 1,071 have an AI summary written from the abstract. The 174 written from full papers are hidden: 40 of them were read against the papers, and 13 had something important wrong. A second AI model now checks every new summary, and those will come back once they have passed.
 
 ## Done
 
 - Feed with New, Trending, Most starred, Most cited and Following. Filters for study type, year, institution, outcome, open access and topic. Papers that only mention homeopathy are left out of New and Most cited unless included with a filter
 - Paper page with the AI summary beside the abstract, study facts with the main result first, limits, citations and related papers
 - PDF reader where the licence allows it, with the summary beside it and marks where readers commented
-- Search over papers, people, institutions and topics, with suggestions while typing. Pages for each author, institution and topic, and a list of all people
+- Search over papers, people, institutions and topics, with suggestions while typing. Pages for each author, institution and topic, and lists of all people and institutions
 - Accounts by email, stars, follows, threaded comments on a chosen passage, drafts that survive sign-in, notifications, reports, daily limits and moderation
+- Names that could pass for the doctor, the site or its staff are refused, and only accounts named in the settings carry a staff label
 - Dark mode, phone layout, keyboard shortcuts, share images, sitemap
 - `ingest` and `summarize` scripts that build the catalogue ahead of time, so no page view calls a model
 
@@ -21,8 +22,8 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 
 | What | How |
 |---|---|
-| Rules, catalogue, community, sign-in | 258 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
-| Sign-up, code, reset, star, comment, reply, report, hide, delete my data | 39 steps driven through Chromium against that stand-in, plus 11 for drafts and PDF marks |
+| Rules, catalogue, community, sign-in | 312 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
+| Sign-up, code, reset, star, comment, reply, report, hide, delete my data | 39 steps driven through Chromium against that stand-in, plus 11 for drafts and PDF marks, 27 for names, the phone header, the section bar and the citation sheet, and 10 for PDF pages that fail |
 | Accessibility | Automated WCAG A and AA rules on 18 pages, in light and dark, wide and phone: no reports |
 | Real pages | 287 pages of the full catalogue opened in Chromium, with and without the database: no page errors. This includes all 113 papers with more than 10 authors |
 | Figures | All 81 that pass the rules were looked at. They are charts, diagrams and flow charts. The rules drop 48 of the 115 shown before, among them photographs of patients, a portrait and a map by someone else |
@@ -32,27 +33,27 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 | Long discussions | 2,000 replies in one chain load in under a second. Before, 900 crashed the browser tab |
 | Study types | The title of every paper labelled as a trial was read, and its text checked for plant and animal subjects. All 164 are studies in people. Retraction notices, plant and animal experiments no longer count as trials |
 | Authors and institutions | Spellings of one institution share a page. ORCIDs that a publisher printed beside the wrong person are ignored |
-| Layout | 4 full cards at 1440x900, a full card on the first phone screen, no sideways scroll at 320px |
+| Same name, one journal | Two papers in one journal by the same name are joined only when they name no institution and no other author. That rule now joins 29 papers of 10 people, all read by hand, where it joined 55 before, some of them wrongly |
+| Layout | 4 cards at 1440x900 with the last one touching the edge, a full card on the first phone screen, no sideways scroll at 320px. On 60 papers on a phone, the summary starts about 475px from the top at the median, where the reviewer measured 690 on one |
 | No settings | A clean clone builds and runs read-only |
 
 ## Not checked yet
 
 - Real Neon Auth: account deletion since the fix. Sign-up, sign-in, sign-out and password reset worked
-- The new summary check with the real models. It ran end to end with a stand-in, and three trial checks of real papers held up
+- The result label on real data. No summary in the catalogue has been checked yet. The checker itself caught 12 of the 13 summaries known to be seriously wrong
 - Links to retraction notices, which need the next `ingest`. The code is tested with invented records only
 - Questions about a paper against the live model
 - Google sign-in, which is switched off
 
 ## Missing
 
-- Changing your display name after sign-up
 - Search by meaning, and claiming an author page
 - A schedule for the daily refresh
 - Papers from Indian journals outside PubMed (IJRH, CCRH)
 
 ## Next
 
-1. Run `ingest` for the retraction notices, `npm run audit` to measure the checker, then `summarize`
+1. Run `ingest` for the retraction notices, then `summarize` with the models the tests favour
 2. Try "Delete my data" on the preview
 3. Work through review findings
 

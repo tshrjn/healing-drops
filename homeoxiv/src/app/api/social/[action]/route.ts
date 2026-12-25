@@ -31,6 +31,8 @@ const ACTIONS: Record<string, Action> = {
   "report-comment": action(z.object({ id: commentId, reason: z.string().max(500) }), (d, me, v) => social.reportComment(d, me.id, v.id, v.reason)),
   "hide-comment": action(z.object({ id: commentId, hidden: z.boolean() }), async (d, me, v) => { moderator(me); await social.hideComment(d, v.id, v.hidden); }),
   "dismiss-reports": action(z.object({ id: commentId }), async (d, me, v) => { moderator(me); await social.dismissReports(d, v.id); }),
+  // `id` is the address of the profile, which can change with the name.
+  rename: action(z.object({ name: z.string().max(200) }), (d, me, v) => social.rename(d, me.id, v.name)),
   "mark-read": action(z.object({}), (d, me) => social.markAllRead(d, me.id)),
   // `id` says whether the sign-in went too.
   "erase-me": action(z.object({}), async (d, me) => { await social.eraseUser(d, me.id); return (await deleteSignIn(d, me.id).catch((e) => { console.error("could not delete a sign-in", e); return false; })) ? "all" : "data"; }),

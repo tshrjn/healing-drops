@@ -199,7 +199,7 @@ export function PdfReader({ src, file, start, marks = NONE }: { src: string; /**
   const fit = size && width ? Math.min(1.7, width / size.w) : 1, shown = !failed && doc && size && width > 0;
   return (
     <div>
-      <div className="sticky top-0 z-10 mb-3 flex min-h-11 items-center justify-between border-b border-rule bg-paper py-1.5 text-sm text-muted md:top-14">
+      <div className="sticky top-14 z-10 mb-3 flex min-h-11 items-center justify-between border-b border-rule bg-paper py-1.5 text-sm text-muted">
         {doc ? <PageBox page={page} pages={doc.numPages} go={(n) => goto({ page: n, quote: null })} /> : <span role="status">{failed ? "" : "Loading the PDF"}</span>}
         <span className="flex items-center"><button type="button" className="quiet" aria-label="Zoom out" disabled={zoom <= 0.6} onClick={() => setZoom((z) => Math.max(0.6, z - 0.2))}><Minus size={16} aria-hidden /></button><span className="w-12 text-center tabular-nums">{Math.round(zoom * 100)}%</span><button type="button" className="quiet" aria-label="Zoom in" disabled={zoom >= 2.6} onClick={() => setZoom((z) => Math.min(2.6, z + 0.2))}><Plus size={16} aria-hidden /></button></span>
       </div>

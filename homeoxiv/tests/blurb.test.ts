@@ -6,7 +6,7 @@ import type { Paper, StudyType } from "../src/lib/types";
 import { fixturePapers } from "./fixtures/papers";
 
 const [bare, summarised] = fixturePapers;
-const long: Paper = { ...summarised, studyType: "rct", summary: { ...summarised.summary!, tldr: `${"Invented words about a trial ".repeat(9)}and it found no difference.`, reportedResult: "favours-homeopathy" } };
+const long: Paper = { ...summarised, studyType: "rct", summary: { ...summarised.summary!, tldr: `${"Invented words about a trial ".repeat(9)}and it found no difference.`, reportedResult: "favours-homeopathy", check: { model: "invented", version: 1, checkedAt: "2025-01-01", rewritten: false, notes: [] } } };
 
 describe("short text about a paper", () => {
   it("says who wrote it and never cuts a summary before its result", () => {
@@ -51,6 +51,7 @@ describe("reported results", () => {
     for (const t of ["rct", "clinical-trial", "observational", "systematic-review", "meta-analysis"] as StudyType[]) expect(of(t), t).toBe("favours-homeopathy");
     for (const t of ["case-report", "laboratory", "commentary", "review"] as StudyType[]) expect(of(t), t).toBeNull();
     expect(of("rct", true)).toBeNull();
+    expect(resultOf({ ...long, summary: { ...long.summary!, check: undefined } }), "a summary no second model has checked").toBeNull();
   });
   it("are marked when there was nothing to compare with", () => {
     const of = (studyType: StudyType, control: string | null, text = "", extra: Partial<Paper> = {}) => noComparison({ ...long, studyType, abstract: [{ label: null, text }], summary: { ...long.summary!, control }, ...extra });

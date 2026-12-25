@@ -47,7 +47,7 @@ describe("summaries tied to their source", () => {
     expect(through(once)).toEqual(once);
   });
   it("are hidden when they were written from a full paper and never checked, or the full paper has changed since", () => {
-    const by = (o: Partial<Summary>, p: Partial<Paper> = {}) => through({ ...done, ...p, summary: { ...done.summary!, sourceHash: sourceHash(done), ...o } }).summary !== null;
+    const by = (o: Partial<Summary>, p: Partial<Paper> = {}) => through({ ...done, ...p, summary: { ...done.summary!, sourceHash: sourceHash(done), check: undefined, ...o } }).summary !== null;
     const check = { model: "x", version: 1, checkedAt: "2026-01-01T00:00:00.000Z", rewritten: false, notes: [] }, full = { basis: "full-text", promptVersion: 5, check, fullTextHash: "a" } as const;
     expect([by({ basis: "full-text", promptVersion: 4 }), by({ promptVersion: 4 }), by({ promptVersion: 5 })]).toEqual([false, true, false]);
     expect([by(full), by(full, { fullTextHash: "a" }), by(full, { fullTextHash: "b" })]).toEqual([true, true, false]);

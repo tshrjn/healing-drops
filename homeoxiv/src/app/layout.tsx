@@ -9,7 +9,7 @@ import { Suspense } from "react";
 import { accountsOpen } from "@/auth/config";
 import { AccountButton } from "@/auth/ui";
 import { NavMenu, SignInLink } from "@/components/account";
-import { BellLink, HeaderSearch, SearchBox, Shortcuts, ThemeToggle } from "@/components/client";
+import { BellLink, HeaderSearch, PhoneSearch, SearchBox, Shortcuts, ThemeToggle } from "@/components/client";
 import { Progress } from "@/components/progress";
 import { db } from "@/db";
 import { BRAND } from "@/lib/brand";
@@ -49,13 +49,14 @@ export default async function Layout({ children }: { children: React.ReactNode }
       <body className="flex min-h-dvh flex-col">
         <Suspense><Progress /></Suspense>
         <a href="#main" className="btn btn-main fixed top-2 left-2 z-50 -translate-y-20 focus:translate-y-0">Skip to content</a>
-        <header className="z-30 border-b border-rule bg-paper md:sticky md:top-0">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-2 gap-y-2 px-4 py-2 sm:px-6 md:h-14 md:flex-nowrap md:gap-x-6 md:py-0">
+        <header className="sticky top-0 z-30 border-b border-rule bg-paper">
+          <div className="mx-auto flex h-14 max-w-7xl items-center gap-x-2 px-4 sm:px-6 md:gap-x-6">
             <Wordmark />
-            <div className="order-last w-full md:order-none md:w-auto md:max-w-xl md:flex-1"><Suspense fallback={<SearchBox />}><HeaderSearch /></Suspense></div>
+            <div className="hidden max-w-xl flex-1 md:block"><Suspense fallback={<SearchBox />}><HeaderSearch /></Suspense></div>
             <nav aria-label="Main" className="hidden items-center gap-1 lg:ml-auto lg:flex">{links.map((l) => <Link key={l.href} href={l.href} className="quiet">{l.label}</Link>)}</nav>
             <div className="ml-auto flex items-center gap-0.5 lg:ml-0">
-              <ThemeToggle />
+              <Suspense><PhoneSearch /></Suspense>
+              <span className="max-sm:hidden"><ThemeToggle /></span>
               {me && <BellLink unread={unread} />}
               {me ? <AccountButton name={me.name} handle={me.handle} /> : <SignInLink />}
               <NavMenu links={more} />

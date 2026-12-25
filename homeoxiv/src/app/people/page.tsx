@@ -1,12 +1,11 @@
-import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "@/components/link";
 import { PageHead } from "@/components/page-head";
-import { PersonRows } from "@/components/people";
+import { Pager, PersonRows } from "@/components/people";
 import { catalog } from "@/lib/catalog";
 import { terms } from "@/lib/find";
 import { num, plural } from "@/lib/format";
-import { peopleHref, readPeople, type Search } from "@/lib/params";
+import { pageHref, readPeople, type Search } from "@/lib/params";
 import { TOPIC_BY_ID, TOPICS } from "@/lib/taxonomy";
 
 export const metadata: Metadata = { title: "People", description: "Authors of published research on homeopathy, with their papers and institutions.", alternates: { canonical: "/people" } };
@@ -27,12 +26,8 @@ export default async function People({ searchParams }: { searchParams: Promise<S
     <p className="py-3 text-sm text-muted">{plural(total, "person", "people")}{topic && ` who ${total === 1 ? "writes" : "write"} mostly on ${topic.name.toLowerCase()}`}{state.q && ` named “${state.q}”`}{(state.q || topic) && <>. <Link className="link" href="/people">Show everyone</Link></>}</p>
     <div>
       <PersonRows className="grid-cols-2 gap-x-14 lg:grid" people={items} terms={state.q ? terms(state.q) : undefined} />
-      {!items.length && <p className="py-14 text-center text-soft">{total ? <>There is no page {num(state.page)}. <Link className="link" href={peopleHref(state, { page: 1 })}>Go to the first page</Link>.</> : "Nobody here matches. Try a surname on its own."}</p>}
-      {pages > 1 && state.page <= pages && <nav aria-label="Pages" className="flex items-center justify-between py-6">
-        {state.page > 1 ? <Link className="btn" href={peopleHref(state, { page: state.page - 1 })}><ArrowLeft size={15} aria-hidden />Previous</Link> : <span className="w-24" />}
-        <span className="text-sm text-muted">Page {num(state.page)} of {num(pages)}</span>
-        {state.page < pages ? <Link className="btn" href={peopleHref(state, { page: state.page + 1 })}>Next<ArrowRight size={15} aria-hidden /></Link> : <span className="w-24" />}
-      </nav>}
+      {!items.length && <p className="py-14 text-center text-soft">{total ? <>There is no page {num(state.page)}. <Link className="link" href={pageHref("/people", { ...state, page: 1 })}>Go to the first page</Link>.</> : "Nobody here matches. Try a surname on its own."}</p>}
+      <Pager page={state.page} pages={pages} to={(page) => pageHref("/people", { ...state, page })} />
     </div>
   </>;
 }

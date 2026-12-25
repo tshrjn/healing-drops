@@ -3,10 +3,10 @@ import { Menu as MenuIcon } from "lucide-react";
 import Link from "@/components/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { eraseMe, markRead } from "@/lib/act";
+import { eraseMe, markRead, rename } from "@/lib/act";
 import { drafts } from "@/lib/drafts";
 import { BRAND } from "@/lib/brand";
-import { signInHref } from "./client";
+import { signInHref, ThemeToggle } from "./client";
 
 /** Sends the reader back to the page they were on. */
 export function SignInLink() {
@@ -29,7 +29,7 @@ export function NavMenu({ links }: { links: { href: string; label: string }[] })
     return () => { document.removeEventListener("click", close); document.removeEventListener("keydown", close); };
   }, []);
   return <details ref={ref} className="relative lg:hidden"><summary className="quiet list-none px-2.5" aria-label="Menu"><MenuIcon size={19} aria-hidden /></summary>
-    <nav aria-label="Menu" className="absolute right-0 z-40 mt-2 w-52 rounded-xl border border-rule bg-card p-1.5 shadow-lg shadow-ink/10">{links.map((l) => <Link key={l.href} href={l.href} aria-current={path === l.href ? "page" : undefined} className="flex min-h-11 items-center rounded-md px-3 font-medium hover:bg-sunk aria-[current]:text-green">{l.label}</Link>)}</nav>
+    <nav aria-label="Menu" className="absolute right-0 z-40 mt-2 w-52 rounded-xl border border-rule bg-card p-1.5 shadow-lg shadow-ink/10">{links.map((l) => <Link key={l.href} href={l.href} aria-current={path === l.href ? "page" : undefined} className="flex min-h-11 items-center rounded-md px-3 font-medium hover:bg-sunk aria-[current]:text-green">{l.label}</Link>)}<ThemeToggle row /></nav>
   </details>;
 }
 
@@ -37,6 +37,25 @@ export function MarkRead() {
   const router = useRouter();
   const [busy, start] = useTransition();
   return <button type="button" className="btn" disabled={busy} onClick={() => start(async () => { await markRead({}).catch(() => {}); router.refresh(); })}>Mark all as read</button>;
+}
+
+export function ChangeName({ name }: { name: string }) {
+  const router = useRouter();
+  const [text, setText] = useState(name), [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null), [busy, start] = useTransition();
+  return <form className="mt-10 max-w-prose border-t border-rule pt-6" onSubmit={(e) => {
+    e.preventDefault(); setMessage(null);
+    start(async () => {
+      const r = await rename({ name: text }).catch(() => ({ ok: false as const, error: "No connection. Try again." }));
+      if (!r.ok) return setMessage({ ok: false, text: r.error });
+      setMessage({ ok: true, text: "Saved." });
+      if (location.pathname === `/u/${r.id}`) router.refresh(); else router.replace(`/u/${r.id}`);
+    });
+  }}>
+    <label htmlFor="your-name" className="font-display text-xl font-semibold">Your name</label>
+    <p id="your-name-hint" className="mt-1 text-soft">Shown beside your comments. It does not have to be your real name.</p>
+    <div className="mt-3 flex flex-wrap items-center gap-2"><input id="your-name" aria-describedby="your-name-hint" autoComplete="name" required maxLength={80} value={text} onChange={(e) => setText(e.target.value)} className="field max-w-sm flex-1" /><button className="btn" disabled={busy || !text.trim() || text.trim() === name}>{busy ? "Saving" : "Save name"}</button></div>
+    {message && <p role={message.ok ? "status" : "alert"} className={`mt-2 text-sm ${message.ok ? "" : "text-warn"}`}>{message.text}</p>}
+  </form>;
 }
 
 export function AccountData({ signOut }: { signOut: React.ReactNode }) {

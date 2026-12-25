@@ -102,7 +102,7 @@ describe("which summaries are shown", () => {
   it.each<[string, Partial<Summary>, boolean]>([
     ["checked, full paper", { promptVersion: 5, basis: "full-text", check: checked }, true], ["not checked, full paper", { promptVersion: 4, basis: "full-text" }, false],
     ["not checked, abstract, from before", { promptVersion: 4 }, true], ["not checked, abstract, new", { promptVersion: 5 }, false],
-  ])("%s", (_, change, shown) => expect(mayShow({ ...s, ...change })).toBe(shown));
+  ])("%s", (_, change, shown) => expect(mayShow({ ...s, check: undefined, ...change })).toBe(shown));
 });
 
 it("the answer key holds 40 readable summaries and says what is wrong with each", () => {

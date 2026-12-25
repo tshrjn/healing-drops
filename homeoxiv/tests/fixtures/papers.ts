@@ -16,6 +16,7 @@ const summary = (reportedResult: Summary["reportedResult"]): Summary => ({
   tldr: "FIXTURE: an invented survey of 40 invented people.", studyDesign: "Survey", sampleSize: "40 participants", participants: 40, blinding: null, control: "Placebo", primaryOutcome: null,
   question: "Invented question.", methods: "Invented methods.", findings: "Invented findings.", limitations: ["Invented limit."], reportedResult,
   basis: "abstract", model: "fixture", sourceHash: "", promptVersion: 0, generatedAt: "2025-01-01T00:00:00.000Z",
+  check: { model: "fixture", version: 0, checkedAt: "2025-01-01T00:00:00.000Z", rewritten: false, notes: [] },
 });
 
 export const fixturePapers: Paper[] = [

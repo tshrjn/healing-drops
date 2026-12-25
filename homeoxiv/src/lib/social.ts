@@ -2,6 +2,8 @@ import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, sql } from "
 import type { Db } from "../db";
 import { actionUsage, chatUsage, comments, commentVotes, follows, notifications, papers, reports, stars, users } from "../db/schema";
 import type { Follows } from "./catalog/types";
+import { nameProblem, tidyName } from "./display-name";
+import { adminIds } from "./env";
 import { isQuoted, type Anchor } from "./quotes";
 import { withheld } from "./store";
 import { slug } from "./text";
@@ -16,8 +18,8 @@ export type FollowKind = keyof Follows;
 export const EDIT_MINUTES = 15;
 const PER_MINUTE = 5;
 /** How often one reader can do each of these in a day. Far above real use, and low enough that one account cannot flood the site. */
-export const DAILY = { star: 200, follow: 200, comment: 50, report: 20 };
-const OVER: Record<keyof typeof DAILY, string> = { star: "starred", follow: "followed", comment: "commented", report: "reported" };
+export const DAILY = { star: 200, follow: 200, comment: 50, report: 20, rename: 5 };
+const OVER: Record<keyof typeof DAILY, string> = { star: "starred", follow: "followed", comment: "commented", report: "reported", rename: "changed your name" };
 
 /** Counts one action against today's limit, in the same transaction as the action itself. */
 async function spend(tx: Pick<Db, "insert">, userId: string, action: keyof typeof DAILY) {
@@ -42,22 +44,46 @@ async function paperExists(db: Pick<Db, "select">, id: string) {
   if (!(await db.select({ id: papers.id }).from(papers).where(eq(papers.id, id))).length) throw new UserError(NO_PAPER, 404);
 }
 
-/** Finds the account, or creates it on first sign-in. Handles never contain an email address. */
+/** A handle nobody has. One made from "Reader" always has an ending. */
+async function newHandle(name: string, take: (handle: string) => Promise<boolean>): Promise<string> {
+  const base = slug(name).slice(0, 30) || "reader";
+  for (let i = 0; i < 5; i++) {
+    const handle = i === 0 && base !== "reader" ? base : `${base}-${Math.random().toString(36).slice(2, 7)}`;
+    if (await take(handle)) return handle;
+  }
+  throw new Error("could not create a unique handle");
+}
+
+/**
+ * Finds the account, or creates it on first sign-in. Every account starts here, however its owner signed in, so this is where
+ * a name that could pass for the site or its doctor is refused. The reader is then called "Reader" and can choose another name.
+ */
 export async function ensureUser(db: Db, id: string, profile: () => Promise<{ name: string | null; imageUrl: string | null } | null>) {
   const [found] = await db.select().from(users).where(eq(users.id, id));
   if (found) return found;
   const known = await profile();
   if (!known) return null;
   const { name: raw, imageUrl } = known;
-  const name = raw && !raw.includes("@") ? raw.trim().slice(0, 80) || "Reader" : "Reader";
-  const base = slug(name).slice(0, 30) || "reader";
-  for (let i = 0; i < 5; i++) {
-    const handle = i === 0 && base !== "reader" ? base : `${base}-${Math.random().toString(36).slice(2, 7)}`;
+  const wanted = tidyName(raw ?? ""), name = nameProblem(wanted, adminIds.has(id)) ? "Reader" : wanted;
+  let made: typeof users.$inferSelect | undefined;
+  await newHandle(name, async (handle) => {
     await db.insert(users).values({ id, handle, name, imageUrl }).onConflictDoNothing();
-    const [made] = await db.select().from(users).where(eq(users.id, id));
-    if (made) return made;
-  }
-  throw new Error("could not create a unique handle");
+    [made] = await db.select().from(users).where(eq(users.id, id));
+    return !!made;
+  });
+  return made!;
+}
+
+/** Changes the name beside a reader's comments. The address of their profile stays, unless it was made up for them. Returns that address. */
+export async function rename(db: Db, id: string, raw: string): Promise<string> {
+  const name = tidyName(raw), problem = nameProblem(name, adminIds.has(id));
+  if (problem) throw new UserError(problem);
+  const [me] = await db.select().from(users).where(eq(users.id, id));
+  if (!me) throw new UserError("That account is no longer there.", 404);
+  if (name === me.name) return me.handle;
+  await db.transaction(async (tx) => { await spend(tx, id, "rename"); await tx.update(users).set({ name }).where(eq(users.id, id)); });
+  if (!/^reader-[a-z0-9]{1,5}$/.test(me.handle) || name === "Reader") return me.handle;
+  return newHandle(name, async (handle) => !(await db.select({ id: users.id }).from(users).where(eq(users.handle, handle))).length && db.update(users).set({ handle }).where(eq(users.id, id)).then(() => true, () => false));
 }
 
 export async function setStar(db: Db, userId: string, paperId: string, on: boolean) {
@@ -113,7 +139,7 @@ export type ThreadComment = {
   body: string; anchor: Anchor | null; quote: string | null; page: number | null;
   /** False when the quoted words cannot be found on the page: they come from a PDF, or the text has changed since. */
   quoteChecked: boolean; votes: number; createdAt: string; editedAt: string | null;
-  removed: "deleted" | "hidden" | null; author: { name: string; handle: string; imageUrl: string | null } | null; mine: boolean; voted: boolean;
+  removed: "deleted" | "hidden" | null; author: { name: string; handle: string; imageUrl: string | null; /** Named in ADMIN_USER_IDS. */ staff: boolean } | null; mine: boolean; voted: boolean;
 };
 export type PdfMark = { id: string; page: number; quote: string };
 export type Thread = { items: ThreadComment[]; count: number; page: number; pages: number };
@@ -167,7 +193,7 @@ export async function thread(db: Db, paperId: string, viewerId: string | null, a
       id, depth, ...(parentId ? { replyTo: nameOf.get(parentId) ?? null } : {}), ...(removed ? { body: "", anchor: null, quote: null, page: null } : { body: c.body, anchor: c.anchor, quote: c.quote, page: c.page }),
       quoteChecked: !!paper && !!c.quote && !!c.anchor && c.anchor !== "pdf" && isQuoted(paper.data, c.anchor, c.quote),
       votes: c.voteCount, createdAt: c.createdAt.toISOString(), editedAt: c.editedAt?.toISOString() ?? null, removed,
-      author: u && !removed ? { name: u.name, handle: u.handle, imageUrl: u.imageUrl } : null, mine: !!viewerId && c.userId === viewerId, voted: mine.has(id),
+      author: u && !removed ? { name: u.name, handle: u.handle, imageUrl: u.imageUrl, staff: adminIds.has(u.id) } : null, mine: !!viewerId && c.userId === viewerId, voted: mine.has(id),
     }];
   });
   return { items, count, page, pages };
@@ -306,7 +332,7 @@ export async function publicProfile(db: Db, handle: string) {
   if (!user) return null;
   const list = await db.select({ id: comments.id, body: comments.body, votes: comments.voteCount, createdAt: comments.createdAt, paperId: papers.id, title: sql<string>`${papers.data}->>'title'` })
     .from(comments).innerJoin(papers, eq(papers.id, comments.paperId)).where(and(eq(comments.userId, user.id), isNull(comments.deletedAt), isNull(comments.hiddenAt))).orderBy(desc(comments.createdAt)).limit(100);
-  return { user, comments: list };
+  return { user, comments: list, staff: adminIds.has(user.id) };
 }
 
 /** Deletes the account's data here: stars, follows, notifications, and the text of every comment. */

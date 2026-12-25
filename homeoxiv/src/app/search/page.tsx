@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/components/link";
+import { SearchBox } from "@/components/client";
 import { Feed, Filters } from "@/components/feed";
 import { Marked } from "@/components/marked";
 import { PageHead, Publisher } from "@/components/page-head";
@@ -23,7 +24,7 @@ const Topics = () => <ul className="mt-3 flex flex-wrap justify-center gap-2">{T
 
 export default async function SearchPage({ searchParams }: Props) {
   const state = readFeed(await searchParams, "relevance");
-  if (!state.q) return <div className="mx-auto max-w-2xl py-16 text-center"><h1 className="font-display text-2xl font-semibold">Search the catalogue</h1><p className="mt-2 text-soft">Type a condition, a remedy, an author, an institution or its initials, a DOI, or a PubMed or PMC number in the box at the top. You can also start from a topic.</p><Publisher className="mt-2" /><Topics /></div>;
+  if (!state.q) return <div className="mx-auto max-w-2xl py-4 text-center md:py-16"><div className="mb-8 md:hidden"><SearchBox /></div><h1 className="font-display text-2xl font-semibold">Search the catalogue</h1><p className="mt-2 text-soft">Type a condition, a remedy, an author, an institution or its initials, a DOI, or a PubMed or PMC number in the search box. You can also start from a topic.</p><Publisher className="mt-2" /><Topics /></div>;
   const [people, places, { total }] = await Promise.all([catalog.authors({ q: state.q, limit: 6 }), catalog.institutions({ q: state.q, limit: 6 }), catalog.list({ sort: "relevance", q: state.q, pageSize: 1 })]);
   const names = people.total + places.total, topics = topicsFor(state.q);
   // Offered only when few papers were found and the other spelling finds more.
@@ -31,14 +32,15 @@ export default async function SearchPage({ searchParams }: Props) {
   const better = spelled && (await Promise.all([catalog.list({ sort: "relevance", q: spelled, pageSize: 1 }), catalog.authors({ q: spelled, limit: 1 }), catalog.institutions({ q: spelled, limit: 1 })])).reduce((n, r) => n + r.total, 0) > total + names ? spelled : null;
   const mark = terms(state.q);
   return <>
+    <div className="pt-3 md:hidden"><SearchBox key={state.q} initial={state.q} /></div>
     <PageHead title={`Results for “${state.q}”`}><Publisher /></PageHead>
     {better && <p className="mb-4 text-lg">Did you mean <Link className="link" href={`/search?q=${encodeURIComponent(better)}`}>{better}</Link>?</p>}
     {names + topics.length > 0 && state.page === 1 && <div className="mb-5 space-y-4">
       <Group title="Topics" terms={mark} items={topics.map((t) => ({ id: t.id, href: `/topic/${t.id}`, name: t.name }))} />
       <Group title="People" terms={mark} more={people.total > 6 ? { href: `/people?q=${encodeURIComponent(state.q)}`, label: `All ${num(people.total)} people` } : undefined} items={people.items.map((a) => ({ id: a.id, href: authorHref(a.id), name: a.name, n: a.paperCount }))} />
-      <Group title="Institutions" terms={mark} items={places.items.map((i) => ({ id: i.id, href: institutionHref(i.id), name: i.name, n: i.paperCount }))} />
+      <Group title="Institutions" terms={mark} more={places.total > 6 ? { href: `/institutions?q=${encodeURIComponent(state.q)}`, label: `All ${num(places.total)} institutions` } : undefined} items={places.items.map((i) => ({ id: i.id, href: institutionHref(i.id), name: i.name, n: i.paperCount }))} />
     </div>}
-    <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-10">
+    <div className="relative lg:grid lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-10">
       <div className="lg:order-2 lg:pt-3"><Filters path="/search" state={state} fallback="relevance" /></div>
       <Feed path="/search" state={state} fallback="relevance" empty={<><p>No papers mention {/\s/.test(state.q) && "every word of "}“{state.q}”{names > 0 && `, but ${plural(names, "name")} above ${names === 1 ? "matches" : "match"}`}.</p><p className="mt-1">Try fewer words, or the Latin name of a remedy. You can also start from a topic.</p><Topics /></>} />
     </div>

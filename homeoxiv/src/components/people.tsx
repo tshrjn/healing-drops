@@ -1,8 +1,9 @@
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import Link from "@/components/link";
 import { db } from "@/db";
 import { catalog, type PeopleQuery } from "@/lib/catalog";
 import { authorHref, initials, institutionHref, num, plural } from "@/lib/format";
-import type { AuthorEntry } from "@/lib/people";
+import type { AuthorEntry, InstitutionEntry } from "@/lib/people";
 import { followsOf } from "@/lib/social";
 import { TOPIC_BY_ID } from "@/lib/taxonomy";
 import type { Term } from "@/lib/find";
@@ -22,7 +23,7 @@ export const Partners = ({ title, items, href }: { title: string; items: Partner
 </section>;
 
 /** The list, its filters and a panel of names. On a phone the panel comes last. */
-export const WithRail = ({ filters, feed, children }: { filters: React.ReactNode; feed: React.ReactNode; children: React.ReactNode }) => <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_15rem] lg:grid-rows-[auto_1fr] lg:gap-x-10">
+export const WithRail = ({ filters, feed, children }: { filters: React.ReactNode; feed: React.ReactNode; children: React.ReactNode }) => <div className="relative lg:grid lg:grid-cols-[minmax(0,1fr)_15rem] lg:grid-rows-[auto_1fr] lg:gap-x-10">
   <div className="lg:col-start-2 lg:row-start-2 lg:pt-6">{filters}</div>
   <div className="min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1">{feed}</div>
   <div className="mt-8 space-y-6 lg:col-start-2 lg:row-start-1 lg:mt-3">{children}</div>
@@ -34,14 +35,26 @@ export async function followState() {
   return { signedIn: !!me, mine: db && me ? await followsOf(db, me.id) : { author: [], institution: [], topic: [] } };
 }
 
+export const PlaceRows = ({ places, following, signedIn, terms, className = "" }: { places: InstitutionEntry[]; following: string[]; signedIn: boolean; terms?: Term[]; className?: string }) => <ul className={className}>{places.map((i) => <li key={i.id} className="flex items-center gap-3 border-t border-rule py-2.5">
+  <div className="min-w-0 flex-1"><Link href={institutionHref(i.id)} className="name -my-1 inline-block py-1 font-semibold"><Marked text={i.name} terms={terms} /></Link><p className="text-[0.8125rem] text-muted">{i.country && !i.name.includes(i.country) && `${i.country}, `}{plural(i.paperCount, "paper")}</p></div>
+  <FollowButton quiet kind="institution" id={i.id} name={i.name} initial={following.includes(i.id)} signedIn={signedIn} />
+</li>)}</ul>;
+
+/** `to` makes the address of a page. */
+export const Pager = ({ page, pages, to }: { page: number; pages: number; to: (page: number) => string }) => pages > 1 && page <= pages && <nav aria-label="Pages" className="flex items-center justify-between py-6">
+  {page > 1 ? <Link className="btn" href={to(page - 1)}><ArrowLeft size={15} aria-hidden />Previous</Link> : <span className="w-24" />}
+  <span className="text-sm text-muted">Page {num(page)} of {num(pages)}</span>
+  {page < pages ? <Link className="btn" href={to(page + 1)}>Next<ArrowRight size={15} aria-hidden /></Link> : <span className="w-24" />}
+</nav>;
+
 export async function PersonRows({ people, note, terms, className = "" }: { people: AuthorEntry[]; className?: string; note?: (a: AuthorEntry) => React.ReactNode; terms?: Term[] }) {
   const [{ mine, signedIn }, places] = await Promise.all([followState(), catalog.institutions({ ids: [...new Set(people.flatMap((a) => a.institutionIds.slice(0, 1)))], limit: 200 })]);
   const place = new Map(places.items.map((i) => [i.id, i.name]));
   return <ul className={className}>{people.map((a) => <li key={a.id} className="flex items-center gap-3 border-t border-rule py-2.5">
     <Initials name={a.name} />
     <div className="min-w-0 flex-1">
-      <Link href={authorHref(a.id)} className="-my-1 inline-block py-1 font-semibold hover:text-green hover:underline"><Marked text={a.name} terms={terms} /></Link>
-      {place.has(a.institutionIds[0]) && <p className="text-sm text-soft"><Link href={institutionHref(a.institutionIds[0])} className="inline-block max-w-full truncate py-0.5 align-bottom hover:text-green hover:underline pointer-coarse:py-1.5">{place.get(a.institutionIds[0])}</Link></p>}
+      <Link href={authorHref(a.id)} className="name -my-1 inline-block py-1 font-semibold"><Marked text={a.name} terms={terms} /></Link>
+      {place.has(a.institutionIds[0]) && <p className="text-sm text-soft"><Link href={institutionHref(a.institutionIds[0])} className="name inline-block max-w-full truncate py-0.5 align-bottom pointer-coarse:py-1.5">{place.get(a.institutionIds[0])}</Link></p>}
       <p className="text-[0.8125rem] text-muted">{note?.(a) ?? <>{plural(a.paperCount, "paper")}{a.topics.length > 0 && <span className="max-sm:hidden">, mostly on {a.topics.slice(0, 2).map((t) => TOPIC_BY_ID.get(t)?.name).filter(Boolean).join(" and ")}</span>}</>}</p>
     </div>
     <FollowButton quiet kind="author" id={a.id} name={a.name} initial={mine.author.includes(a.id)} signedIn={signedIn} />

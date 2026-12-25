@@ -98,8 +98,9 @@ export function memoryCatalog(input: Paper[]): Catalog {
       .filter((a) => (!o.q?.trim() || begins(nameSearch(a.name), o.q)) && (!o.ids || o.ids.includes(a.id)) && (!o.institution || a.institutionIds.includes(o.institution)) && (!o.topic || a.topics.includes(o.topic)))
       .sort((a, b) => (o.sort === "name" ? 0 : (o.sort === "recent" ? b.recentCount - a.recentCount : 0) || b.paperCount - a.paperCount) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)), o),
     institutions: async (o) => page([...dir.institutions.values()]
-      .filter((i) => (!o.q?.trim() || begins(placeSearch(i), o.q)) && (!o.ids || o.ids.includes(i.id)))
-      .sort((a, b) => b.paperCount - a.paperCount || a.name.localeCompare(b.name)), o),
+      .filter((i) => (!o.q?.trim() || begins(placeSearch(i), o.q)) && (!o.ids || o.ids.includes(i.id)) && (!o.country || i.country === o.country))
+      .sort((a, b) => (o.sort === "name" ? 0 : b.paperCount - a.paperCount) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)), o),
+    countries: async () => Object.entries(tally([...dir.institutions.values()].flatMap((i) => i.country ?? []))).map(([name, n]) => ({ name, n })).sort((a, b) => a.name.localeCompare(b.name)),
     partners: async (kind, id, limit) => {
       const of = (p: Paper) => (kind === "author" ? p.authors : p.institutions).map((x) => x.id);
       const shared = tally(papers.filter((p) => of(p).includes(id)).flatMap((p) => of(p).filter((x) => x !== id)));

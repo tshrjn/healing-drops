@@ -30,7 +30,7 @@ Check a change with `npm run typecheck`, `npm run build` and `TEST_DATABASE_URL=
 2. In the Neon console under Auth, turn on *Verify at Sign-up* with *Verification code*, and add the site's addresses as trusted domains.
 3. Use your own email provider before opening to the public. The shared one is rate limited.
 4. Leave `AUTH_GOOGLE` unset until Google has credentials of its own, with `{NEON_AUTH_BASE_URL}/callback/google` as the redirect address.
-5. Sign up, then put your user id in `ADMIN_USER_IDS` to moderate at `/moderation`.
+5. Sign up, then put your user id in `ADMIN_USER_IDS` to moderate at `/moderation`. That id also carries the staff label, and only then can its profile be given the doctor's or the site's name, under *Your name*. The reserved names are in `src/lib/brand.ts` and `src/lib/display-name.ts`.
 
 Run `db:migrate` and `db:load` by hand, never from a build: previews and production share a database. When a change adds a migration, run `db:migrate` before or right after pushing it, because the new code needs the new columns.
 

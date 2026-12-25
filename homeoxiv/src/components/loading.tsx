@@ -2,8 +2,8 @@ const Bar = ({ className }: { className: string }) => <span className={`block ro
 /** Shapes where the content will be, so nothing jumps when it arrives. */
 const Frame = ({ label, children }: { label: string; children: React.ReactNode }) => <div role="status" className="min-h-dvh animate-pulse"><span className="sr-only">{label}</span><div aria-hidden>{children}</div></div>;
 
-export const CardShapes = ({ n = 6 }: { n?: number }) => <>{Array.from({ length: n }, (_, i) => <div key={i} className="grid grid-cols-[minmax(0,1fr)_5rem] gap-x-4 border-b border-rule py-3 sm:grid-cols-[minmax(0,1fr)_9.5rem] sm:gap-x-6">
-  <div className="space-y-2.5 py-1"><Bar className="h-3.5 w-48 max-w-full" /><Bar className="h-5 w-11/12" /><Bar className="h-5 w-3/5" /><Bar className="h-3.5 w-full" /><Bar className="h-3.5 w-4/5" /></div><Bar className="aspect-4/3 w-full" />
+export const CardShapes = ({ n = 6 }: { n?: number }) => <>{Array.from({ length: n }, (_, i) => <div key={i} className="border-b border-rule py-3">
+  <div className="space-y-2.5 py-1"><Bar className="h-3.5 w-48 max-w-full" /><Bar className="h-5 w-11/12" /><Bar className="h-5 w-3/5" /><Bar className="h-3.5 w-full" /><Bar className="h-3.5 w-4/5" /></div>
 </div>)}</>;
 
 export const FeedLoading = ({ head = true }: { head?: boolean }) => <Frame label="Loading papers">

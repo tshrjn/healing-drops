@@ -23,10 +23,10 @@ const Declared = ({ paper: p }: { paper: Paper }) => <Rows rows={[
 export function SummaryBlock({ paper: p }: { paper: Paper }) {
   const s = p.summary;
   return (
-    <section aria-labelledby="summary-title" className="@container rounded-xl border border-rule bg-card p-4 @md:p-6">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h2 id="summary-title" className="font-display text-xl font-semibold">{s ? "Summary" : "At a glance"}</h2>
-        <p className="flex flex-wrap items-center gap-2 text-[0.8125rem]">{s && <span className="chip">AI-generated</span>}<strong className="font-semibold text-warn">Not medical advice</strong></p>
+    <section id="summary" aria-labelledby="summary-title" className="@container rounded-xl border border-rule bg-card px-4 py-3 @md:p-6">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 @md:mb-3">
+        <h2 id="summary-title" className="font-display text-lg font-semibold @md:text-xl">{s ? "Summary" : "At a glance"}</h2>
+        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[0.8125rem] @md:gap-x-2">{s && <span className="chip">AI-generated</span>}<strong className="font-semibold text-warn">Not medical advice</strong></p>
       </div>
       {s ? <div className="space-y-4">
         <Quotable anchor="summary" className="space-y-4"><p className="font-read text-[1.25rem] leading-normal">{s.tldr}</p><Facts paper={p} /></Quotable>

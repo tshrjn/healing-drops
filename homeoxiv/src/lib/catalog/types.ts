@@ -25,7 +25,7 @@ export type Stats = {
   topics: Record<string, number>;
 };
 export type PeopleQuery = { q?: string; ids?: string[]; institution?: string; topic?: string; /** Most papers (the default), most papers in the last two years, or by name. */ sort?: "papers" | "recent" | "name"; limit: number; offset?: number };
-export type PlaceQuery = { q?: string; ids?: string[]; limit: number; offset?: number };
+export type PlaceQuery = { q?: string; ids?: string[]; country?: string; /** Most papers (the default) or by name. */ sort?: "papers" | "name"; limit: number; offset?: number };
 
 export interface Catalog {
   /** `last` is how many retracted papers and passing mentions come after everything else, which only the best match order does. What a study found never matters. */
@@ -40,6 +40,8 @@ export interface Catalog {
   institution(id: string): Promise<InstitutionEntry | null>;
   authors(o: PeopleQuery): Promise<{ items: AuthorEntry[]; total: number }>;
   institutions(o: PlaceQuery): Promise<{ items: InstitutionEntry[]; total: number }>;
+  /** Every country with an institution here, by name, and how many institutions it has. */
+  countries(): Promise<{ name: string; n: number }[]>;
   /** Who, or which institutions, share the most papers with this one. */
   partners(kind: "author" | "institution", id: string, limit: number): Promise<{ id: string; name: string; shared: number }[]>;
   stats(): Promise<Stats>;
