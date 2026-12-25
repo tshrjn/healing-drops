@@ -3,7 +3,7 @@ import { vancouver } from "./cite";
 import { paperHref } from "./format";
 import { remedyMakers } from "./remedy-companies";
 import { peopleIn } from "./sample";
-import { caveatOf, designWords, noComparison } from "./taxonomy";
+import { caveatsOf, designWords, noComparison } from "./taxonomy";
 import type { Paper } from "./types";
 
 /** On a page about one paper, next to what the paper found. */
@@ -41,12 +41,12 @@ export function description(p: Paper): string {
 }
 
 /** Its title, the kind of study, where it appeared, and any warning about it. */
-const heading = (p: Paper) => [`${p.isRetracted ? "[Retracted] " : ""}${p.title}`, `${[designWords({ ...p, alone: noComparison(p), caveat: caveatOf(p) }).join(", "), `${p.journal}, ${p.publishedAt.slice(0, 4)}`].join(". ")}.`, ...(p.retractedTrial ? ["Another report of this trial was retracted."] : [])];
+const heading = (p: Paper) => [`${p.isRetracted ? "[Retracted] " : ""}${p.title}`, `${[designWords({ ...p, alone: noComparison(p), caveats: caveatsOf(p) }).join(", "), `${p.journal}, ${p.publishedAt.slice(0, 4)}`].join(". ")}.`, ...(p.retractedTrial ? ["Another report of this trial was retracted."] : [])];
 
 /** What is sent when a paper is shared: enough to see what kind of study it is, who wrote the summary, and any warning. The link follows it. */
 export function shareText(p: Paper): string {
-  const text = p.isRetracted ? blurb(p)!.text : p.summary ? `AI-generated summary, not medical advice: ${p.summary.tldr}` : "";
-  return [...heading(p), ...(text ? [`\n${text}`] : [])].join("\n");
+  const text = p.isRetracted ? `${blurb(p)!.text} Not medical advice.` : p.summary ? `AI-generated summary, not medical advice: ${p.summary.tldr}` : "Not medical advice.";
+  return [...heading(p), `\n${text}`].join("\n");
 }
 
 /** The summary as text to paste somewhere else. Everything a reader sees around it here goes along: who wrote it, from what, its limits, what the check left open, who paid, and the reference. */

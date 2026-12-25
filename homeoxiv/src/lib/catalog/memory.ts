@@ -2,7 +2,7 @@ import { cardOf, type Card } from "../card";
 import { acronym, begins, citation, CLOSE, excerpt, identifier, LIFT, loose, marks, parse, telling, vocabulary, weigh, words, type Asked } from "../find";
 import { directory, idsOf, nameSearch, placeSearch, resolveAuthors } from "../people";
 import { withheld } from "../store";
-import { noComparison, resultOf, TOPIC_BY_ID, underRetraction } from "../taxonomy";
+import { isCorrection, noComparison, resultOf, TOPIC_BY_ID, underRetraction } from "../taxonomy";
 import type { Paper, Sources } from "../types";
 import { PAGE_SIZE, POPULAR, type Catalog, type Facets, type ListQuery } from "./types";
 
@@ -137,7 +137,7 @@ export function memoryCatalog(input: Paper[], sources: Sources | null = null): C
     years: async (kind, id) => tally(papers.filter((p) => (kind === "author" ? p.authors : p.institutions).some((x) => x.id === id)).map((p) => p.publishedAt.slice(0, 4))),
     counts: async (kind, id) => {
       const mine = papers.filter((p) => (kind === "author" ? p.authors : p.institutions).some((x) => x.id === id));
-      return { retracted: mine.filter((p) => p.isRetracted).length, citations: mine.reduce((n, p) => n + (p.aboutHomeopathy && !underRetraction(p) ? p.citedBy : 0), 0), study: tally(mine.map((p) => p.studyType)) };
+      return { retracted: mine.filter((p) => p.isRetracted).length, trials: mine.filter((p) => !p.isRetracted && p.retractedTrial).length, notices: mine.filter((p) => isCorrection(p.title)).length, citations: mine.reduce((n, p) => n + (p.aboutHomeopathy && !underRetraction(p) ? p.citedBy : 0), 0), study: tally(mine.map((p) => p.studyType)) };
     },
     partners: async (kind, id, limit) => {
       const of = (p: Paper) => (kind === "author" ? p.authors : p.institutions).map((x) => x.id);

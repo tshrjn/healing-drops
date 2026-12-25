@@ -18,7 +18,7 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 - Search over papers, people, institutions and topics, with suggestions while typing, recent searches, exact words, OR, and “linde 1997” for a paper by its author and year. A question that fewer than ten papers match in full also shows the closest ones, under a heading of their own. Pages for each author, institution and topic, and lists of all people and institutions
 - Accounts by email, stars, follows, threaded comments on a chosen passage, drafts that survive sign-in, notifications, reports, daily limits and moderation
 - Reported comments stay in the queue as they were written, and a moderator can suspend an account, which then holds for its email address
-- A line by the summary when a maker of homeopathic medicines paid for the work or employs an author (47 papers)
+- A line by the summary, and a mark on the card, when a maker of homeopathic medicines paid for the work, gave the medicine, employs an author, or is named in what an author declares (78 papers)
 - Names that could pass for the doctor, the site or its staff are refused, and only accounts named in the settings carry a staff label
 - Retracted papers show no summary, figure or PDF, take no stars, and are kept out of the popular lists and related papers. A paper on a trial whose other report was retracted says so and takes no stars either
 - “Not medical advice” and the clinic's name on every page that shows research
@@ -34,7 +34,7 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 
 | What | How |
 |---|---|
-| Rules, catalogue, community, sign-in | 589 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
+| Rules, catalogue, community, sign-in | 604 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
 | Sign-up, code, reset, star, comment, reply, report, hide, delete my data | 40 steps driven through Chromium against that stand-in, plus 34 for private highlights and notes, 11 for drafts and PDF marks, 27 for names, the phone header, the section bar and the citation sheet, 29 for the PDF page and 35 for its contents, views and panel, 44 for the safety rules, 32 for citing, sharing, filters, figures, commands and keys, and 27 for the institution field, year bars, copying, list files and links to comments |
 | Names, reports, suspension, order of comments | 21 more steps driven through Chromium with a writer, a reader and a moderator. Then 28 for a comment sent twice or after a lost answer, a very long comment, the first-day limit, a reader named like an author, a suspension that outlasts “Delete my data”, and 300 made-up addresses, which leave nothing in the cache |
 | Search and phone | 44 steps driven through Chromium at 1440px and 390px: author and year, the closest list, kept filters, recent searches, the filter sheet, the sign-in bubble, the PDF bars, double tap, full screen and affiliations. The same author and year searches run as tests on the real catalogue, in memory and in Postgres. The height that a finger can hit was measured for the links on seven pages |

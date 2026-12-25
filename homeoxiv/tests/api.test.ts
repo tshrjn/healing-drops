@@ -14,7 +14,7 @@ vi.mock("../src/auth/session", async (real) => ({ ...(await real<typeof import("
 vi.mock("next/cache", () => ({ unstable_cache: (run: unknown) => run })); // only works inside Next
 
 const send = async (post: (r: Request, c: { params: Promise<{ action: string }> }) => Promise<Response>, action: string, body: unknown, headers: Record<string, string> = {}) => {
-  const r = await post(new Request(`http://x/api/social/${action}`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) }), { params: Promise.resolve({ action }) });
+  const r = await post(new Request(`http://x/api/social/${action}`, { method: "POST", headers: { "Content-Type": "application/json", ...(headers.Origin ? {} : { "Sec-Fetch-Site": "same-origin" }), ...headers }, body: JSON.stringify(body) }), { params: Promise.resolve({ action }) });
   return { status: r.status, ...((await r.json()) as { ok: boolean; id?: string; error?: string }) };
 };
 
@@ -127,6 +127,22 @@ describe.skipIf(!base)("write endpoints", () => {
     session.id = "bo";
     expect((await call("star", { id: "9001", on: true }, { "Sec-Fetch-Site": "cross-site" })).status).toBe(403);
     expect((await call("star", { id: "9001", on: true }, { "Content-Type": "text/plain" })).status).toBe(403);
+    // A browser that does not send Sec-Fetch-Site still names the page that asks.
+    for (const Origin of ["https://evil.example", "http://x.evil.example", "null"]) expect((await call("star", { id: "9001", on: true }, { Origin })).status, Origin).toBe(403);
+    const { fromThisSite } = await import("../src/lib/origin"), json = { "Content-Type": "application/json" };
+    expect([fromThisSite(new Request("http://x/api", { headers: json })), fromThisSite(new Request("http://x/api", { headers: { ...json, Origin: "http://x" } })), fromThisSite(new Request("http://10.0.0.1/api", { headers: { ...json, Origin: "https://site.example", Host: "site.example" } }))]).toEqual([false, true, true]);
+    expect((await call("star", { id: "9001", on: false }, { Origin: "http://x" })).status).toBe(200);
+  });
+  it("answers no question about a retracted paper, or about another report of a retracted trial", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "none"); // nothing is sent: both papers are refused before that
+    vi.resetModules();
+    const { POST } = await import("../src/app/api/papers/[id]/chat/route");
+    const ask = async (id: string) => { const r = await POST(new Request(`http://x/api/papers/${id}/chat`, { method: "POST", headers: { "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" }, body: JSON.stringify({ question: "What did it find?", history: [] }) }), { params: Promise.resolve({ id }) }); return [r.status, ((await r.json()) as { error: string }).error]; };
+    session.id = "bo";
+    await db.execute(sql`update papers set data = data || '{"retractedTrial": {"number": null, "report": "9005"}}'::jsonb where id = '9002'`);
+    expect(await ask("9005")).toEqual([409, expect.stringMatching(/^This paper has been retracted/)]);
+    expect(await ask("9002")).toEqual([409, expect.stringMatching(/^Another report of this trial has been retracted/)]);
+    await db.execute(sql`update papers set data = data - 'retractedTrial' where id = '9002'`);
   });
   it("counts one star however often it is sent", async () => {
     session.id = "bo";

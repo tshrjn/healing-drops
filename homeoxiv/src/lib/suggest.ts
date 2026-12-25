@@ -1,7 +1,7 @@
 import type { Catalog } from "./catalog/types";
 import { begins, identifier, respell, words } from "./find";
-import { authorHref, institutionHref, num, paperHref, plural } from "./format";
-import { CAVEATS, studyLabel, TOPICS } from "./taxonomy";
+import { authorHref, institutionHref, num, paperHref, papersOf, plural } from "./format";
+import { CAVEATS, caveatsIn, studyLabel, TOPICS } from "./taxonomy";
 
 /** `about` says what kind of study a paper is, and `alone` that it had no comparison group. */
 export type Suggestion = { href: string; label: string; note?: string; about?: string; alone?: boolean; retracted?: boolean; /** Another report of the same trial was. */ trial?: boolean };
@@ -33,8 +33,8 @@ export async function suggest(catalog: Catalog, q: string): Promise<Suggestions>
   const [papers, people, places] = await Promise.all([catalog.list({ sort: "relevance", q, pageSize: 5, about: true }), catalog.authors({ q, limit: 3 }), catalog.institutions({ q, limit: 3 })]);
   return {
     topics: topicsFor(q).slice(0, 2).map((t) => ({ href: `/topic/${t.id}`, label: t.name })),
-    people: people.items.map((a) => ({ href: authorHref(a.id), label: a.name, note: plural(a.paperCount, "paper") })),
+    people: people.items.map((a) => ({ href: authorHref(a.id), label: a.name, note: papersOf(a) })),
     places: places.items.map((i) => ({ href: institutionHref(i.id), label: i.name, note: plural(i.paperCount, "paper") })),
-    papers: papers.items.map((p) => ({ href: paperHref(p.id), label: p.title, about: [studyLabel(p.studyType, p.alone), p.caveat && CAVEATS[p.caveat].label.toLowerCase(), p.publishedAt.slice(0, 4)].filter(Boolean).join(", "), alone: p.alone || undefined, retracted: p.isRetracted || undefined, trial: p.retractedTrial })),
+    papers: papers.items.map((p) => ({ href: paperHref(p.id), label: p.title, about: [studyLabel(p.studyType, p.alone), ...caveatsIn(p).map((c) => CAVEATS[c].label.toLowerCase()), p.publishedAt.slice(0, 4)].filter(Boolean).join(", "), alone: p.alone || undefined, retracted: p.isRetracted || undefined, trial: p.retractedTrial })),
   };
 }

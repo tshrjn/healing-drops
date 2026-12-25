@@ -64,6 +64,7 @@ export function sourceText(p: Paper, fullText: string | null): string {
   return [
     `Title: ${p.title}`, `Journal: ${p.journal} (${p.publishedAt.slice(0, 4)})`,
     p.isRetracted ? "Status: this paper has been RETRACTED. Say so in the tldr." : "",
+    !p.isRetracted && p.retractedTrial ? "Status: another report of the same trial has been RETRACTED. Say so in the tldr, and list it as a limitation." : "",
     p.isPreprint ? "Status: preprint, not peer reviewed. List this as a limitation." : "",
     p.funding ? `Funding, as the paper states it: ${p.funding}` : "", p.conflicts ? `Conflicts of interest, as the paper states them: ${p.conflicts}` : "",
     `<abstract>\n${abstract}\n</abstract>`,

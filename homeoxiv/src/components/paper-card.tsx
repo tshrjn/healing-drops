@@ -4,7 +4,7 @@ import type { Card } from "@/lib/catalog";
 import type { Term } from "@/lib/find";
 import { authorHref, day, institutionHref, num, paperHref, plural, shortJournal } from "@/lib/format";
 import { NO_ACTIVITY, type Activity } from "@/lib/social";
-import { CAVEATS, isPlain, OUTCOMES, studyLabel, TOPIC_BY_ID, underRetraction, type Caveat, type Outcome } from "@/lib/taxonomy";
+import { CAVEATS, caveatsIn, isPlain, OUTCOMES, studyLabel, TOPIC_BY_ID, underRetraction, type Caveat, type Outcome } from "@/lib/taxonomy";
 import type { Paper } from "@/lib/types";
 import { StarButton } from "./client";
 import { CardFigure } from "./card-figure";
@@ -27,8 +27,11 @@ export const SampleChip = ({ n, analysed }: { n: number | null | undefined; /** 
 /** Shown beside the study type, because without a comparison a change cannot be put down to the treatment. */
 export const AloneChip = () => <span className="chip text-warn">No comparison group</span>;
 
-/** What a reader should know about a randomised trial before its result. The same for every result. */
-export const CaveatChip = ({ caveat }: { caveat: Caveat | null | undefined }) => (caveat ? <span className="chip" title={`${CAVEATS[caveat].note}. Read from the paper by AI`}>{CAVEATS[caveat].label}</span> : null);
+/** What a reader should know about a randomised trial before its result: all that applies, and the same for every result. */
+export const CaveatChips = ({ caveats }: { caveats: Caveat[] }) => <>{caveats.map((c) => <span key={c} className="chip" title={`${CAVEATS[c].note}. Read from the paper by AI`}>{CAVEATS[c].label}</span>)}</>;
+
+/** Who has a stake in the medicine, before anybody opens the paper. The same whatever it found. Its page says which company, and how. */
+export const MakerChip = ({ company }: { company?: boolean }) => (company ? <span className="chip" title="The record names a company that makes or sells homeopathic or anthroposophic medicines: as a funder, as the source of the medicine, as an author's address, or in what an author declares. The paper's page says which">Remedy company</span> : null);
 
 /** In one plain colour whatever the result, and always beside the study type, so that it never looks like a verdict of ours. */
 export const ResultChip = ({ result }: { result: Outcome | null | undefined }) => (result && result !== "unclear" ? <span className="chip" title="What the authors reported for their main outcome, read from the paper by AI. It does not say whether the treatment works">{OUTCOMES[result].label}</span> : null);
@@ -41,7 +44,7 @@ export function PaperCard({ paper: p, activity = NO_ACTIVITY, signedIn, terms }:
     <article data-paper={p.id} className="border-b border-rule py-3 sm:grid sm:grid-cols-[minmax(0,1fr)_9.5rem] sm:gap-x-6 sm:py-2.5">
       <div className="min-w-0 sm:col-start-1 sm:row-start-1">
         <div className="mb-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-note text-muted sm:flex-nowrap sm:items-start sm:justify-between sm:gap-x-5"><p className="flex min-h-6 max-w-full min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-          <StudyTag type={p.studyType} label={studyLabel(p.studyType, p.alone)} plain={isPlain(p)} mark={!!p.figure} />{p.figure && <>{p.alone && <AloneChip />}<CaveatChip caveat={p.caveat} /><ResultChip result={p.result} /><SampleChip n={p.participants} analysed={p.analysed} /></>}<span className="max-w-full truncate sm:max-w-88" title={p.journal}><time dateTime={p.publishedAt}>{day(p.publishedAt)}</time>, {shortJournal(p.journal)}</span>{p.citedBy > 0 && <span>Cited by {num(p.citedBy)}</span>}<Notices paper={p} />
+          <StudyTag type={p.studyType} label={studyLabel(p.studyType, p.alone)} plain={isPlain(p)} mark={!!p.figure} />{p.figure && <>{p.alone && <AloneChip />}<CaveatChips caveats={caveatsIn(p)} /><ResultChip result={p.result} /><SampleChip n={p.participants} analysed={p.analysed} /></>}<MakerChip company={p.company} /><span className="max-w-full truncate sm:max-w-88" title={p.journal}><time dateTime={p.publishedAt}>{day(p.publishedAt)}</time>, {shortJournal(p.journal)}</span>{p.citedBy > 0 && <span>Cited by {num(p.citedBy)}</span>}<Notices paper={p} />
         </p>{topics.length > 0 && <p className="min-w-24 shrink-[9999] truncate text-right leading-6 max-sm:hidden pointer-coarse:leading-11">{topics.slice(0, most).map((t, i) => <span key={t.id}>{i > 0 && ", "}<Link href={`/topic/${t.id}`} className="name font-medium pointer-coarse:py-3.5">{t.name}</Link></span>)}{topics.length > most && ` +${topics.length - most}`}</p>}</div>
       </div>
       <h2 className="mt-1 font-display text-lg leading-[1.3] font-semibold [text-wrap:wrap] sm:col-start-1 sm:row-start-2 sm:mt-0"><Link href={href} className={`hover:text-green pointer-coarse:py-2.5 ${p.isRetracted ? "line-through decoration-warn decoration-1" : ""}`}><Marked text={p.title} terms={terms} /></Link></h2>
@@ -80,7 +83,7 @@ export function PaperLine({ paper: p }: { paper: Card }) {
   const who = p.authors[0], place = p.places[0];
   return <li data-other className="border-b border-rule py-3 last:border-0">
     <Link href={paperHref(p.id)} className={`block font-display leading-snug font-medium hover:text-green pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center ${p.isRetracted ? "line-through decoration-warn decoration-1" : ""}`}>{p.title}</Link>
-    <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-note text-muted"><span>{studyLabel(p.studyType, p.alone)}, {p.publishedAt.slice(0, 4)}</span>{p.alone && <AloneChip />}<CaveatChip caveat={p.caveat} /><ResultChip result={p.result} /><SampleChip n={p.participants} analysed={p.analysed} /><Notices paper={p} /></p>
+    <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-note text-muted"><span>{studyLabel(p.studyType, p.alone)}, {p.publishedAt.slice(0, 4)}</span>{p.alone && <AloneChip />}<CaveatChips caveats={caveatsIn(p)} /><ResultChip result={p.result} /><SampleChip n={p.participants} analysed={p.analysed} /><MakerChip company={p.company} /><Notices paper={p} /></p>
     {p.blurb && <p className={`mt-1 text-soft ${p.blurb.label === "AI summary" ? "font-read text-base leading-[1.4]" : "line-clamp-2 text-sm"}`}>{p.blurb.label && <span className="mr-2 font-sans text-note font-semibold text-ink">{p.blurb.label}</span>}{p.blurb.text}</p>}
     {(who || place) && <p className="mt-1 flex text-note text-muted pointer-coarse:leading-11">{who && <span className={place ? "shrink-0" : ""}><Link href={authorHref(who.id)} className="name pointer-coarse:py-3.5">{who.name}</Link>{p.authorCount > 1 && ` +${num(p.authorCount - 1)}`}{place && <span aria-hidden className="mx-1.5 text-rule-strong">/</span>}</span>}{place && <Link href={institutionHref(place.id)} className="name truncate pointer-coarse:py-3.5">{place.name}</Link>}</p>}
   </li>;

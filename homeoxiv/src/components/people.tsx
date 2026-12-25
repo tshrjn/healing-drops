@@ -2,7 +2,7 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import Link from "@/components/link";
 import { db } from "@/db";
 import { catalog, type PeopleQuery } from "@/lib/catalog";
-import { authorHref, initials, institutionHref, num, plural } from "@/lib/format";
+import { authorHref, initials, institutionHref, num, papersOf, plural } from "@/lib/format";
 import type { AuthorEntry, InstitutionEntry } from "@/lib/people";
 import { CompanyChip } from "./details";
 import { followsOf } from "@/lib/social";
@@ -61,7 +61,7 @@ export async function PersonRows({ people, note, terms, className = "" }: { peop
     <div className="min-w-0 flex-1">
       <Link href={authorHref(a.id)} className="name -my-1 inline-block py-1 font-semibold pointer-coarse:-mt-5 pointer-coarse:pt-5"><Marked text={a.name} terms={terms} /></Link>
       {place.has(a.institutionIds[0]) && <p className="text-sm text-soft"><Link href={institutionHref(a.institutionIds[0])} className="name inline-block max-w-full truncate py-0.5 align-bottom pointer-coarse:relative pointer-coarse:-mb-4.5 pointer-coarse:pb-5">{place.get(a.institutionIds[0])}</Link></p>}
-      <p className="text-note text-muted">{note?.(a) ?? <>{cited(a.citations)}{plural(a.paperCount, "paper")}{a.topics.length > 0 && <span className="max-sm:hidden">, mostly on {a.topics.slice(0, 2).map((t) => TOPIC_BY_ID.get(t)?.name).filter(Boolean).join(" and ")}</span>}</>}</p>
+      <p className="text-note text-muted first-letter:uppercase">{note?.(a) ?? <>{cited(a.citations)}{papersOf(a)}{a.topics.length > 0 && <span className="max-sm:hidden">, mostly on {a.topics.slice(0, 2).map((t) => TOPIC_BY_ID.get(t)?.name).filter(Boolean).join(" and ")}</span>}</>}</p>
     </div>
     <FollowButton quiet kind="author" id={a.id} name={a.name} initial={mine.author.includes(a.id)} signedIn={signedIn} />
   </li>)}</ul>;

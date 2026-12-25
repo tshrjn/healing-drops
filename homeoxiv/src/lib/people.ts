@@ -2,6 +2,7 @@ import { acronym, words } from "./find";
 import { institutionsIn, joinInstitutions } from "./institutions";
 import { compatible, fold, nameKey, type NameKey } from "./names";
 import SAME from "./same-authors.json";
+import { isCorrection, underRetraction } from "./taxonomy";
 import { slug } from "./text";
 export { searchable } from "./text";
 import type { Paper } from "./types";
@@ -214,8 +215,8 @@ export function directory(papers: Paper[]) {
       const printed = names.get(a.id) ?? names.set(a.id, new Map()).get(a.id)!;
       printed.set(a.name, (printed.get(a.name) ?? 0) + 1);
       const e = authors.get(a.id) ?? authors.set(a.id, { id: a.id, name: a.name, orcid: a.orcid, institutionIds: [], paperCount: 0, recentCount: 0, topics: [] }).get(a.id)!;
-      e.paperCount++;
-      if (p.aboutHomeopathy && p.publishedAt > since) e.recentCount++;
+      // A correction or a retraction notice is not one more paper, and neither it nor a paper that a retraction touches puts anybody forward.
+      if (!isCorrection(p.title)) { e.paperCount++; if (p.aboutHomeopathy && p.publishedAt > since && !underRetraction(p)) e.recentCount++; }
       const t = about.get(a.id) ?? about.set(a.id, new Map()).get(a.id)!;
       for (const x of p.topics) t.set(x, (t.get(x) ?? 0) + 1);
       const places = from.get(a.id) ?? from.set(a.id, new Map()).get(a.id)!;

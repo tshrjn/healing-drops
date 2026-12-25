@@ -13,7 +13,7 @@ import { Authors, CompanyChip, Place, Places, Record, sourceOf, Topics } from "@
 import { Figures } from "@/components/figures";
 import { FollowSheet } from "@/components/follow";
 import { NO_THREAD, threadAt } from "@/lib/params";
-import { AloneChip, CaveatChip, Notices, PaperLine, ResultChip, SampleChip } from "@/components/paper-card";
+import { AloneChip, CaveatChips, Notices, PaperLine, ResultChip, SampleChip } from "@/components/paper-card";
 import { FirstOf } from "@/components/more";
 import { Notes, ReadingTools } from "@/components/notes";
 import { followState } from "@/components/people";
@@ -30,7 +30,7 @@ import { authorHref, day, institutionHref, num, paperHref, param } from "@/lib/f
 import { notesOn } from "@/lib/notes";
 import { activityOf, NO_ACTIVITY, thread } from "@/lib/social";
 import { peopleIn } from "@/lib/sample";
-import { caveatOf, isPlain, noComparison, resultOf, studyLabel } from "@/lib/taxonomy";
+import { caveatsOf, isPlain, noComparison, resultOf, studyLabel, underRetraction } from "@/lib/taxonomy";
 import { getViewer } from "@/lib/viewer";
 
 type Props = { params: Promise<{ id: string }>; searchParams?: Promise<{ thread?: string | string[]; comment?: string | string[] }> };
@@ -52,7 +52,7 @@ export default async function PaperPage({ params, searchParams }: Props) {
   if (!p) notFound();
   const me = await getViewer();
   const [report, related, discussion, activity, notes, { mine }] = await Promise.all([p.retractedTrial ? catalog.get(p.retractedTrial.report) : null, catalog.related(p, 5), db ? thread(db, p.id, me?.id ?? null, threadAt(await searchParams)) : NO_THREAD, activityOf(db, me?.id, [p.id]), db && me ? notesOn(db, me.id, p) : [], followState()]);
-  const readers = activity.get(p.id) ?? NO_ACTIVITY, alone = noComparison(p), caveat = caveatOf(p), people = peopleIn(p);
+  const readers = activity.get(p.id) ?? NO_ACTIVITY, alone = noComparison(p), caveats = caveatsOf(p), people = peopleIn(p);
   const source = sourceOf(p);
   // Two names on a phone when both are short, or else one.
   const named = (p.authors[0]?.name.length ?? 0) + (p.authors[1]?.name.length ?? 0) <= 32 ? 2 : 1;
@@ -67,7 +67,7 @@ export default async function PaperPage({ params, searchParams }: Props) {
           {p.retractedTrial && report && <p role="note" className="mb-5 rounded-xl border border-warn bg-warn-soft px-4 py-3"><strong className="text-warn">Another report of this trial was retracted.</strong> {p.retractedTrial.number ? `Both belong to the trial registered as ${p.retractedTrial.number}.` : "Both have the same title and authors."} Read <Link className="link" href={paperHref(report.id)}>{report.isRetracted ? "the retracted report and its notice" : "the retraction notice"}</Link> before you rely on this one.</p>}
           <p className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted sm:mb-1.5"><span className="max-w-full truncate" title={p.journal}><time dateTime={p.publishedAt}>{day(p.publishedAt)}</time>, {p.journal}</span><Notices paper={{ ...p, retractedTrial: null }} /></p>
           <h1 className={`max-w-[34ch] font-display text-xl leading-[1.22] font-semibold sm:max-w-[46ch] sm:text-3xl ${p.isRetracted ? "text-muted" : ""}`}>{p.title}</h1>
-          <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm sm:mt-3"><StudyTag large type={p.studyType} label={studyLabel(p.studyType, alone)} plain={isPlain({ ...p, alone, caveat })} />{alone && <AloneChip />}<CaveatChip caveat={caveat} /><ResultChip result={resultOf(p)} /><SampleChip n={people?.n} analysed={people?.analysed} /></p>
+          <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm sm:mt-3"><StudyTag large type={p.studyType} label={studyLabel(p.studyType, alone)} plain={isPlain({ ...p, alone, caveats })} />{alone && <AloneChip />}<CaveatChips caveats={caveats} /><ResultChip result={resultOf(p)} /><SampleChip n={people?.n} analysed={people?.analysed} /></p>
           {/* A phone has one line for the authors and one for the institutions. Each opens into its list. */}
           <div className="mt-2 sm:hidden">
             {p.authors.length > 0 && <FirstOf about="authors" more={p.authors.length - named} first={p.authors.slice(0, named).map((a, i) => <span key={a.id}>{i > 0 && ", "}<Link href={authorHref(a.id)} className="name py-5">{a.name}</Link></span>)}><p><Authors paper={p} first={p.authors.length} /></p></FirstOf>}
@@ -99,7 +99,7 @@ export default async function PaperPage({ params, searchParams }: Props) {
             {related.length > 0 && <section id="related" className="max-lg:order-2" aria-labelledby="related-title"><h2 id="related-title" className="font-display text-xl font-semibold">Related papers</h2><ul>{related.map((r) => <PaperLine key={r.id} paper={r} />)}</ul></section>}
           </div>
           <div className="min-w-0 space-y-10 max-lg:order-1 lg:col-start-1">
-            {chatEnabled && !p.isRetracted && <Chat paperId={p.id} signedIn={!!me} limit={CHAT_DAILY_LIMIT} />}
+            {chatEnabled && !underRetraction(p) && <Chat paperId={p.id} signedIn={!!me} limit={CHAT_DAILY_LIMIT} />}
             {me && <Notes paperId={p.id} notes={notes} />}
             <Discussion paperId={p.id} thread={discussion} viewer={{ open: accountsOpen, signedIn: !!me, isAdmin: !!me?.isAdmin, suspended: me?.suspended }} />
           </div>

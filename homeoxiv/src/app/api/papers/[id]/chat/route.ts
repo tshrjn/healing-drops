@@ -6,6 +6,7 @@ import { CHAT_DAILY_LIMIT, chatEnabled } from "@/lib/env";
 import { param } from "@/lib/format";
 import { hasFullText, openArticle } from "@/lib/ingest/pmc-oa";
 import { fromThisSite, readBody } from "@/lib/origin";
+import { underRetraction } from "@/lib/taxonomy";
 import { canUseFullText } from "@/lib/summary";
 import { takeChatTurn } from "@/lib/social";
 import type { Paper } from "@/lib/types";
@@ -34,7 +35,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!input.success) return say(400, "Questions can be up to 1,000 characters.");
   const p = await catalog.get(param((await params).id));
   if (!p) return say(404, "That paper is not in the catalogue.");
-  if (p.isRetracted) return say(409, "This paper has been retracted, so questions about it are not answered here.");
+  if (underRetraction(p)) return say(409, `${p.isRetracted ? "This paper" : "Another report of this trial"} has been retracted, so questions about this paper are not answered here.`);
   if ((await takeChatTurn(db, me.id, CHAT_DAILY_LIMIT)) === null) return say(429, `You have asked ${CHAT_DAILY_LIMIT} questions today. The limit resets at midnight UTC.`);
 
   const stream = new Anthropic().messages.stream(askRequest(p, await fullText(p), input.data));

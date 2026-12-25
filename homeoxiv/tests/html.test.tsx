@@ -209,13 +209,13 @@ describe("page markup", () => {
     const author = async (id: string) => html(await (await import("../src/app/author/[id]/page")).default({ ...params(id), ...search() })), place = async (id: string) => html(await (await import("../src/app/institution/[id]/page")).default({ ...params(id), ...search() }));
     const head = (page: string) => page.slice(page.indexOf("<header"), page.indexOf("</header>"));
     const ana = head(await author("0000-0000-0000-0001"));
-    expect(ana).toMatch(/\d papers here, from 20\d\d to 20\d\d, <strong[^>]*>1 retracted<\/strong>\. .*citations?, as counted by Europe PMC, without the retracted papers\./);
+    expect(ana).toMatch(/\d papers here, from 20\d\d to 20\d\d, <strong[^>]*>1 retracted<\/strong>, <strong[^>]*>1 on a trial with a retracted report<\/strong>\. .*citations?, as counted by Europe PMC, leaving those out\./);
     expect(ana).toMatch(/<a[^>]*href="\/author\/0000-0000-0000-0001\?study=rct"[^>]*>Randomised trial <span[^>]*>\d<\/span><\/a>/);
     expect(head(await author("cy-muster-9003"))).toMatch(/1 paper here, from 2023\. </); // one paper has no kinds to count, and no citations is not a zero
     expect(await place("beta-hospital")).not.toMatch(/See all \d+ authors/); // all three are on the page
     expect(await html(await (await import("../src/app/people/page")).default(search({ institution: "beta-hospital" })))).toMatch(/Beta Hospital.*Cy Muster/s);
     expect(head(await place("alpha-university"))).toContain("1 retracted");
-    expect(head(await place("beta-hospital")).replace(/ title="[^"]*"/g, "")).not.toContain("retracted"); // but in the note on how citations are counted
+    expect(head(await place("beta-hospital")).replace(/ title="[^"]*"/g, "")).toMatch(/to 20\d\d, <strong[^>]*>1 on a trial with a retracted report<\/strong>\. /); // none of its own is retracted
   });
 
   it("offers trials to read where readers have starred nothing yet, and no filters that filter nothing", async () => {
@@ -292,6 +292,18 @@ describe("page markup", () => {
     expect(page).toContain("Copy BibTeX");
     expect(anchored(page, "abstract").length).toBeGreaterThan(0); expect(anchored(page, "figure").length).toBeGreaterThan(0);
     expect(await pdfPage("9006")).not.toMatch(/role="tab"[^>]*>Figures/); // none that may be shown
+  });
+
+  it("shows on a card, in the feed and beside a paper, that a maker of the medicines is involved and all that limits the trial, whatever it found", async () => {
+    const { PaperCard, PaperLine } = await import("../src/components/paper-card"), { cardOf } = await import("../src/lib/card"), { NO_ACTIVITY } = await import("../src/lib/social");
+    for (const reportedResult of ["favours-homeopathy", "no-difference"] as const) for (const figure of [null, { url: "https://example.org/x.png", caption: "Invented.", license: "CC BY", attribution: "Invented" }]) {
+      const p: Paper = { ...fixturePapers[1], studyType: "rct", funding: "The study was funded by Heel GmbH.", figure, summary: { ...fixturePapers[1].summary!, studyDesign: "Randomised trial", blinding: "Open label", control: "Usual care", reportedResult } }, card = cardOf(p);
+      for (const page of [await html(<PaperCard paper={card} activity={NO_ACTIVITY} signedIn={false} />), await html(<PaperLine paper={card} />)]) {
+        expect(page.match(/<span class="chip"[^>]*>Remedy company<\/span>/g), `${reportedResult} ${!!figure}`).toHaveLength(1);
+        expect(page).toMatch(/Open label<[^]*No placebo</);
+      }
+      expect(await html(<PaperCard paper={cardOf({ ...p, funding: "Funded by a university." })} activity={NO_ACTIVITY} signedIn={false} />)).not.toContain("Remedy company");
+    }
   });
 
   it("says when a number of people is only of those analysed", async () => {

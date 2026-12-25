@@ -1,4 +1,6 @@
 export const num = (n: number) => n.toLocaleString("en-GB");
+/** What we hold of an author, whose papers do not count notices about them. */
+export const papersOf = (a: { paperCount: number }) => (a.paperCount ? plural(a.paperCount, "paper") : "only a correction or a notice");
 export const plural = (n: number, one: string, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
 export const day = (iso: string) => new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 export const initials = (s: string) => { const w = s.replace(/\b(of|for|the|and|in|de|do|da|di|und|für)\b/gi, " ").match(/\p{L}+/gu) ?? ["?"]; return (w[0][0] + (w[1]?.[0] ?? "")).toUpperCase(); };

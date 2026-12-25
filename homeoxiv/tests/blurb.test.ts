@@ -50,7 +50,7 @@ describe("reported results", () => {
     expect(resultOf({ ...long, summary: { ...long.summary!, check: undefined } }), "a summary no second model has checked").toBeNull();
   });
   it("are marked when there was nothing to compare with", () => {
-    const of = (studyType: StudyType, control: string | null, text = "", extra: Partial<Paper> = {}) => noComparison({ ...long, studyType, abstract: [{ label: null, text }], summary: { ...long.summary!, control }, ...extra });
+    const of = (studyType: StudyType, control: string | null, text = "", extra: Partial<Paper> = {}) => noComparison({ ...long, studyType, abstract: [{ label: null, text }], summary: { ...long.summary!, studyDesign: "Prospective study", control }, ...extra });
     expect(of("clinical-trial", "No comparison group")).toBe(true);
     expect(of("observational", "None")).toBe(true);
     expect(of("case-report", null)).toBe(true);

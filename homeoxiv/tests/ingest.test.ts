@@ -369,6 +369,12 @@ describe("study types from the text", () => {
     expect(recheckStudy("clinical-trial", "Testum in the clinic: an observational study", "Patients were seen twice.")).toBe("observational");
     expect(recheckStudy("clinical-trial", "Testum in the clinic: an observational study", "Patients were randomized into two groups.")).toBe("rct");
   });
+  it("a cohort study is one, even when it calls itself open-label or an index files it as a trial", () => {
+    const title = "Testum in the prevention of fever: a prospective, open-label, community-based, parallel cohort study";
+    expect([classifyStudy([], title, ""), classifyStudy(["Clinical Trial"], title, ""), recheckStudy("clinical-trial", title, "")]).toEqual(["observational", "observational", "observational"]);
+    expect(classifyStudy([], "Testum for pain: a randomised trial within a cohort study", "")).toBe("rct");
+    expect(classifyStudy([], "Testum for pain: an open-label study", "")).toBe("clinical-trial");
+  });
   it("chemists and surgeons use the word for something else", () => {
     expect(aboutHomeopathy("Towards \"homeopathic\" palladium-catalysed coupling", "Chem")).toBe(false);
     expect(aboutHomeopathy("Homeopathic traction reduction of fractures", "Injury")).toBe(false);

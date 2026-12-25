@@ -89,6 +89,7 @@ describe("the text people copy", () => {
   it("says what kind of study it is, who wrote the summary, and that it is not medical advice", () => {
     expect(shareText(fixturePapers[1])).toMatch(/^Asthma and allergy survey\n.*Fixture Journal, 2024\.\n\nAI-generated summary, not medical advice: FIXTURE/);
     expect(shareText(fixturePapers[0])).not.toMatch(/AI-generated/);
+    for (const q of [fixturePapers[0], p, { ...ok, summary: null, abstract: [] }]) expect(shareText(q)).toMatch(/\bNot medical advice\.$/); // one without a summary, a retracted one, one with nothing but a title
   });
   it("warns first of a retraction, and never repeats what the paper reported", () => {
     const text = shareText({ ...p, summary: fixturePapers[1].summary });

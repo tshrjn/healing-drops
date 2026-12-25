@@ -88,7 +88,7 @@ export function CiteMenu({ id, retracted, trial, texts, small }: { id: string; r
   </Sheet>;
 }
 
-/** Nothing here loads anything from another site. The reader's own email program or share sheet does the sending. */
+/** Nothing here loads anything from another site, and every way out but the bare link carries the kind of study and its warnings. The reader's own email program or share sheet does the sending. */
 export function ShareMenu({ id, title, doi, text }: { id: string; title: string; doi: string | null; /** Title, kind of study and summary, as they are sent. */ text: string }) {
   const [able, setAble] = useState(false), [url, setUrl] = useState(paperHref(id)), [failed, setFailed] = useState(false);
   useEffect(() => { setAble(!!navigator.share && matchMedia("(pointer: coarse)").matches); setUrl(new URL(paperHref(id), location.origin).href); }, [id]);
@@ -100,7 +100,7 @@ export function ShareMenu({ id, title, doi, text }: { id: string; title: string;
       <CopyButton row label="Copy title, summary and link" text={whole} />
       <a className={ROW} href={`mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(whole)}`}><Mail size={17} aria-hidden />Email</a>
       {/* Closing the share sheet without choosing anything is not a failure. */}
-      {able && <button type="button" className={ROW} onClick={() => { setFailed(false); navigator.share({ url, title }).catch((e) => setFailed(e?.name !== "AbortError")); }}><Share2 size={17} aria-hidden /><span aria-live="polite">{failed ? "Not shared" : "More apps on this device"}</span></button>}
+      {able && <button type="button" className={ROW} onClick={() => { setFailed(false); navigator.share({ url, title, text }).catch((e) => setFailed(e?.name !== "AbortError")); }}><Share2 size={17} aria-hidden /><span aria-live="polite">{failed ? "Not shared" : "More apps on this device"}</span></button>}
     </div>
     <p className="border-t border-rule px-5 py-4 text-sm break-words whitespace-pre-line text-soft select-all">{whole}</p>
   </Sheet>;

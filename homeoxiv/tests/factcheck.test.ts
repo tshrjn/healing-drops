@@ -116,6 +116,8 @@ describe("who paid for a study", () => {
     expect(source).toContain("Funding, as the paper states it: Testum GmbH.");
     expect(source).toContain("Conflicts of interest, as the paper states them: One author works for Testum GmbH.");
     expect(sourceText({ ...paper, funding: null, conflicts: null }, null)).not.toMatch(/Funding|Conflicts/);
+    expect(sourceText({ ...paper, isRetracted: false, retractedTrial: { number: null, report: "1" } }, null)).toMatch(/another report of the same trial has been RETRACTED/);
+    expect(sourceText({ ...paper, isRetracted: false }, null)).not.toMatch(/RETRACTED/);
     expect(SYSTEM).toContain("Never write that the paper, or its abstract, does not state funding or conflicts when such a line gives them");
     const { ask, asked } = script(JSON.stringify(draft), reply(draft));
     await summarise(paid, text, ask, models);

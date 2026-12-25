@@ -159,7 +159,7 @@ function contract(name: string, make: () => Promise<Catalog>) {
         expect(Object.keys(got.study).length).toBeGreaterThan(1);
         for (const [k, n] of Object.entries(got.study)) expect((await c.list({ sort: "new", page: 1, pageSize: 20, ...scope, study: [k as "rct"] })).total, k).toBe(n);
       }
-      expect(await c.counts("author", "x")).toEqual({ retracted: 0, citations: 0, study: {} });
+      expect(await c.counts("author", "x")).toEqual({ retracted: 0, trials: 0, notices: 0, citations: 0, study: {} });
     });
     it("lists the people of one institution", async () => {
       expect((await c.authors({ institution: "beta-hospital", limit: 9 })).items.map((a) => a.name).sort()).toEqual(["Ana Exemplo", "Bo Sample", "Cy Muster"]);
@@ -244,8 +244,17 @@ async function keepsBack(c: Catalog) {
   expect(await list({ sort: "relevance", q: "eczema", about: true })).toEqual({ ids: ["9004"], last: 1 }); // found, but counted with those listed last
   expect((await list({ sort: "new" })).ids).toContain("9004");
   expect(Object.fromEntries((await c.institutions({ sort: "cited", limit: 9 })).items.map((i) => [i.id, i.citations]))).toMatchObject({ "beta-hospital": 5, "alpha-university": 5 }); // the 200 of 9004 no longer count
+  expect(await Promise.all([c.counts("institution", "beta-hospital"), c.counts("author", "0000-0000-0000-0001")]).then((x) => x.map((n) => [n.retracted, n.trials]))).toEqual([[0, 1], [0, 0]]); // said beside the retracted ones
 }
 it("keeps other reports of a retracted trial out of the same lists, from the seed file", () => keepsBack(memoryCatalog(second)));
+
+/** 9002 as the correction of a paper. */
+const corrected = fixturePapers.map((p) => (p.id === "9002" ? { ...p, title: "Corrigendum to \"Asthma and allergy survey\"" } : p));
+async function noticesApart(c: Catalog) {
+  const a = (await c.author("0000-0000-0000-0001"))!, n = await c.counts("author", a.id);
+  expect([a.paperCount, n.notices, n.study.commentary ?? 0, (await c.list({ sort: "new", author: a.id })).total]).toEqual([1, 1, 0, 2]); // still in the list
+}
+it("counts a correction apart from an author's papers, from the seed file", () => noticesApart(memoryCatalog(corrected)));
 
 /** 9004 with a figure and a summary of the full paper, and 9005, which is retracted, with both as well. */
 const pictured = fixturePapers.map((p) => (["9004", "9005"].includes(p.id) ? { ...p, figure: { url: "https://example.org/x.png", caption: "Invented.", license: "CC BY", attribution: "Invented" }, summary: { ...fixturePapers[3].summary!, basis: "full-text" as const } } : p));
@@ -337,6 +346,8 @@ if (url) {
   it("keeps other reports of a retracted trial out of the same lists, from postgres", async () => {
     await loadCatalogue(db, second);
     await keepsBack(postgresCatalog(db));
+    await loadCatalogue(db, corrected);
+    await noticesApart(postgresCatalog(db));
     await loadCatalogue(db, fixturePapers);
   });
   it("puts forward only trials with a comparison group and no retraction, in every scope, from postgres", async () => {

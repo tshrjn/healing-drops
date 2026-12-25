@@ -4,6 +4,7 @@ import { compatible, nameKey, splitName } from "../src/lib/names";
 import SAME from "../src/lib/same-authors.json";
 import { readPapers } from "../src/lib/store";
 import { directory, maybeSame, nameSearch, resolveAuthors, sameName } from "../src/lib/people";
+import type { Paper } from "../src/lib/types";
 import { fixturePapers } from "./fixtures/papers";
 
 type A = [name: string, orcid: string | null, place: string | null];
@@ -113,6 +114,18 @@ describe("the people joined by hand", () => {
     const all = resolveAuthors([...papers, other]), page = (id: string) => all.find((p) => p.id === id)!.authors.find((a) => a.name.endsWith("Fisher"))!.id;
     expect(page("x1")).not.toBe(page(first.papers[0]));
   });
+});
+
+it("counts neither a notice nor a paper that a retraction touches as recent work, and no notice as a paper", () => {
+  const of = (...extra: Paper[]) => { const e = directory([paper("1", 2024, ["Sam Lee", O, "Alpha University"]), ...extra]).authors.get(O)!; return [e.paperCount, e.recentCount]; };
+  const more = (title: string, x: Partial<Paper> = {}): Paper => ({ ...paper("2", 2024, ["Sam Lee", O, "Alpha University"]), title, ...x });
+  expect(of()).toEqual([1, 1]);
+  expect(of(more("Testum for pain"))).toEqual([2, 2]);
+  for (const t of ["Retraction Note: Testum for pain", "Retraction of: Testum for pain", "Correction to: Testum for pain", "Corrigendum to \"Testum\"", "Erratum: Testum", "Expression of Concern: Testum"]) expect(of(more(t)), t).toEqual([1, 1]);
+  // The author's own writing, and papers that are kept with their marks.
+  for (const t of ["Reply to the letter on Testum", "Comment on Testum", "Corrections in practice"]) expect(of(more(t)), t).toEqual([2, 2]);
+  expect(of(more("Testum for pain", { isRetracted: true }))).toEqual([2, 1]);
+  expect(of(more("Testum for pain", { retractedTrial: { number: "NCT1", report: "3" } }))).toEqual([2, 1]);
 });
 
 it("puts an author's institutions in the order of their own papers there, not of the size of the place", () => {

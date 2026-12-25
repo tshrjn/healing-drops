@@ -26,6 +26,20 @@ beforeEach(() => { asked.length = 0; refreshed = 0; box = document.body.appendCh
 afterEach(() => { root.unmount(); box.remove(); vi.unstubAllGlobals(); });
 const mount = (page: ReactNode) => root.render(page);
 
+describe("Sharing from a phone", async () => {
+  const { ShareMenu } = await import("../src/components/share"), { shareText } = await import("../src/lib/blurb"), { fixturePapers } = await import("./fixtures/papers");
+  it("hands over the kind of study and its warnings, not only the title", async () => {
+    const sent: ShareData[] = [], p = { ...fixturePapers[1], studyType: "case-report" as const };
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    Object.defineProperty(navigator, "share", { configurable: true, value: async (d: ShareData) => { sent.push(d); } });
+    mount(<ShareMenu id={p.id} title={p.title} doi={null} text={shareText(p)} />); await press(/^Share$/); await press(/More apps on this device/);
+    await sees(() => sent.length, 1);
+    expect(sent[0]).toMatchObject({ title: p.title, url: expect.stringMatching(/\/paper\/9002$/) });
+    expect(sent[0].text).toMatch(/Case report, no comparison group\. .*AI-generated summary, not medical advice/s);
+    Reflect.deleteProperty(navigator, "share");
+  });
+});
+
 describe("The search box before anything is typed", async () => {
   const { recent, SearchBox } = await import("../src/components/search");
   const field = () => box.querySelector<HTMLInputElement>("input[name=q]")!, rows = () => [...box.querySelectorAll("[role=option]")].map((x) => x.textContent);

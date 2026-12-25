@@ -199,9 +199,10 @@ export function postgresCatalog(db: Db): Catalog {
     },
     counts: async (kind, id) => {
       const mine = and(listed, arrayContains(kind === "author" ? papers.authorIds : papers.institutionIds, [id]));
-      const rows = await db.select({ study: papers.studyType, n: count(), retracted: sql<number>`(count(*) filter (where ${papers.isRetracted}))::int`, citations: sql<number>`coalesce(sum(${papers.citedBy}) filter (where ${about} and ${stands}), 0)::int` }).from(papers).where(mine).groupBy(papers.studyType);
-      const sum = (k: "retracted" | "citations") => rows.reduce((n, r) => n + r[k], 0);
-      return { retracted: sum("retracted"), citations: sum("citations"), study: Object.fromEntries(rows.map((r) => [r.study, r.n])) };
+      const many = (which: SQL) => sql<number>`(count(*) filter (where ${which}))::int`;
+      const rows = await db.select({ study: papers.studyType, n: count(), retracted: many(sql`${papers.isRetracted}`), trials: many(sql`not ${papers.isRetracted} and not ${stands}`), notices: many(sql`${papers.card}->>'notice' is not null`), citations: sql<number>`coalesce(sum(${papers.citedBy}) filter (where ${about} and ${stands}), 0)::int` }).from(papers).where(mine).groupBy(papers.studyType);
+      const sum = (k: "retracted" | "trials" | "notices" | "citations") => rows.reduce((n, r) => n + r[k], 0);
+      return { retracted: sum("retracted"), trials: sum("trials"), notices: sum("notices"), citations: sum("citations"), study: Object.fromEntries(rows.map((r) => [r.study, r.n])) };
     },
     partners: async (kind, id, limit) => {
       const [col, table] = kind === "author" ? [papers.authorIds, authors] as const : [papers.institutionIds, institutions] as const;
