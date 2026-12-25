@@ -4,6 +4,7 @@ import { deleteSignIn } from "@/auth/session";
 import { db, type Db } from "@/db";
 import type { Result } from "@/lib/act";
 import { catalog } from "@/lib/catalog";
+import * as notes from "@/lib/notes";
 import { fromThisSite, readBody } from "@/lib/origin";
 import * as social from "@/lib/social";
 import { TOPIC_BY_ID } from "@/lib/taxonomy";
@@ -25,6 +26,9 @@ const ACTIONS: Record<string, Action> = {
     await social.setFollow(d, me.id, v.kind, v.id, v.on);
   }),
   comment: action(z.object({ paperId: id, parentId: commentId.nullish(), body: z.string().max(6000), anchor: z.enum(["abstract", "summary", "figure", "pdf"]).nullish(), quote: z.string().max(5000).nullish(), page: z.number().int().min(1).max(5000).nullish() }), (d, me, v) => social.addComment(d, me.id, v)),
+  "add-note": action(z.object({ paperId: id, note: z.string().max(6000).nullish(), anchor: z.enum(["abstract", "summary", "pdf"]).nullish(), quote: z.string().max(6000).nullish(), page: z.number().int().min(1).max(5000).nullish(), nth: z.number().int().min(0).max(9999).nullish() }), (d, me, v) => notes.addNote(d, me.id, v)),
+  "edit-note": action(z.object({ id: commentId, note: z.string().max(6000) }), (d, me, v) => notes.editNote(d, me.id, v.id, v.note)),
+  "delete-note": action(z.object({ id: commentId }), (d, me, v) => notes.deleteNote(d, me.id, v.id)),
   "edit-comment": action(z.object({ id: commentId, body: z.string().max(6000) }), (d, me, v) => social.editComment(d, me.id, v.id, v.body)),
   "delete-comment": action(z.object({ id: commentId }), (d, me, v) => social.deleteComment(d, me.id, v.id)),
   "vote-comment": action(z.object({ id: commentId, on: z.boolean() }), (d, me, v) => social.setCommentVote(d, me.id, v.id, v.on)),

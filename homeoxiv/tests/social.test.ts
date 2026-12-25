@@ -6,6 +6,7 @@ import { connect } from "../src/db";
 import { postgresCatalog } from "../src/lib/catalog/postgres";
 import { loadCatalogue } from "../src/lib/load";
 import { adminIds } from "../src/lib/env";
+import * as n from "../src/lib/notes";
 import * as s from "../src/lib/social";
 import { OUTCOMES } from "../src/lib/taxonomy";
 import { fixturePapers } from "./fixtures/papers";
@@ -367,6 +368,73 @@ describe.skipIf(!base)("community (postgres)", () => {
     expect(await s.followsOf(db, "bo")).toMatchObject({ author: expect.arrayContaining(["0000-0000-0001-0007"]), institution: expect.arrayContaining([(await cat.get("887"))!.institutions[0].id]) });
     expect([(await cat.author(person))?.id, (await cat.institution(place))?.id, await starsOf("887")]).toEqual(["0000-0000-0001-0007", "new-institute-7", 1]);
     await loadCatalogue(db, base, { allowRemovals: true });
+  });
+
+  describe("highlights and notes", () => {
+    const abstract = "Invented abstract number 9001.", on = async (u: string, id = "9001") => n.notesOn(db, u, (await cat.get(id))!);
+    const paper = async (u: string) => (await n.notedPapers(db, u, 1, 10)).items.map((p) => [p.id, p.notes.length, p.listed]);
+    beforeAll(async () => { for (const u of ["fay", "gus"]) await user(u); });
+
+    it("are kept with the place they stand at, once each", async () => {
+      const id = await n.addNote(db, "fay", { paperId: "9001", anchor: "abstract", quote: " Invented  abstract ", nth: 0 });
+      expect(await on("fay")).toMatchObject([{ id, anchor: "abstract", quote: "Invented  abstract", nth: 0, note: "", current: true }]);
+      const twice = await Promise.all([1, 2].map(() => n.addNote(db, "fay", { paperId: "9001", anchor: "abstract", quote: abstract, nth: 1 })));
+      expect(twice[0]).toBe(twice[1]);
+      expect(await n.addNote(db, "fay", { paperId: "9001", anchor: "abstract", quote: abstract, nth: 1, note: "Which one?" })).toBe(twice[0]);
+      expect((await on("fay")).map((x) => x.note)).toEqual(["", "Which one?"]);
+      const pdf = await n.addNote(db, "fay", { paperId: "9002", note: "On the whole paper" });
+      expect(await on("fay", "9002")).toMatchObject([{ id: pdf, anchor: null, quote: null, current: null }]);
+    });
+
+    it("hold only words that are on the page, and are not empty or endless", async () => {
+      const add = (x: object, paperId = "9001") => n.addNote(db, "fay", { paperId, ...x });
+      await expect(add({ anchor: "abstract", quote: "Homeopathy cures it" })).rejects.toThrow(/not on the page/);
+      await expect(add({ anchor: "pdf", quote: "words", page: 2 })).rejects.toThrow(/not on the page/); // this paper has no PDF here
+      await expect(add({ anchor: "abstract", quote: "x".repeat(3001) })).rejects.toThrow(/too long/);
+      await expect(add({ note: "  " })).rejects.toThrow(/Write something/);
+      await expect(add({ note: "x".repeat(5001) })).rejects.toThrow(/5,000/);
+      await expect(add({ note: "Hello" }, "nope")).rejects.toThrow(/not in the catalogue/);
+    });
+
+    it("belong to one reader: nobody else sees, changes or deletes them", async () => {
+      const [first] = await on("fay");
+      expect([await on("gus"), await n.notedPapers(db, "gus", 1, 10)]).toEqual([[], { items: [], total: 0 }]);
+      await expect(n.editNote(db, "gus", first.id, "Mine now")).rejects.toThrow(/no longer there/);
+      await expect(n.deleteNote(db, "gus", first.id)).rejects.toThrow(/no longer there/);
+      expect((await on("fay"))[0]).toEqual(first);
+      // Nothing that others are shown changes with them.
+      expect([await commentsOn("9001"), await s.pdfMarks(db, "9001")]).toEqual([(await s.thread(db, "9001", null)).count, []]);
+      expect(JSON.stringify([await s.publicProfile(db, "fay"), await s.thread(db, "9001", "gus"), await s.openReports(db)])).not.toMatch(/Which one|whole paper/);
+    });
+
+    it("can be changed and deleted, and a highlight outlives its note", async () => {
+      const [first, second] = await on("fay"), [whole] = await on("fay", "9002");
+      await n.editNote(db, "fay", first.id, " A thought ");
+      await n.editNote(db, "fay", second.id, "");
+      expect((await on("fay")).map((x) => x.note)).toEqual(["A thought", ""]);
+      await expect(n.editNote(db, "fay", whole.id, "")).rejects.toThrow(/delete the note/);
+      await n.deleteNote(db, "fay", second.id);
+      expect(await on("fay")).toHaveLength(1);
+      await expect(n.deleteNote(db, "fay", second.id)).rejects.toThrow(/no longer there/);
+    });
+
+    it("say so when the text has changed, stay when the paper has gone, and follow a joined record", async () => {
+      const without = (id: string) => fixturePapers.filter((p) => p.id !== "9005" && p.id !== id).map((p) => (p.id === "9003" ? { ...p, also: ["9005"] } : p));
+      await loadCatalogue(db, without("").map((p) => (p.id === "9001" ? { ...p, abstract: [{ label: null, text: "Rewritten." }] } : p)));
+      expect((await on("fay"))[0]).toMatchObject({ quote: "Invented  abstract", current: false });
+      await loadCatalogue(db, without("9001"));
+      expect(await paper("fay")).toEqual([["9002", 1, true], ["9001", 1, false]]);
+      await expect(n.addNote(db, "fay", { paperId: "9001", note: "More" })).rejects.toThrow(/not in the catalogue/);
+      await loadCatalogue(db, without("9001").map((p) => (p.id === "9002" ? { ...p, also: ["9001"] } : p)));
+      expect(await paper("fay")).toEqual([["9002", 2, true]]);
+      await loadCatalogue(db, without(""));
+    });
+
+    it("go with the rest of the reader's data", async () => {
+      await n.addNote(db, "gus", { paperId: "9002", note: "Mine" });
+      await s.eraseUser(db, "fay");
+      expect((await db.execute(sql`select user_id from highlights`)).rows).toEqual([{ user_id: "gus" }]);
+    });
   });
 
   it("stops the paper chat at the daily limit", async () => {

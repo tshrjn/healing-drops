@@ -69,11 +69,11 @@ export function AccountData({ signOut }: { signOut: React.ReactNode }) {
     // It stays on "Deleting..." until the front page has replaced this one.
     if (r.id === "data") setStep("kept"); else location.assign("/");
   }
-  if (step === "kept") return <section className="mt-10 max-w-prose border-t border-rule pt-6"><p role="status">Your stars, follows, notifications and comments are deleted. Your sign-in could not be deleted, so your name and email address are still held for it. To have those removed, write to <a className="link" href={`mailto:${BRAND.contact}`}>{BRAND.contact}</a>.</p><div className="mt-3">{signOut}</div></section>;
+  if (step === "kept") return <section className="mt-10 max-w-prose border-t border-rule pt-6"><p role="status">Your stars, follows, highlights, notes, notifications and comments are deleted. Your sign-in could not be deleted, so your name and email address are still held for it. To have those removed, write to <a className="link" href={`mailto:${BRAND.contact}`}>{BRAND.contact}</a>.</p><div className="mt-3">{signOut}</div></section>;
   return (
     <section aria-labelledby="your-data" aria-busy={step === "busy"} className="mt-10 max-w-prose border-t border-rule pt-6">
       <h2 id="your-data" className="font-display text-xl font-semibold">Your data</h2>
-      <p className="mt-1 text-soft">You can delete everything this site holds about you: stars, follows, notifications and the text of your comments, and your sign-in.</p>
+      <p className="mt-1 text-soft">You can delete everything this site holds about you: stars, follows, highlights, notes, notifications and the text of your comments, and your sign-in.</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {step === "busy" ? <p role="status" className="py-1.5 font-semibold">Deleting... This can take a few seconds.</p>
           : step === "ask" ? <><span>This cannot be undone.</span><button type="button" className="btn border-warn text-warn" onClick={erase}>Delete my data</button><button type="button" className="btn" onClick={() => { setStep(""); setError(null); }}>Keep it</button></>

@@ -9,7 +9,7 @@ import { drafts } from "@/lib/drafts";
 import { initials, num, paperHref } from "@/lib/format";
 import type { Thread, ThreadComment } from "@/lib/social";
 import { pending, signInHref } from "./client";
-import { openPanel, showQuote, useQuoting, type Target } from "./quoting";
+import { openPanel, partsOf, showQuote, useQuoting, type Target } from "./quoting";
 
 const EDIT_MS = 15 * 60_000;
 const WHERE = { abstract: "On the abstract", summary: "On the AI summary", figure: "On the figure", pdf: "On the PDF" } as const;
@@ -93,9 +93,9 @@ function Item({ c, showParent, paperId, viewer, inPdf, onPosted }: { c: ThreadCo
     if (c.anchor === "pdf" && !inPdf) return router.push(`${paperHref(paperId)}/pdf?comment=${c.id}`);
     if (c.anchor === "pdf") return dispatchEvent(new CustomEvent("pdf:goto", { detail: { page: c.page, quote: c.quote } }));
     if (c.anchor === "summary") openPanel("summary");
-    const parts = [...document.querySelectorAll(`[data-anchor="${c.anchor}"]`)];
+    const parts = partsOf(c.anchor!);
     if (!parts.length) return router.push(paperHref(paperId));
-    if (!parts.some((el) => showQuote(el, c.quote ?? ""))) parts[0].scrollIntoView({ block: "center" });
+    if (!showQuote(parts, c.quote ?? "")) parts[0].scrollIntoView({ block: "center" });
   };
   const votes = c.votes + (voted ? 1 : 0) - (c.voted ? 1 : 0);
   return (

@@ -22,8 +22,8 @@ The site is built and runs on the full catalogue: 1,507 real papers from 1980 to
 
 | What | How |
 |---|---|
-| Rules, catalogue, community, sign-in | 328 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
-| Sign-up, code, reset, star, comment, reply, report, hide, delete my data | 39 steps driven through Chromium against that stand-in, plus 11 for drafts and PDF marks, 27 for names, the phone header, the section bar and the citation sheet, and 10 for PDF pages that fail |
+| Rules, catalogue, community, sign-in | 334 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
+| Sign-up, code, reset, star, comment, reply, report, hide, delete my data | 39 steps driven through Chromium against that stand-in, plus 34 for private highlights and notes, 11 for drafts and PDF marks, 27 for names, the phone header, the section bar and the citation sheet, and 10 for PDF pages that fail |
 | Accessibility | Automated WCAG A and AA rules on 18 pages, in light and dark, wide and phone: no reports |
 | Real pages | 287 pages of the full catalogue opened in Chromium, with and without the database: no page errors. This includes all 113 papers with more than 10 authors |
 | Figures | All 81 that pass the rules were looked at. They are charts, diagrams and flow charts. The rules drop 48 of the 115 shown before, among them photographs of patients, a portrait and a map by someone else |

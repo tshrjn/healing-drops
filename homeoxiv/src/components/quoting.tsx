@@ -1,6 +1,6 @@
 "use client";
 import { MessageSquareQuote } from "lucide-react";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 import type { Anchor } from "@/lib/quotes";
 
 export type Target = { anchor: Anchor; quote: string; page: number | null };
@@ -15,7 +15,8 @@ export function QuotingProvider({ children }: { children: React.ReactNode }) {
 }
 
 /** On a page where the summary and the discussion share one column, brings the named one to the front. */
-export const openPanel = (name: "summary" | "discussion") => dispatchEvent(new CustomEvent("panel:open", { detail: name }));
+export type PanelName = "summary" | "discussion" | "notes";
+export const openPanel = (name: PanelName) => dispatchEvent(new CustomEvent("panel:open", { detail: name }));
 
 export function startComment() {
   openPanel("discussion");
@@ -29,60 +30,46 @@ export function Quotable({ anchor, children, className }: { anchor: Anchor; chil
   return <div data-anchor={anchor} className={className}>{children}</div>;
 }
 
-/** The button that appears beside a selection. One per page. Listening to selectionchange also covers keyboards and touch. */
-export function SelectionButton() {
-  const { setTarget } = useQuoting();
-  const [at, setAt] = useState<{ x: number; y: number; t: Target } | null>(null);
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const read = () => {
-      const s = getSelection();
-      const quote = s?.toString().replace(/\s+/g, " ").trim() ?? "";
-      const el = s?.rangeCount ? (s.getRangeAt(0).startContainer.parentElement?.closest<HTMLElement>("[data-anchor]") ?? null) : null;
-      if (!s || !el || quote.length < 3 || !el.contains(s.focusNode)) return setAt(null);
-      const r = s.getRangeAt(0).getBoundingClientRect();
-      const page = Number(s.getRangeAt(0).startContainer.parentElement?.closest<HTMLElement>("[data-page]")?.dataset.page) || null;
-      setAt({ x: Math.min(innerWidth - 110, Math.max(110, r.left + r.width / 2)), y: Math.max(8, Math.min(innerHeight - 56, r.bottom + 8)), t: { anchor: el.dataset.anchor as Anchor, quote: quote.slice(0, 600), page } });
-    };
-    const later = () => { clearTimeout(timer); timer = setTimeout(read, 200); };
-    const hide = () => setAt(null);
-    document.addEventListener("selectionchange", later);
-    addEventListener("scroll", hide, { capture: true, passive: true });
-    return () => { clearTimeout(timer); document.removeEventListener("selectionchange", later); removeEventListener("scroll", hide, { capture: true }); };
-  }, []);
-  if (!at) return null;
-  return <button type="button" style={{ left: at.x, top: at.y }} onPointerDown={(e) => e.preventDefault()} onClick={() => { setTarget(at.t); setAt(null); getSelection()?.removeAllRanges(); startComment(); }} className="btn btn-main fixed z-40 -translate-x-1/2 whitespace-nowrap shadow-lg shadow-ink/20"><MessageSquareQuote size={16} aria-hidden />Comment on this</button>;
-}
-
 export function CommentOnFigure({ caption }: { caption: string }) {
   const { setTarget } = useQuoting();
   return <button type="button" className="quiet -ml-2" onClick={() => { setTarget({ anchor: "figure", quote: caption || "The figure", page: null }); startComment(); }}><MessageSquareQuote size={15} aria-hidden />Comment on this figure</button>;
 }
 
-/** Finds a quoted passage again. Spacing is ignored, because PDF text breaks lines differently. */
-export function findQuote(root: Element, quote: string): Range | null {
-  const want = quote.replace(/\s+/g, "");
-  const nodes: Text[] = [], map: [number, number][] = [];
-  let text = "";
-  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
-    const i = nodes.push(n) - 1;
-    for (let c = 0; c < n.data.length; c++) if (!/\s/.test(n.data[c])) { text += n.data[c]; map.push([i, c]); }
+/** Every place in these parts of the page that holds the words. Spacing is ignored, because PDF text breaks lines differently. */
+function places(roots: Element[], quote: string, enough = Infinity): Range[] {
+  const want = quote.replace(/\s+/g, ""), out: Range[] = [];
+  if (want) for (const root of roots) {
+    const nodes: Text[] = [], map: [number, number][] = [];
+    let text = "";
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
+      const i = nodes.push(n) - 1;
+      for (let c = 0; c < n.data.length; c++) if (!/\s/.test(n.data[c])) { text += n.data[c]; map.push([i, c]); }
+    }
+    for (let at = text.indexOf(want); at >= 0 && out.length < enough; at = text.indexOf(want, at + want.length)) {
+      const [a, b] = [map[at], map[at + want.length - 1]], range = document.createRange();
+      range.setStart(nodes[a[0]], a[1]);
+      range.setEnd(nodes[b[0]], b[1] + 1);
+      out.push(range);
+    }
   }
-  const start = want ? text.indexOf(want) : -1;
-  if (start < 0) return null;
-  const [a, b] = [map[start], map[start + want.length - 1]];
-  const range = document.createRange();
-  range.setStart(nodes[a[0]], a[1]);
-  range.setEnd(nodes[b[0]], b[1] + 1);
-  return range;
+  return out;
 }
 
+/** Finds a quoted passage again. `nth` says which, when the same words are there more than once. */
+export function findQuote(root: Element | Element[], quote: string, nth = 0): Range | null {
+  const found = places([root].flat(), quote, nth + 1);
+  return found[nth] ?? found[0] ?? null;
+}
+/** How many times the selected words stand before the selection. */
+export const nthOf = (roots: Element[], quote: string, selected: Range) => places(roots, quote).filter((r) => r.compareBoundaryPoints(Range.START_TO_END, selected) <= 0).length;
+
 /** Marks a quoted passage and scrolls to it. */
-export function showQuote(root: Element, quote: string): boolean {
-  const range = findQuote(root, quote);
+export function showQuote(root: Element | Element[], quote: string, nth = 0): boolean {
+  const range = findQuote(root, quote, nth);
   if (!range) return false;
   if (typeof Highlight !== "undefined") CSS.highlights.set("quote", new Highlight(range));
   range.startContainer.parentElement?.scrollIntoView({ block: "center" });
   return true;
 }
+export const partsOf = (anchor: Anchor) => [...document.querySelectorAll(`[data-anchor="${anchor}"]`)];

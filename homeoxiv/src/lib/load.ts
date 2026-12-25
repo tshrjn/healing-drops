@@ -32,6 +32,7 @@ const moveFollows = (tx: Tx, kind: "author" | "institution", m: Moves) => tx.exe
 async function joinPapers(tx: Tx, m: Moves) {
   await tx.execute(sql`insert into stars (user_id, paper_id, created_at) select s.user_id, m.now, s.created_at from stars s join ${pairs(m)} on s.paper_id = m.old order by s.created_at on conflict do nothing`);
   await tx.execute(sql`update comments c set paper_id = m.now from ${pairs(m)} where c.paper_id = m.old`);
+  await tx.execute(sql`update highlights h set paper_id = m.now from ${pairs(m)} where h.paper_id = m.old`);
   await tx.execute(sql`delete from notifications n using ${pairs(m)} where n.paper_id = m.old and n.kind = 'paper' and exists (select 1 from notifications o where o.user_id = n.user_id and o.kind = 'paper' and o.paper_id = m.now)`);
   await tx.execute(sql`update notifications n set paper_id = m.now from ${pairs(m)} where n.paper_id = m.old`);
   await tx.execute(sql`delete from papers p using ${pairs(m)} where p.id = m.old`); // with the stars that are on both

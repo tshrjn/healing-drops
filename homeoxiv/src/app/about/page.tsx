@@ -44,7 +44,7 @@ export default async function About() {
     <Part id="comments" title="Comments and accounts">
       {!accountsOpen && <p>Accounts are not open yet, so starring, following and commenting are unavailable for now.</p>}
       <p>Comments are readers&rsquo; own views. They are not reviewed before they appear. A passage quoted from the summary, abstract or figure is checked against this page. One quoted from a PDF is not, and it is labelled that way. You can edit your own for {EDIT_MINUTES} minutes and delete it at any time. Any signed-in reader can report a comment, and a moderator can hide it.</p>
-      <p>Your name and comments are public. Your email address, stars and follows are not. You can delete everything from your profile page. Please do not post health details about yourself or anyone else.</p>
+      <p>Your name and comments are public. Your email address, stars, follows, highlights and notes are not. You can delete everything from your profile page. Please do not post health details about yourself or anyone else.</p>
     </Part>
     <Part id="advice" title="Not medical advice">
       <p>Nothing here tells you what to take, or whether to stop a treatment. Talk to a qualified doctor about your own care.</p>

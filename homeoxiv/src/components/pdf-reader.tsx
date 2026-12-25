@@ -4,13 +4,15 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { plural } from "@/lib/format";
+import type { Note } from "@/lib/notes";
 import type { PdfMark } from "@/lib/social";
+import { drawNote } from "./notes";
 import { findQuote, openPanel, showQuote } from "./quoting";
 
 type Size = { w: number; h: number };
 /** `found` is false when the quoted words are not on the page. The comment is then shown at its top, and nothing is shaded. */
 type Spot = { y: number; ids: string[]; found: boolean };
-const NONE: PdfMark[] = [];
+const NONE: PdfMark[] = [], NO_NOTES: Note[] = [];
 
 const worker = () => new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
 const library = () => import("pdfjs-dist").then((pdfjs) => { pdfjs.GlobalWorkerOptions.workerSrc ||= worker(); return pdfjs; });
@@ -63,7 +65,7 @@ function PageProblem({ n, file, retry }: { n: number; file: string; retry: (n: n
   return <div role="alert" className="absolute inset-x-0 top-0 z-[2] px-4 py-14 text-center text-[#16203a]"><p>Page {n} did not load.</p><p className="mt-3 flex flex-wrap justify-center gap-2"><button type="button" className={look} onClick={() => retry(n)}>Try again</button><a className={look} href={file}>Open the file</a></p></div>;
 }
 
-function Page({ doc, n, scale, size, first, eager, stalled, file, marks, onReady, retry }: { doc: PDFDocumentProxy; n: number; scale: number; size: Size; /** Drawn before any other. */ first: boolean; eager: boolean; /** Part of the file did not arrive, so a page still waiting would wait for ever. */ stalled: boolean; file: string; marks: PdfMark[]; onReady: (n: number, words: boolean) => void; retry: (n: number) => void }) {
+function Page({ doc, n, scale, size, first, eager, stalled, file, marks, notes, onReady, retry }: { doc: PDFDocumentProxy; n: number; scale: number; size: Size; /** Drawn before any other. */ first: boolean; eager: boolean; /** Part of the file did not arrive, so a page still waiting would wait for ever. */ stalled: boolean; file: string; marks: PdfMark[]; notes: Note[]; onReady: (n: number, words: boolean) => void; retry: (n: number) => void }) {
   const box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), layer = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(first), [own, setOwn] = useState(size), [drawn, setDrawn] = useState(false), [text, setText] = useState(0), [spots, setSpots] = useState<Spot[]>([]);
   const [bad, setBad] = useState(false), [wordless, setWordless] = useState<string | null>(null);
@@ -114,6 +116,11 @@ function Page({ doc, n, scale, size, first, eager, stalled, file, marks, onReady
     setSpots(found);
     return () => mine.forEach((r) => all?.delete(r));
   }, [text, marks]);
+  useEffect(() => {
+    if (!text) return;
+    const off = notes.flatMap((x) => { const r = findQuote(layer.current!, x.quote!, x.nth); return r ? [drawNote(x, r)] : []; });
+    return () => off.forEach((f) => f());
+  }, [text, notes]);
   const lost = bad || (stalled && go && !drawn);
   return <>
     <div ref={box} data-page={n} aria-label={`Page ${n}`} role="group" className={`relative mx-auto mb-4 bg-white shadow-sm shadow-ink/20 ${drawn || lost ? "" : "pdf-wait"}`} style={{ width: own.w * scale, height: own.h * scale, ["--total-scale-factor" as string]: scale }}>
@@ -133,7 +140,7 @@ function PageBox({ page, pages, go }: { page: number; pages: number; go: (n: num
   </form>;
 }
 
-export function PdfReader({ src, file, start, marks = NONE }: { src: string; /** Where the publisher keeps it. */ file: string; start: { page: number | null; quote: string | null } | null; marks?: PdfMark[] }) {
+export function PdfReader({ src, file, start, marks = NONE, notes = NO_NOTES }: { src: string; /** Where the publisher keeps it. */ file: string; start: { page: number | null; quote: string | null; nth?: number } | null; marks?: PdfMark[]; /** The reader's own. */ notes?: Note[] }) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [size, setSize] = useState<Size | null>(null);
   const [failed, setFailed] = useState(false), [stalled, setStalled] = useState(false), [round, setRound] = useState(0);
@@ -144,6 +151,7 @@ export function PdfReader({ src, file, start, marks = NONE }: { src: string; /**
   const wrap = useRef<HTMLDivElement>(null);
   const wanted = useRef(start), ready = useRef(new Set<number>()), [first, setFirst] = useState(start?.page ?? 1);
   const byPage = useMemo(() => { const m = new Map<number, PdfMark[]>(); for (const x of marks) m.set(x.page, [...(m.get(x.page) ?? []), x]); return m; }, [marks]);
+  const notesByPage = useMemo(() => { const m = new Map<number, Note[]>(); for (const x of notes) if (x.anchor === "pdf" && x.quote && x.page) m.set(x.page, [...(m.get(x.page) ?? []), x]); return m; }, [notes]);
 
   useEffect(() => {
     const stop = new AbortController();
@@ -174,10 +182,10 @@ export function PdfReader({ src, file, start, marks = NONE }: { src: string; /**
     const w = wanted.current;
     if (!w?.page || !ready.current.has(w.page)) return;
     const el = wrap.current?.querySelector(`[data-page="${w.page}"] .textLayer`);
-    if (el && w.quote) showQuote(el, w.quote);
+    if (el && w.quote) showQuote(el, w.quote, w.nth);
     wanted.current = null;
   }, []);
-  const goto = useCallback((w: { page: number | null; quote: string | null }) => {
+  const goto = useCallback((w: { page: number | null; quote: string | null; nth?: number }) => {
     wanted.current = w;
     wrap.current?.querySelector(`[data-page="${w.page}"]`)?.scrollIntoView({ block: "start" });
     mark();
@@ -207,7 +215,7 @@ export function PdfReader({ src, file, start, marks = NONE }: { src: string; /**
         {failed && <div role="alert" className="py-16 text-center"><p>The PDF did not load.</p><p className="mt-3 flex flex-wrap justify-center gap-2"><button type="button" className="btn" onClick={() => retry(first)}>Try again</button><a className="btn" href={file}>Open the file</a></p></div>}
         {/* The shape of a page stands in until the first one is there. */}
         {!failed && !shown && <div aria-hidden className="pdf-wait mb-4 aspect-[210/297] w-full bg-white shadow-sm shadow-ink/20" />}
-        {shown && Array.from({ length: doc.numPages }, (_, i) => <Page key={i} doc={doc} n={i + 1} scale={fit * zoom} size={size} first={i + 1 === Math.min(first, doc.numPages)} eager={eager} stalled={stalled} file={file} retry={retry} marks={byPage.get(i + 1) ?? NONE} onReady={onReady} />)}
+        {shown && Array.from({ length: doc.numPages }, (_, i) => <Page key={i} doc={doc} n={i + 1} scale={fit * zoom} size={size} first={i + 1 === Math.min(first, doc.numPages)} eager={eager} stalled={stalled} file={file} retry={retry} marks={byPage.get(i + 1) ?? NONE} notes={notesByPage.get(i + 1) ?? NO_NOTES} onReady={onReady} />)}
       </div>
     </div>
   );

@@ -47,6 +47,7 @@ P0 = needed for launch, P1 = next, P2 = later. ✅ built and checked, 🟡 built
 | **Community** | | | |
 | Accounts | P0 | Neon Auth: email with a confirmation code, password reset. Google is off until it has its own credentials | 🟡 checked against a local stand-in only |
 | Star | P0 | One per reader. Private library | ✅ |
+| Highlights and notes | P1 | Select a passage of the summary, the abstract or the PDF to highlight it, and write a note on it or on the whole paper. Only the reader sees them. Listed on the paper and in the Library, and erased by "Delete my data" | ✅ |
 | Threads | P0 | Replies five levels deep, 50 to a page, helpful votes, 15-minute edit window, delete, report | ✅ |
 | Finish after sign-in | P0 | A star or follow started while signed out is completed on return. A comment or reply comes back as a draft in its own box, and only the reader can post it | ✅ |
 | Notifications | P1 | Replies, and new papers from followed authors and institutions | ✅ |

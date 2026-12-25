@@ -90,6 +90,18 @@ export const comments = pgTable("comments", {
   createdAt: at("created_at").notNull().defaultNow(), editedAt: at("edited_at"), deletedAt: at("deleted_at"), /** Set by a moderator. */ hiddenAt: at("hidden_at"),
 }, (t) => [index("comments_paper_idx").on(t.paperId, t.createdAt), index("comments_user_idx").on(t.userId, t.createdAt), check("comments_body_len", sql`length(${t.body}) <= 5000`)]);
 
+/**
+ * A reader's own highlight, note, or both. It is sent to nobody else: no count, page or list for others is made from this table.
+ * Without a quote it is a note on the whole paper.
+ */
+export const highlights = pgTable("highlights", {
+  id: uuid().primaryKey().defaultRandom(), userId: userId(), paperId: paperId(),
+  anchor: text({ enum: ["abstract", "summary", "pdf"] }), quote: text(), page: smallint(),
+  /** Which of several places with the same words, counted from 0. */ nth: smallint().notNull().default(0),
+  note: text().notNull().default(""), createdAt: at("created_at").notNull().defaultNow(), editedAt: at("edited_at"),
+}, (t) => [index("highlights_user_idx").on(t.userId, t.paperId, t.createdAt), index("highlights_paper_idx").on(t.paperId),
+  check("highlights_len", sql`length(${t.note}) <= 5000 and length(coalesce(${t.quote}, '')) <= 3000`), check("highlights_holds", sql`${t.quote} is not null or ${t.note} <> ''`)]);
+
 export const commentVotes = pgTable("comment_votes", { userId: userId(), commentId: uuid("comment_id").notNull().references(() => comments.id, { onDelete: "cascade" }) },
   (t) => [primaryKey({ columns: [t.userId, t.commentId] })]);
 

@@ -18,11 +18,11 @@ export type FollowKind = keyof Follows;
 export const EDIT_MINUTES = 15;
 const PER_MINUTE = 5;
 /** How often one reader can do each of these in a day. Far above real use, and low enough that one account cannot flood the site. */
-export const DAILY = { star: 200, follow: 200, comment: 50, report: 20, rename: 5 };
-const OVER: Record<keyof typeof DAILY, string> = { star: "starred", follow: "followed", comment: "commented", report: "reported", rename: "changed your name" };
+export const DAILY = { star: 200, follow: 200, comment: 50, note: 500, report: 20, rename: 5 };
+const OVER: Record<keyof typeof DAILY, string> = { star: "starred", follow: "followed", comment: "commented", note: "saved highlights and notes", report: "reported", rename: "changed your name" };
 
 /** Counts one action against today's limit, in the same transaction as the action itself. */
-async function spend(tx: Pick<Db, "insert">, userId: string, action: keyof typeof DAILY) {
+export async function spend(tx: Pick<Db, "insert">, userId: string, action: keyof typeof DAILY) {
   const [row] = await tx.insert(actionUsage).values({ userId, action, day: sql`current_date`, count: 1 })
     .onConflictDoUpdate({ target: [actionUsage.userId, actionUsage.action, actionUsage.day], set: { count: sql`${actionUsage.count} + 1` }, setWhere: sql`${actionUsage.count} < ${DAILY[action]}` }).returning({ n: actionUsage.count });
   if (!row) throw new UserError(`You have ${OVER[action]} ${DAILY[action]} times today, which is the limit. It resets at midnight UTC.`, 429);
@@ -39,7 +39,7 @@ const recountStars = (tx: Tx, ids: string[]) => tx.update(papers).set({ starCoun
 const recountComments = (tx: Tx, ids: string[]) => tx.update(papers).set({ commentCount: sql`(select count(*) from comments c where c.paper_id = ${papers}.id and c.deleted_at is null and c.hidden_at is null)` }).where(inArray(papers.id, ids));
 const recountCommentVotes = (tx: Tx, ids: string[]) => tx.update(comments).set({ voteCount: sql`(select count(*) from comment_votes v where v.comment_id = ${comments}.id)` }).where(inArray(comments.id, ids));
 
-const NO_PAPER = "That paper is not in the catalogue.";
+export const NO_PAPER = "That paper is not in the catalogue.";
 async function paperExists(db: Pick<Db, "select">, id: string) {
   if (!(await db.select({ id: papers.id }).from(papers).where(and(eq(papers.id, id), eq(papers.listed, true)))).length) throw new UserError(NO_PAPER, 404);
 }
@@ -208,8 +208,8 @@ export async function pdfMarks(db: Db, paperId: string): Promise<PdfMark[]> {
 }
 
 /** A quote is shown as the paper's words, so it is kept only if it is there. The comment itself is always kept. */
-function quoteFrom(paper: Paper, input: { anchor?: Anchor | null; quote?: string | null; page?: number | null }) {
-  const none = { anchor: null, quote: null, page: null }, quote = input.quote?.trim().slice(0, 600);
+export function quoteFrom(paper: Paper, input: { anchor?: Anchor | null; quote?: string | null; page?: number | null }, longest = 600) {
+  const none = { anchor: null, quote: null, page: null }, quote = input.quote?.trim().slice(0, longest);
   if (!quote || !input.anchor) return none;
   if (input.anchor === "pdf") return paper.pdfUrl ? { anchor: input.anchor, quote, page: input.page ?? null } : none;
   return isQuoted(withheld(paper), input.anchor, quote) ? { anchor: input.anchor, quote, page: null } : none;
@@ -336,7 +336,7 @@ export async function publicProfile(db: Db, handle: string) {
   return { user, comments: list, staff: adminIds.has(user.id) };
 }
 
-/** Deletes the account's data here: stars, follows, notifications, and the text of every comment. */
+/** Deletes the account's data here: stars, follows, highlights, notes, notifications, and the text of every comment. Most of it goes with the row in `users`. */
 export async function eraseUser(db: Db, userId: string) {
   await db.transaction(async (tx) => {
     // Same order as addComment: the account first, then the papers.

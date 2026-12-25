@@ -44,7 +44,7 @@ describe.skipIf(!base)("write endpoints", () => {
   beforeEach(() => { session.id = null; });
 
   it("refuses signed-out writes with 401 and writes nothing", async () => {
-    for (const [a, b] of [["star", { id: "9001", on: true }], ["follow", { kind: "topic", id: "skin", on: true }], ["comment", { paperId: "9001", body: "hi" }], ["erase-me", {}]] as const) expect(await call(a, b)).toMatchObject({ status: 401, signIn: true });
+    for (const [a, b] of [["star", { id: "9001", on: true }], ["follow", { kind: "topic", id: "skin", on: true }], ["comment", { paperId: "9001", body: "hi" }], ["add-note", { paperId: "9001", note: "hi" }], ["erase-me", {}]] as const) expect(await call(a, b)).toMatchObject({ status: 401, signIn: true });
     expect(await rows()).toEqual({ c: 0, s: 0, f: 0 });
   });
   it("deletes the sign-in from the provider's own table, signs the browser out, and does not bring the account back", async () => {
