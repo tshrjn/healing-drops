@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import { policy } from "../src/lib/csp";
 import { acronym, excerpt, identifier, marks, respell, terms } from "../src/lib/find";
 import { readBody } from "../src/lib/origin";
+import { memoryCatalog } from "../src/lib/catalog/memory";
+import { toStart } from "../src/lib/suggest";
 import proxy, { config } from "../src/proxy";
+import { fixturePapers } from "./fixtures/papers";
 
 const marked = (text: string, q: string) => marks(text, terms(q)).filter((m) => m.hit).map((m) => m.text);
 
@@ -37,6 +40,15 @@ describe("search words", () => {
     expect(respell("Belladona in Asthma", known)).toBe("belladonna in Asthma");
     expect(respell("manchnada", known)).toBe("manchanda");
     expect(respell("arni", known)).toBeNull(); // the start of a word that is there
+  });
+});
+
+describe("the search box", () => {
+  it("offers the largest topics before anything is typed", async () => {
+    const start = await toStart(memoryCatalog(fixturePapers)), sizes = start.topics.map((t) => Number(t.note));
+    expect(start.topics.length).toBeGreaterThan(1);
+    expect(sizes).toEqual([...sizes].sort((x, y) => y - x));
+    expect([start.people, start.places, start.papers]).toEqual([[], [], []]);
   });
 });
 

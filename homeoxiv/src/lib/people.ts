@@ -1,5 +1,5 @@
 import { acronym, words } from "./find";
-import { institution, joinInstitutions } from "./institutions";
+import { institutionsIn, joinInstitutions } from "./institutions";
 import { compatible, fold, nameKey, type NameKey } from "./names";
 import SAME from "./same-authors.json";
 import { slug } from "./text";
@@ -181,7 +181,7 @@ export function renamedAuthors(before: Stored[], after: Paper[]): Map<string, st
 }
 
 /**
- * The same for institutions. A page that is gone leads to the one its name gives now. When the name alone does not say, it leads
+ * The same for institutions. A page that is gone leads to the one its name gives now, or the first of two. When the name alone does not say, it leads
  * to the one that its authors' addresses name instead, if most of them agree.
  */
 export function renamedPlaces(before: Stored[], after: Paper[]): Map<string, string> {
@@ -197,8 +197,8 @@ export function renamedPlaces(before: Stored[], after: Paper[]): Map<string, str
   }
   const out = new Map<string, string>();
   for (const [old, g] of gone) {
-    const byName = institution(g.name, g.country)?.id, [most] = [...g.to].sort((x, y) => y[1] - x[1]);
-    const id = byName && live.has(byName) ? byName : most && most[1] * 2 > g.uses ? most[0] : null;
+    const byName = institutionsIn(g.name, g.country).find((i) => live.has(i.id))?.id, [most] = [...g.to].sort((x, y) => y[1] - x[1]);
+    const id = byName ?? (most && most[1] * 2 > g.uses ? most[0] : null);
     if (id) out.set(old, id);
   }
   return out;

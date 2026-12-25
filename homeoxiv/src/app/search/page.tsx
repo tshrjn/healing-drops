@@ -5,7 +5,7 @@ import { Feed, Filters } from "@/components/feed";
 import { Marked } from "@/components/marked";
 import { PageHead, Publisher } from "@/components/page-head";
 import { catalog } from "@/lib/catalog";
-import { respell, terms, type Term } from "@/lib/find";
+import { identifier, loose, respell, terms, type Term } from "@/lib/find";
 import { authorHref, institutionHref, num, plural } from "@/lib/format";
 import { feedHref, listQuery, narrows, readFeed, type Search } from "@/lib/params";
 import { topicsFor } from "@/lib/suggest";
@@ -28,9 +28,13 @@ export default async function SearchPage({ searchParams }: Props) {
   const listed = catalog.list(listQuery(state));
   const [people, places, { total }] = await Promise.all([catalog.authors({ q: state.q, limit: 6 }), catalog.institutions({ q: state.q, limit: 6 }), listed]);
   const names = people.total + places.total, topics = topicsFor(state.q), wide = !narrows(state) || state.mentions;
-  const filtered = !!(state.topic || state.study || state.outcome || state.institution || state.from || state.to || state.oa);
+  const filtered = !!(state.topic || state.study || state.outcome || state.institution || state.from || state.to || state.oa || state.pdf || state.discussed);
   // Papers that only mention homeopathy are left out, so say so when nothing else was found.
   const passing = !total && !wide && !filtered ? (await catalog.list({ ...listQuery({ ...state, mentions: true }), pageSize: 1 })).total : 0;
+  // Quotes and a minus sign ask for something exact, and so does a number.
+  const exact = /"|(^|\s)-\S/.test(state.q) || !!identifier(state.q) || loose(state.q).length < 2;
+  const none = !exact && !total && !passing && !(filtered && (await catalog.list({ sort: "relevance", q: state.q, pageSize: 1 })).total);
+  const near = none ? await catalog.list(listQuery(state, { any: true })) : null, scope = near ? { any: true } : undefined;
   // Offered only when few papers were found, not because of a filter, and the other spelling finds more.
   const spelled = !filtered && total + passing + names < 4 ? respell(state.q, await catalog.vocabulary()) : null;
   const better = spelled && (await Promise.all([catalog.list({ sort: "relevance", q: spelled, pageSize: 1, about: !wide }), catalog.authors({ q: spelled, limit: 1 }), catalog.institutions({ q: spelled, limit: 1 })])).reduce((n, r) => n + r.total, 0) > total + names ? spelled : null;
@@ -44,9 +48,10 @@ export default async function SearchPage({ searchParams }: Props) {
       <Group title="People" terms={mark} more={people.total > 6 ? { href: `/people?q=${encodeURIComponent(state.q)}`, label: `All ${num(people.total)} people` } : undefined} items={people.items.map((a) => ({ id: a.id, href: authorHref(a.id), name: a.name, n: a.paperCount }))} />
       <Group title="Institutions" terms={mark} more={places.total > 6 ? { href: `/institutions?q=${encodeURIComponent(state.q)}`, label: `All ${num(places.total)} institutions` } : undefined} items={places.items.map((i) => ({ id: i.id, href: institutionHref(i.id), name: i.name, n: i.paperCount }))} />
     </div>}
+    {near && near.total > 0 && <p role="status" className="mb-3 rounded-lg bg-sunk px-4 py-3"><strong>No paper has every word.</strong> These are the closest.</p>}
     <div className="relative lg:grid lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-10">
-      <div className="lg:order-2 lg:pt-3"><Filters path="/search" state={state} fallback="relevance" /></div>
-      <Feed path="/search" state={state} fallback="relevance" listed={listed} empty={passing ? <p>No paper about homeopathy has {/\s/.test(state.q) ? "every word of" : "the word"} “{state.q}”. {plural(passing, "paper")} that only {passing === 1 ? "mentions" : "mention"} homeopathy {passing === 1 ? "does" : "do"}. <Link className="link" href={feedHref("/search", state, { mentions: true }, "relevance")}>Show {passing === 1 ? "it" : "them"}</Link>.</p> : <><p>No papers mention {/\s/.test(state.q) && "every word of "}“{state.q}”{names > 0 && `, but ${plural(names, "name")} above ${names === 1 ? "matches" : "match"}`}.</p><p className="mt-1">Try fewer words, or the Latin name of a remedy. You can also start from a topic.</p><Topics /></>} />
+      <div className="lg:order-2 lg:pt-3"><Filters path="/search" state={state} fallback="relevance" scope={scope} /></div>
+      <Feed path="/search" state={state} fallback="relevance" scope={scope} listed={near ? Promise.resolve(near) : listed} empty={passing ? <p>No paper about homeopathy has {/\s/.test(state.q) ? "every word of" : "the word"} “{state.q}”. {plural(passing, "paper")} that only {passing === 1 ? "mentions" : "mention"} homeopathy {passing === 1 ? "does" : "do"}. <Link className="link" href={feedHref("/search", state, { mentions: true }, "relevance")}>Show {passing === 1 ? "it" : "them"}</Link>.</p> : <><p>No papers mention {/\s/.test(state.q) && "every word of "}“{state.q}”{names > 0 && `, but ${plural(names, "name")} above ${names === 1 ? "matches" : "match"}`}.</p><p className="mt-1">Try fewer words, or the Latin name of a remedy. You can also start from a topic.</p><Topics /></>} />
     </div>
   </>;
 }

@@ -1,3 +1,5 @@
+import { tileOf, type Card } from "@/lib/card";
+import { isPlain, studyLabel } from "@/lib/taxonomy";
 import type { StudyType } from "@/lib/types";
 
 /** Colours come from the Healing Drops palette: background and drawing for a light page, then for a dark one. Green is only for randomised trials that were double-blind and against placebo. */
@@ -27,7 +29,25 @@ const MARK: Record<StudyType, React.ReactNode> = {
   other: <Drop x={10} s={0.14} />,
 };
 
-/** `plain` draws the mark in grey. */
-export function StudyTag({ type, label, plain }: { type: StudyType; label: string; plain?: boolean }) {
-  return <span className="inline-flex items-center gap-1.5 font-semibold text-ink"><svg viewBox="0 0 20 20" aria-hidden className="tint size-4.5 shrink-0 rounded-[0.3rem]" style={colours(type, plain)}><g fill="none" stroke="currentColor" strokeWidth={1.5}>{MARK[type]}</g></svg>{label}</span>;
+/** `plain` draws the mark in grey. `large` is for the head of a page. Without a `mark` the words stand alone, beside a tile that has it. */
+export function StudyTag({ type, label, plain, large, mark = true }: { type: StudyType; label: string; plain?: boolean; large?: boolean; mark?: boolean }) {
+  return <span className={`inline-flex items-center font-semibold text-ink ${large ? "gap-2" : "gap-1.5"}`}>{mark && <svg viewBox="0 0 20 20" aria-hidden className={`tint shrink-0 ${large ? "size-7 rounded-md" : "size-4.5 rounded-[0.3rem]"}`} style={colours(type, plain)}><g fill="none" stroke="currentColor" strokeWidth={large ? 1.2 : 1.5}>{MARK[type]}</g></svg>}{label}</span>;
+}
+
+/**
+ * Stands on a card where a figure of the paper would. It is a drawing of how the study was done, with the facts that we hold beside
+ * it, and it is flat and labelled so that nobody takes it for a picture from the paper.
+ */
+export function StudyTile({ paper: p }: { paper: Card }) {
+  const t = tileOf(p), type = studyLabel(p.studyType, p.alone);
+  return <div role="group" aria-label={`${type} at a glance`} className="tint tile flex aspect-4/3 w-full flex-col justify-center gap-1.5 overflow-hidden rounded-lg border p-2 text-xs leading-[1.2] [word-spacing:0] sm:p-2.5" style={colours(p.studyType, isPlain(p))}>
+    <div className={`flex items-center gap-1.5 sm:gap-2 ${t.count || t.lines.length ? "" : "justify-center"}`}>
+      <svg viewBox="1.5 1.5 17 17" aria-hidden className="size-10 shrink-0"><g fill="none" stroke="currentColor" strokeWidth={0.9}>{MARK[p.studyType]}</g></svg>
+      {(t.count || t.lines.length > 0) && <p className="min-w-0 text-ink">
+        {t.count && <span className="block"><strong className="text-base leading-none font-bold tabular-nums">{t.count[0]}</strong> {t.count[1]}</span>}
+        {t.lines.map((l, i) => <span key={l} className={`block font-semibold ${i === 0 && t.warn ? "text-warn" : ""}`}>{l.replaceAll("-", "\u2011")}</span>)}
+      </p>}
+    </div>
+    {t.result && <p className="border-t border-current/25 pt-1.5"><span className="block text-ink">Authors report</span><strong className="block font-bold text-ink">{t.result}</strong></p>}
+  </div>;
 }

@@ -1,5 +1,5 @@
 import { cardOf, type Card } from "../card";
-import { acronym, begins, excerpt, identifier, marks, terms, vocabulary, words, wordsOf } from "../find";
+import { acronym, begins, CLOSE, excerpt, identifier, loose, marks, PLANNED, rarity, terms, vocabulary, words, wordsOf } from "../find";
 import { directory, idsOf, nameSearch, placeSearch, resolveAuthors } from "../people";
 import { withheld } from "../store";
 import { resultOf, TOPIC_BY_ID, underRetraction } from "../taxonomy";
@@ -43,8 +43,9 @@ export function memoryCatalog(input: Paper[]): Catalog {
       if (!s) return 0;
       total += s;
     }
-    return low(p) ? total - 1e6 : total;
+    return rated(p, total);
   };
+  const rated = (p: Paper, n: number) => (p.studyType === "protocol" ? n * PLANNED : n) - (low(p) ? 1e6 : 0);
   const found = (p: Paper, number: string) => idsOf(p).includes(/^(pmc)?\d+$/.test(number) ? ` ${number}` : number);
 
   /** The papers that pass every filter but one. */
@@ -64,7 +65,15 @@ export function memoryCatalog(input: Paper[]): Catalog {
       return !(on("openAccess") && !p.isOpenAccess) && !(on("pdf") && !p.pdfUrl);
     });
   };
+  const closest = (list: Paper[], q: ListQuery): [Paper, number][] => {
+    const has = (p: Paper, w: string) => fields(p).some(([t]) => t.includes(` ${w}`));
+    const weights = loose(q.q!).map((w) => [w, rarity(papers.filter((p) => has(p, w)).length, papers.length)] as const);
+    const sum = (p: Paper) => weights.reduce((n, [w, weight]) => n + (has(p, w) ? weight : 0), 0);
+    const best = Math.max(0, ...papers.filter((p) => !q.about || p.aboutHomeopathy).map(sum));
+    return list.map((p) => [p, sum(p)] as const).filter(([, n]) => n > 0 && n >= best * CLOSE).map(([p, n]) => [p, rated(p, n)]);
+  };
   const matching = (list: Paper[], q: ListQuery): [Paper, number][] => {
+    if (q.q && q.any) return closest(list, q);
     const w = wordsOf(q.q ?? ""), number = identifier(q.q ?? "");
     return w.length ? list.map((p): [Paper, number] => [p, score(p, w, number)]).filter(([, s]) => s) : list.map((p) => [p, 0]);
   };
@@ -109,6 +118,7 @@ export function memoryCatalog(input: Paper[]): Catalog {
     },
     countries: async () => Object.entries(tally([...dir.institutions.values()].flatMap((i) => i.country ?? []))).map(([name, n]) => ({ name, n })).sort((a, b) => a.name.localeCompare(b.name)),
     years: async (kind, id) => tally(papers.filter((p) => (kind === "author" ? p.authors : p.institutions).some((x) => x.id === id)).map((p) => p.publishedAt.slice(0, 4))),
+    retracted: async (kind, id) => papers.filter((p) => p.isRetracted && (kind === "author" ? p.authors : p.institutions).some((x) => x.id === id)).length,
     partners: async (kind, id, limit) => {
       const of = (p: Paper) => (kind === "author" ? p.authors : p.institutions).map((x) => x.id);
       const shared = tally(papers.filter((p) => of(p).includes(id)).flatMap((p) => of(p).filter((x) => x !== id)));

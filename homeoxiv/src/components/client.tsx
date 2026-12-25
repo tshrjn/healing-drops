@@ -21,9 +21,9 @@ export const pending = {
 };
 export const signInHref = (hash = "") => signInPath(location.pathname + location.search + hash);
 
-/** Shows a change at once, and puts it back with a message if the server refuses. */
+/** Shows a change at once, and puts it back with a message if the server refuses. Without an account it asks the reader to sign in, right at the button, and does what they pressed when they come back. */
 function useToggle(key: string, initial: boolean, signedIn: boolean, action: (on: boolean) => Promise<Result>) {
-  const [on, setOn] = useState(initial);
+  const [on, setOn] = useState(initial), [signIn, setSignIn] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
   const router = useRouter();
@@ -32,13 +32,25 @@ function useToggle(key: string, initial: boolean, signedIn: boolean, action: (on
     const r = await action(next).catch((): Result => ({ ok: false, error: "No connection. Try again." }));
     if (r.ok) return router.refresh(); // other pages may hold an old count
     setOn(!next);
-    if (r.signIn) { pending.put(key); router.push(signInHref()); } else setError(r.error);
+    if (r.signIn) ask(); else setError(r.error);
   });
+  const keep = () => pending.put(key), ask = () => { keep(); setSignIn(signInHref()); };
+  useEffect(() => {
+    if (!signIn) return;
+    const close = (e: Event) => { if (!(e instanceof KeyboardEvent) || e.key === "Escape") setSignIn(null); };
+    document.addEventListener("click", close); document.addEventListener("keydown", close);
+    return () => { document.removeEventListener("click", close); document.removeEventListener("keydown", close); };
+  }, [signIn]);
   // Only ever switches on: coming back from sign-in must not undo an earlier star.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (signedIn && pending.take(key) !== null && !initial) set(true); }, []);
-  return { on, toggle: () => set(!on), busy, error };
+  // While accounts are not open, the server says so.
+  return { on, toggle: () => (signIn ? setSignIn(null) : !signedIn && document.body.dataset.accounts ? ask() : set(!on)), busy, error, signIn, keep };
 }
+
+/** The way to an account, at the button that needs one. */
+const SignInFirst = ({ t, to, className }: { t: { signIn: string | null; keep: () => void }; to: string; className: string }) => (t.signIn ? <span role="alert" className={`text-sm ${className}`}><Link href={t.signIn} onClick={t.keep} className="link inline-block pointer-coarse:py-2.5">Sign in to {to}</Link></span> : null);
+const BUBBLE = "absolute z-20 rounded-lg border border-rule bg-card px-3 py-1.5 whitespace-nowrap shadow-md shadow-ink/10 pointer-coarse:py-0";
 
 /** `bar` is for the row that a phone keeps at the bottom of the screen: there the words stand above the buttons, not among them. */
 export const Problem = ({ text, bar }: { text: string | null; bar?: boolean }) => (text ? <span role="alert" className={`text-sm text-warn ${bar ? "above-bar" : ""}`}>{text}</span> : null);
@@ -49,14 +61,14 @@ export function StarButton({ id, count, initial, signedIn, big }: { id: string; 
   return <>
     <button type="button" onClick={t.toggle} disabled={t.busy} aria-pressed={t.on} data-star className={big ? `btn ${t.on ? "btn-on" : ""}` : `quiet ${t.on ? "text-green" : ""}`}>
       <Star size={16} aria-hidden fill={t.on ? "currentColor" : "none"} /><span className={big || n > 0 ? "" : "sr-only"}><span className={big ? "" : "sr-only"}>{t.on ? "Starred" : "Star"}</span>{n > 0 && <> <span className="tabular-nums">{n}</span><span className="sr-only"> {n === 1 ? "reader has" : "readers have"} starred this</span></>}</span>
-    </button><Problem text={t.error} bar={big} />
+    </button><Problem text={t.error} bar={big} /><SignInFirst t={t} to="star this paper" className={big ? "above-bar" : `${BUBBLE} bottom-full left-0`} />
   </>;
 }
 
 export function FollowButton({ kind, id, initial, name, signedIn, quiet }: { kind: "author" | "institution" | "topic"; id: string; initial: boolean; name: string; signedIn: boolean; /** For lists, where many stand together. */ quiet?: boolean }) {
   const t = useToggle(`follow:${kind}:${id}`, initial, signedIn, (on) => follow({ kind, id, on }));
-  return <span className="inline-flex items-center gap-2">
-    <button type="button" onClick={t.toggle} disabled={t.busy} aria-pressed={t.on} aria-label={`${t.on ? "Unfollow" : "Follow"} ${name}`} className={`btn ${t.on ? "btn-on" : quiet ? "" : "btn-main"} ${quiet ? "min-h-8 px-3 py-1 text-[0.8125rem]" : ""}`}>{t.on && <Check size={15} aria-hidden />}{t.on ? "Following" : "Follow"}</button><Problem text={t.error} />
+  return <span className="relative inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+    <button type="button" onClick={t.toggle} disabled={t.busy} aria-pressed={t.on} aria-label={`${t.on ? "Unfollow" : "Follow"} ${name}`} className={`btn btn-follow ${t.on ? "btn-on" : quiet ? "" : "btn-main"} ${quiet ? "min-h-8 px-3 py-1 text-[0.8125rem]" : ""}`}>{t.on && <Check size={15} aria-hidden />}{t.on ? "Following" : "Follow"}</button><Problem text={t.error} /><SignInFirst t={t} to={`follow this ${kind}`} className={quiet ? `${BUBBLE} top-full right-0 mt-1` : ""} />
   </span>;
 }
 

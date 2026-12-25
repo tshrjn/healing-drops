@@ -44,7 +44,13 @@
   .font-sans { word-spacing: 0.07em; }
   .tint { background: var(--bg); color: var(--fg); }
   [data-theme="dark"] .tint { background: var(--dbg); color: var(--dfg); }
-  .section-bar { scrollbar-width: none; }
+  /* The drawing of a study is paler than its mark elsewhere, because it is much larger. */
+  .tile { background: color-mix(in oklab, var(--bg) 55%, var(--card)); border-color: color-mix(in oklab, var(--fg) 22%, transparent); }
+  [data-theme="dark"] .tile { background: color-mix(in oklab, var(--dbg) 60%, var(--card)); border-color: color-mix(in oklab, var(--dfg) 24%, transparent); }
+  .section-bar, .rail { scrollbar-width: none; }
+  .rail { --l: 0px; --r: 0px; mask-image: linear-gradient(to right, transparent, #000 var(--l), #000 calc(100% - var(--r)), transparent); }
+  .rail[data-more*="l"] { --l: 2.5rem; }
+  .rail[data-more*="r"] { --r: 3.5rem; }
   .sheet { @apply m-auto w-[min(32rem,92vw)] overflow-hidden; }
   @media (width < 48rem) {
     .sheet { @apply mx-0 mt-auto mb-0 w-full max-w-none rounded-b-none border-x-0 border-b-0; padding-bottom: env(safe-area-inset-bottom); }
@@ -52,17 +58,22 @@
   }
   /* On a phone these stay within reach at the bottom of the screen. */
   .actions { @apply flex flex-wrap items-center gap-2; }
+  /* Star, Cite, Share and Discussion are quieter than the way to the paper itself. */
+  .actions > .btn { @apply border-transparent px-2.5 font-medium text-soft hover:bg-sunk hover:text-ink; }
+  .actions > .btn-on { @apply font-semibold text-green; }
   @media (width < 48rem) {
     .actions { @apply fixed inset-x-0 bottom-0 z-20 flex flex-nowrap gap-0 border-t border-rule bg-paper px-1 pt-1; padding-bottom: calc(0.25rem + env(safe-area-inset-bottom)); }
     .actions > * { flex: 1 1 auto; }
     .actions > .above-bar { @apply absolute inset-x-0 bottom-full border-t border-rule bg-paper px-4 py-3; }
-    .actions > .btn { @apply min-h-12 w-full flex-col gap-0.5 rounded-lg border-transparent bg-transparent px-0 py-1 text-[0.8125rem] leading-tight whitespace-nowrap; }
+    .actions > .btn { @apply min-h-12 font-semibold text-ink w-full flex-col gap-0.5 rounded-lg border-transparent bg-transparent px-0 py-1 text-[0.8125rem] leading-tight whitespace-nowrap; }
     body:has(.actions) { padding-bottom: 4rem; }
   }
-  .btn { @apply inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full border border-control px-3.5 py-1.5 text-sm font-semibold text-ink transition-colors hover:border-ink; }
-  .btn-main { @apply border-green bg-green text-on-green hover:border-ink hover:bg-ink hover:text-paper; }
+  /* Only the main action and Follow are pills. */
+  .btn { @apply inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-control px-3.5 py-1.5 text-sm font-semibold text-ink transition-colors hover:border-ink; }
+  .btn-main { @apply rounded-full border-green bg-green text-on-green hover:border-ink hover:bg-ink hover:text-paper; }
   .btn-on { @apply border-green bg-green-soft text-green; }
-  .quiet { @apply inline-flex min-h-8 items-center gap-1.5 rounded-full px-2 text-sm font-medium text-muted transition-colors hover:bg-sunk hover:text-ink; }
+  .btn-follow { @apply rounded-full; }
+  .quiet { @apply inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-muted transition-colors hover:bg-sunk hover:text-ink; }
   .chip { @apply inline-flex items-center gap-1.5 rounded bg-sunk px-1.5 py-0.5 font-semibold text-soft; }
   .chip-warn { @apply bg-warn-soft text-warn; }
   .field { @apply w-full rounded-lg border border-control bg-card px-3 py-2 text-ink placeholder:text-muted; }

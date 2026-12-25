@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { parseAffiliation } from "../src/lib/affiliations";
 import NAMES from "../src/lib/institution-names.json";
-import { institution, joinInstitutions } from "../src/lib/institutions";
+import COUNTRIES from "../src/lib/institution-countries.json";
+import PAIRS from "../src/lib/institution-pairs.json";
+import { institution, institutionsIn, joinInstitutions } from "../src/lib/institutions";
+import { renamedPlaces } from "../src/lib/people";
+import { REMEDY_COMPANIES } from "../src/lib/remedy-companies";
+import { readPapers } from "../src/lib/store";
 import { fixturePapers } from "./fixtures/papers";
 
 const id = (name: string) => institution(name, null)?.id;
@@ -77,6 +82,41 @@ describe("one institution, one page", () => {
     expect(institution("Sample and Exemplo are with the Larkin Community Hospital", null)?.name).toBe("Larkin Community Hospital");
     expect(institution("University of Queensland (TS Sample)", null)?.name).toBe("University of Queensland");
     expect(institution("Nurse and professor of the Programa de Saúde at the Universidade Santo Amaro (Unisa)", null)?.name).toBe("University of Santo Amaro");
+  });
+
+  it("gives two places named in one address a page each, and an old address the first of them", () => {
+    const before = [paper(1, ["Otto Wagner Hospital and Sigmund Freud University", "Austria"], ["Technische Universität/Ludwig-Maximillans-Universität", "Germany"])], [out] = joinInstitutions(before);
+    expect(out.institutions.map((i) => i.name)).toEqual(["Otto Wagner Hospital", "Sigmund Freud University Vienna", "Technical University of Munich", "Ludwig Maximilian University of Munich"]);
+    expect(out.authors[0].institutionIds).toEqual(out.institutions.map((i) => i.id));
+    const old = before.map((p) => ({ ...p, institutions: p.institutions.map((i) => ({ ...i, id: institution(i.name, null)!.id })), authors: [{ ...p.authors[0], institutionIds: p.institutions.map((i) => institution(i.name, null)!.id) }] }));
+    expect(Object.fromEntries(renamedPlaces(old, [out]))).toEqual({ "otto-wagner-hospital-and-sigmund-freud-university": "otto-wagner-hospital", "technische-universitat-ludwig-maximillans-universitat": "technical-university-of-munich" });
+    for (const [name, both] of Object.entries(PAIRS)) expect(institutionsIn(name, null).map((i) => i.name)).toEqual(both);
+    expect(institutionsIn("Lady Hardinge Medical College and SSK Hospital", "India")).toHaveLength(1); // one place
+  });
+
+  it("reads the country from a code, a former spelling or the end of the address", () => {
+    const country = (raw: string) => parseAffiliation(raw)?.country;
+    expect(country("Surgery, Sample University, Karachi, PAK")).toBe("Pakistan");
+    expect(country("Medicine, Sample Hospital, Watford, GBR.")).toBe("United Kingdom");
+    expect(country("Department of Homeopathy, Sample State University, Cheboksary, Russian Federation")).toBe("Russia");
+    expect(country("Facultad de Medicina, Universidad de Ejemplo, Valencia, España")).toBe("Spain");
+    expect(country("Sample College of Pharmacy, AND")).toBeNull();
+    expect(country("Indiana University, Bloomington")).toBeNull();
+  });
+
+  it("holds a country only for institutions that are in the catalogue, each once", () => {
+    const known = new Set(joinInstitutions(readPapers("data/papers.ndjson")).flatMap((p) => p.institutions.map((i) => i.id))), ids = Object.values(COUNTRIES).flat();
+    expect(ids.filter((x) => !known.has(x))).toEqual([]);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("calls a company a remedy company only with the words of its name or of a paper here", () => {
+    const papers = new Map(readPapers("data/papers.ndjson").map((p) => [p.id, p])), places = new Set(joinInstitutions([...papers.values()]).flatMap((p) => p.institutions.map((i) => i.id)));
+    for (const [place, { why, says, paper }] of Object.entries(REMEDY_COMPANIES)) {
+      expect(places.has(place), place).toBe(true);
+      expect(why).not.toMatch(/\b(biased|vested|unreliable|profit|unfortunately)\b/i);
+      if (paper) { const p = papers.get(paper)!; expect(`${p.funding} ${p.conflicts}`, place).toContain(says); } else expect(place).toMatch(/homeopath/);
+    }
   });
 
   it("uses the spelling and country most papers print, and links the authors to the joined page", () => {

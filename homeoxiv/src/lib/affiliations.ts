@@ -1,13 +1,16 @@
 import { institution } from "./institutions";
 import type { Institution } from "./types";
 
-const COUNTRIES = ["India", "Germany", "Switzerland", "Austria", "France", "Italy", "Spain", "Portugal", "Netherlands", "Belgium", "Norway", "Sweden", "Denmark", "Finland", "Poland", "Czech Republic", "Hungary", "Romania", "Bulgaria", "Greece", "Turkey", "Türkiye", "Israel", "Iran", "Iraq", "Saudi Arabia", "Egypt", "South Africa", "Nigeria", "Ghana", "Kenya", "Ethiopia", "Pakistan", "Bangladesh", "Sri Lanka", "Nepal", "Malaysia", "Singapore", "Indonesia", "Thailand", "Vietnam", "China", "Taiwan", "Hong Kong", "Japan", "South Korea", "Australia", "New Zealand", "Canada", "Mexico", "Brazil", "Argentina", "Chile", "Colombia", "Cuba", "Peru", "Ecuador", "Uruguay", "Ireland", "Russia", "Ukraine", "Serbia", "Croatia", "Slovenia", "Slovakia", "Lithuania", "Latvia", "Estonia", "United Arab Emirates", "Jordan", "Lebanon", "Qatar", "Kuwait", "Oman"];
+const COUNTRIES = ["India", "Germany", "Switzerland", "Austria", "France", "Italy", "Spain", "Portugal", "Netherlands", "Belgium", "Norway", "Sweden", "Denmark", "Finland", "Poland", "Czech Republic", "Hungary", "Romania", "Bulgaria", "Greece", "Turkey", "Türkiye", "Israel", "Iran", "Iraq", "Saudi Arabia", "Egypt", "South Africa", "Nigeria", "Ghana", "Kenya", "Ethiopia", "Pakistan", "Bangladesh", "Sri Lanka", "Nepal", "Malaysia", "Singapore", "Indonesia", "Thailand", "Vietnam", "China", "Taiwan", "Hong Kong", "Japan", "South Korea", "Australia", "New Zealand", "Canada", "Mexico", "Brazil", "Argentina", "Chile", "Colombia", "Cuba", "Peru", "Ecuador", "Uruguay", "Ireland", "Russia", "Ukraine", "Serbia", "Croatia", "Slovenia", "Slovakia", "Lithuania", "Latvia", "Estonia", "United Arab Emirates", "Jordan", "Lebanon", "Qatar", "Kuwait", "Oman", "Bahrain", "Tunisia", "Algeria", "Morocco", "Philippines", "Azerbaijan", "Kazakhstan", "Uzbekistan", "Armenia", "Belarus", "Moldova", "Montenegro", "Bosnia and Herzegovina", "North Macedonia", "Albania", "Cyprus", "Malta", "Luxembourg", "Iceland", "Mauritius", "Uganda", "Tanzania", "Zimbabwe", "Costa Rica", "Venezuela", "Bolivia", "Paraguay"];
 const ALIASES: [RegExp, string][] = [
   [/\b(USA|U\.S\.A\.?|United States( of America)?|U\.S\.)(?=\W|$)/i, "United States"],
   [/\b(UK|U\.K\.|United Kingdom|England|Scotland|Wales|Northern Ireland)(?=\W|$)/i, "United Kingdom"],
   [/\b(Republic of Korea|Korea)\b/i, "South Korea"],
-  [/\bBrasil\b/i, "Brazil"], [/\bDeutschland\b/i, "Germany"], [/\bThe Netherlands\b/i, "Netherlands"],
+  [/\bBrasil\b/i, "Brazil"], [/\bEspaña\b/i, "Spain"], [/\bMéxico\b/i, "Mexico"], [/\bRussian Federation\b/i, "Russia"], [/\bUAE\b/, "United Arab Emirates"], [/\bDeutschland\b/i, "Germany"], [/\bThe Netherlands\b/i, "Netherlands"],
 ];
+
+/** Three-letter codes, which one publisher prints at the end of every address. */
+const CODES: Record<string, string> = { ARE: "United Arab Emirates", ARG: "Argentina", AUS: "Australia", AUT: "Austria", BEL: "Belgium", BGD: "Bangladesh", BGR: "Bulgaria", BHR: "Bahrain", BRA: "Brazil", CAN: "Canada", CHE: "Switzerland", CHL: "Chile", CHN: "China", COL: "Colombia", CZE: "Czech Republic", DEU: "Germany", DNK: "Denmark", ECU: "Ecuador", EGY: "Egypt", ESP: "Spain", ETH: "Ethiopia", FIN: "Finland", FRA: "France", GBR: "United Kingdom", GHA: "Ghana", GRC: "Greece", HRV: "Croatia", HUN: "Hungary", IDN: "Indonesia", IND: "India", IRL: "Ireland", IRN: "Iran", IRQ: "Iraq", ISR: "Israel", ITA: "Italy", JOR: "Jordan", JPN: "Japan", KEN: "Kenya", KOR: "South Korea", KWT: "Kuwait", LBN: "Lebanon", LKA: "Sri Lanka", MAR: "Morocco", MEX: "Mexico", MYS: "Malaysia", NGA: "Nigeria", NLD: "Netherlands", NOR: "Norway", NPL: "Nepal", NZL: "New Zealand", OMN: "Oman", PAK: "Pakistan", PER: "Peru", PHL: "Philippines", POL: "Poland", PRT: "Portugal", QAT: "Qatar", ROU: "Romania", RUS: "Russia", SAU: "Saudi Arabia", SGP: "Singapore", SRB: "Serbia", SVK: "Slovakia", SVN: "Slovenia", SWE: "Sweden", THA: "Thailand", TUN: "Tunisia", TUR: "Turkey", TWN: "Taiwan", UKR: "Ukraine", USA: "United States", VNM: "Vietnam", ZAF: "South Africa" };
 
 /** Ordered: the first pattern that matches a segment wins, so a university beats its department. */
 const RANK: RegExp[] = [
@@ -42,6 +45,8 @@ export function parseAffiliation(raw: string): Institution | null {
 }
 
 function findCountry(text: string): string | null {
+  const code = CODES[text.match(/,\s*([A-Z]{3})[.;\s]*$/)?.[1] ?? ""];
+  if (code) return code;
   // The country is written last, so the last mention wins ("Indiana University" is not India).
   let best: { at: number; name: string } | null = null;
   const consider = (re: RegExp, name: string) => {

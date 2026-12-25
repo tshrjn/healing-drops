@@ -50,7 +50,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
   return (
     <html lang="en-GB" suppressHydrationWarning>
       <head><script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME }} /></head>
-      <body className="flex min-h-dvh flex-col">
+      <body className="flex min-h-dvh flex-col" data-accounts={accountsOpen ? "open" : undefined}>
         <Suspense><Progress /></Suspense>
         <a href="#main" className="btn btn-main fixed top-2 left-2 z-50 -translate-y-20 focus:translate-y-0">Skip to content</a>
         <header className="sticky top-0 z-30 border-b border-rule bg-paper">

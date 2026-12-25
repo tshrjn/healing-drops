@@ -13,7 +13,7 @@ export function FollowSheet({ authors, places, mine, signedIn }: { authors: Name
   const groups = [{ kind: "author" as const, title: "Authors", items: authors, href: authorHref }, { kind: "institution" as const, title: "Institutions", items: places, href: institutionHref }].filter((g) => g.items.length);
   const n = groups.reduce((sum, g) => sum + g.items.filter((x) => mine[g.kind].includes(x.id)).length, 0);
   if (!groups.length) return null;
-  return <Sheet keep title="Follow" button={(open) => <button type="button" onClick={open} aria-haspopup="dialog" className={`btn min-h-7 px-2.5 py-0.5 align-middle text-[0.8125rem] ${n ? "btn-on" : ""}`}><UserPlus size={14} aria-hidden />{n ? `Following ${n}` : "Follow"}</button>}>
+  return <Sheet keep title="Follow" button={(open) => <button type="button" onClick={open} aria-haspopup="dialog" className={`btn btn-follow ${n ? "btn-on" : ""}`}><UserPlus size={15} aria-hidden />{n ? `Following ${n}` : "Follow"}</button>}>
     <div className="space-y-4 px-5 py-4">
       <p className="text-sm text-muted">New papers by the people and institutions you follow are listed under Following on the front page.</p>
       {groups.map((g) => <section key={g.kind}><h2 className="rail-title mb-0">{g.title}</h2><ul>{g.items.map((x) => <li key={x.id} className="flex items-center justify-between gap-3 border-b border-rule py-2 last:border-0"><Link href={g.href(x.id)} className="name min-w-0 pointer-coarse:py-2">{x.name}</Link><FollowButton quiet kind={g.kind} id={x.id} name={x.name} initial={mine[g.kind].includes(x.id)} signedIn={signedIn} /></li>)}</ul></section>)}

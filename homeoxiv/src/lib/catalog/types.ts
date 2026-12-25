@@ -9,7 +9,7 @@ export type Sort = "new" | "trending" | "starred" | "cited" | "relevance";
 export type Follows = { author: string[]; institution: string[]; topic: string[] };
 export type ListQuery = {
   sort: Sort; page?: number; pageSize?: number;
-  q?: string; /** Any of these topics, */ topic?: string[]; /** and any of these kinds of study. */ study?: StudyType[]; author?: string; institution?: string;
+  q?: string; /** Also papers without every word, when they come close to the one with the rarest words of the search. */ any?: boolean; /** Any of these topics, */ topic?: string[]; /** and any of these kinds of study. */ study?: StudyType[]; author?: string; institution?: string;
   outcome?: Outcome;
   /** Years, inclusive. */
   from?: number; to?: number; openAccess?: boolean; /** Can be read here. */ pdf?: boolean; /** Has a comment. */ discussed?: boolean; follows?: Follows;
@@ -51,9 +51,11 @@ export interface Catalog {
   authorsAt(institution: string, limit: number): Promise<{ id: string; name: string; n: number }[]>;
   /** Every country with an institution here, by name, and how many institutions it has. */
   countries(): Promise<{ name: string; n: number }[]>;
-  /** Who, or which institutions, share the most papers with this one. */
   /** How many papers of this person or place each year has. Years without one are left out. */
   years(kind: "author" | "institution", id: string): Promise<Record<string, number>>;
+  /** How many papers of this person or place are retracted. */
+  retracted(kind: "author" | "institution", id: string): Promise<number>;
+  /** Who, or which institutions, share the most papers with this one. */
   partners(kind: "author" | "institution", id: string, limit: number): Promise<{ id: string; name: string; shared: number }[]>;
   stats(): Promise<Stats>;
   /** Every word of titles and names with its count, for "Did you mean". */

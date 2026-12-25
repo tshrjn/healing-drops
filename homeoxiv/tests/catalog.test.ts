@@ -133,6 +133,18 @@ function contract(name: string, make: () => Promise<Catalog>) {
       expect(await c.years("author", "cy-muster-9003")).toEqual({ 2023: 1 });
       expect(await c.years("author", "x")).toEqual({});
     });
+    it("counts the retracted papers of a person and of a place", async () => {
+      expect([await c.retracted("author", "0000-0000-0000-0001"), await c.retracted("institution", "beta-hospital"), await c.retracted("author", "x")]).toEqual([0, 0, 0]);
+    });
+    it("shows the closest papers only when asked, by how much the words they have say", async () => {
+      const q = "does homeopathy work for asthma in dentists";
+      expect(await ids({ sort: "relevance", q })).toEqual([]);
+      expect(await ids({ sort: "relevance", q, any: true })).toEqual(expect.arrayContaining(["9001"]));
+      expect((await ids({ sort: "relevance", q, any: true }))[0]).toBe("9001"); // the only paper with both "homeopathy" and "asthma"
+      expect(await ids({ sort: "relevance", q, any: true })).not.toContain("9003"); // shares only the word that nearly every paper has
+      expect(await ids({ sort: "relevance", q: "zebra unicorn", any: true })).toEqual([]);
+      expect((await c.facets({ sort: "relevance", q, any: true })).study.rct).toBe(1);
+    });
     it("gives whole papers in the order asked, and skips what it does not have", async () => {
       expect((await c.full(["9004", "x", "9001"])).map((p) => [p.id, p.journal])).toEqual([["9004", "Fixture Journal"], ["9001", "Fixture Journal"]]);
       expect(await c.full([])).toEqual([]);
@@ -185,6 +197,15 @@ async function keepsBack(c: Catalog) {
 }
 it("keeps other reports of a retracted trial out of the same lists, from the seed file", () => keepsBack(memoryCatalog(second)));
 
+/** 9006 as a plan of a study, and 9002 as retracted. The plan has the older date and the same words as a second paper. */
+const planned = [...fixturePapers.map((p) => (p.id === "9002" ? { ...p, isRetracted: true } : p)), { ...fixturePapers[5], id: "9007", pmid: "9007", publishedAt: "2014-01-01" }, { ...fixturePapers[5], id: "9008", pmid: "9008", studyType: "protocol" as const, publishedAt: "2016-01-01" }];
+async function plansLast(c: Catalog) {
+  expect((await c.list({ sort: "relevance", q: "stability dilution" })).items.map((p) => p.id)).toEqual(["9006", "9007", "9008"]);
+  expect((await c.list({ sort: "relevance", q: "stability of dilution in unicorns", any: true })).items.map((p) => p.id).filter((id) => id !== "9005")).toEqual(["9006", "9007", "9008"]);
+  expect([await c.retracted("author", "0000-0000-0000-0001"), await c.retracted("institution", "alpha-university"), await c.retracted("institution", "beta-hospital")]).toEqual([1, 1, 0]);
+}
+it("ranks a plan of a study after studies that fit as well, and counts retractions, from the seed file", () => plansLast(memoryCatalog(planned)));
+
 if (url) {
   const db = connect(url);
   contract("postgres", async () => {
@@ -205,6 +226,11 @@ if (url) {
   it("keeps other reports of a retracted trial out of the same lists, from postgres", async () => {
     await loadCatalogue(db, second);
     await keepsBack(postgresCatalog(db));
+    await loadCatalogue(db, fixturePapers);
+  });
+  it("ranks a plan of a study after studies that fit as well, and counts retractions, from postgres", async () => {
+    await loadCatalogue(db, planned);
+    await plansLast(postgresCatalog(db));
     await loadCatalogue(db, fixturePapers);
   });
   it("finds papers with a discussion as soon as there is one", async () => {

@@ -48,6 +48,8 @@
   "Universitätsklinikum Halle (Saale)": ["Universitätsklinikum Halle"],
   "University Hospital Essen": ["University Clinic Essen", "University Medicine Essen"],
   "University Hospital Freiburg": ["Freiburg University Hospital", "Medical Center - University of Freiburg"],
+  "University of Leipzig": ["Leipzig University and Drug Safety Center"],
+  "Klinik Herzoghöhe Bayreuth": ["Innere Medizin/Onkologie Klinik Herzoghöhe Bayreuth"],
   "University Medical Center Hamburg-Eppendorf": ["University Medical Centre Hamburg"],
   "University Medical Center of the Johannes Gutenberg University Mainz": ["University Medical Centre of the Johannes Gutenberg-University of Mainz"],
 
@@ -88,6 +90,7 @@
   "Chuvash State University": ["Chuvash State University I N Ulyanov", "\"The Chuvash State University named after I.N. Ulyanov\" Cheboksary"],
   "Peoples' Friendship University of Russia": ["Federal State Autonomous Educational Institution of Higher Education \"Peoples' Friendship University of Russia\""],
   "Pirogov Russian National Research Medical University": ["Russian State Medical University"],
+  "N. A. Semashko National Research Institute of Public Health": ["Complementary and Integrative Medicine of the N. A. Semashko National Research Institute of Public Health"],
   "Novosibirsk Centre of Classical Homeopathy": ["Novosibirsk Center of Homeopathy"],
   "Saken Seifullin Kazakh Agro Technical University": ["S. Seifullin Kazakh Agro Technical Research University"],
 
@@ -103,6 +106,7 @@
   "University of Minnesota": ["From the University of Minnesota Medical School"],
   "University of New Mexico": ["University of New Mexico Medical School"],
   "University of Pennsylvania": ["Perelman School of Medicine at the University of Pennsylvania"],
+  "Ryerson University": ["Institute for Innovation and Technology Management Ted Rogers School of Management Ryerson University Toronto"],
 
   "University of São Paulo": ["Faculdade de Medicina da Universidade de São Paulo", "Faculdade de Medicina de Ribeirão Preto Universidade de São Paulo", "Ribeirão Preto Medical School University of São Paulo", "Universidade de São Paulo - Faculdade de Medicina de Ribeirão Preto"],
   "Federal University of São Paulo (UNIFESP)": ["Federal University of São Paulo-UNIFESP", "UNIFESP-Federal University of São Paulo"],

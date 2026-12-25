@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { Feed, Filters } from "@/components/feed";
-import { Follow, PageHead, Publisher } from "@/components/page-head";
+import { Follow, PageHead, Publisher, Retracted } from "@/components/page-head";
 import { Initials, Partners, WithRail } from "@/components/people";
 import { PerYear } from "@/components/per-year";
 import { catalog } from "@/lib/catalog";
@@ -21,12 +21,12 @@ export default async function AuthorPage({ params, searchParams }: Props) {
   const a = await catalog.author(param((await params).id));
   if (!a) notFound();
   const surname = nameKey(a).block.split(" ")[0]; // folded, as names are stored for search
-  const [{ items: places }, same, partners] = await Promise.all([catalog.institutions({ ids: a.institutionIds, limit: 6 }), catalog.authors({ q: surname, limit: 500 }), catalog.partners("author", a.id, 10)]);
+  const [{ items: places }, same, partners, retracted] = await Promise.all([catalog.institutions({ ids: a.institutionIds, limit: 6 }), catalog.authors({ q: surname, limit: 500 }), catalog.partners("author", a.id, 10), catalog.retracted("author", a.id)]);
   const others = maybeSame(a, same.items), list = { path: authorHref(a.id), state: readFeed(await searchParams, "new"), fallback: "new", scope: { author: a.id } } as const;
   return <>
     <PageHead title={a.name} mark={<Initials name={a.name} className="size-14 text-xl" />} action={<Follow kind="author" id={a.id} name={a.name} />}>
       {places.length > 0 && <p>{places.map((i, n) => <span key={i.id}>{n > 0 && ", "}<Link href={institutionHref(i.id)} className="name">{i.name}</Link></span>)}</p>}
-      <p className="text-sm text-muted">{plural(a.paperCount, "paper")} here{a.orcid && <>. ORCID <a className="link" href={`https://orcid.org/${a.orcid}`}>{a.orcid}</a></>}. {places.length > 0 && "Affiliations are as printed on the papers, and may be out of date."}</p>
+      <p className="text-sm text-muted">{plural(a.paperCount, "paper")} here{retracted > 0 && <>, <Retracted n={retracted} /></>}{a.orcid && <>. ORCID <a className="link" href={`https://orcid.org/${a.orcid}`}>{a.orcid}</a></>}. {places.length > 0 && "Affiliations are as printed on the papers, and may be out of date."}</p>
       <p className="mt-1 text-sm text-muted">{a.orcid ? "We grouped these papers by ORCID and name." : a.paperCount > 1 ? "We grouped these papers by matching the name, plus a shared institution, co-authors or journal. The match has not been confirmed." : "This page is based on a name match alone."} The author did not make this page and has not joined this site by being listed.</p>
       <Publisher className="mt-1" />
     </PageHead>

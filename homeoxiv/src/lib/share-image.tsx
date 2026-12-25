@@ -20,6 +20,7 @@ export async function shareImage({ title, kicker, tags = [], caution, footer, wa
         <span style={{ display: "flex", flex: 1, flexDirection: "column" }}><span>{footer}</span><span style={{ color: "#a3341f" }}>Not medical advice</span></span><span style={{ display: "flex", fontFamily: "Display", fontSize: 40, color: "#14213d" }}>{head}<span style={{ color: "#13773a" }}>{BRAND.accent}</span></span>
       </div>
     </div>,
-    { ...size, fonts: [{ name: "Display", data: display, weight: 600 }, { name: "Sans", data: sans, weight: 600 }] },
+    // An hour, because a retraction has to reach the picture too.
+    { ...size, headers: { "Cache-Control": "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400" }, fonts: [{ name: "Display", data: display, weight: 600 }, { name: "Sans", data: sans, weight: 600 }] },
   );
 }

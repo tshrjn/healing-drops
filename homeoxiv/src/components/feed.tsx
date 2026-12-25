@@ -30,6 +30,10 @@ function toggled<T>(list: T[] | undefined, one: T): T[] | undefined {
   return next.length ? next : undefined;
 }
 
+const TRIALS: StudyType[] = ["rct", "clinical-trial"];
+/** How many filters are on. */
+const changed = (f: FeedState) => [...(f.topic ?? []), ...(f.study ?? []), f.outcome, f.institution, f.from ?? f.to, f.oa, f.pdf, f.discussed].filter(Boolean).length;
+
 /** Only needed on the Following tab. */
 async function followed(state: FeedState) {
   if (state.sort !== "following") return undefined;
@@ -44,6 +48,10 @@ export async function Feed({ path, state, fallback, scope, empty, listed }: Prop
   const activity = await activityOf(db, me?.id, items.map((p) => p.id)), marked = state.q ? terms(state.q) : undefined;
   const href = (c: Partial<FeedState>) => feedHref(path, state, c, fallback);
   const pages = Math.ceil(total / PAGE_SIZE);
+  // Where readers have done nothing yet, there is still something to read.
+  const quiet = !total && !narrows(state, {}) && !changed(state) && state.sort !== "following";
+  const [trials, ever] = quiet ? await Promise.all([catalog.list({ sort: "new", study: TRIALS, about: true, pageSize: 5, ...scope }), state.sort === "trending" ? catalog.list({ sort: "starred", pageSize: 1, ...scope }).then((r) => r.total) : 0]) : [null, 0];
+  const tried = trials && await activityOf(db, me?.id, trials.items.map((p) => p.id));
   const tabs = [
     ...(state.q ? [{ sort: "relevance", label: "Best match" } as (typeof TABS)[number]] : []),
     ...TABS.filter((t) => t.sort !== "following" || !(scope || state.q)),
@@ -72,19 +80,22 @@ export async function Feed({ path, state, fallback, scope, empty, listed }: Prop
       </div>
       {tab.note && <p className="pt-3 text-sm text-muted">{tab.note}</p>}
       {active.length > 0 && <ul className="flex flex-wrap items-center gap-2 pt-3" aria-label="Active filters">
-        {active.map((a) => <li key={a.label}><Link href={a.href} scroll={false} aria-label={`Remove filter: ${a.label}`} className="inline-flex items-center gap-1.5 rounded-full bg-green-soft py-1 pr-2.5 pl-3 text-sm font-semibold text-green hover:bg-sunk">{a.label}<X size={14} aria-hidden /></Link></li>)}
+        {active.map((a) => <li key={a.label}><Link href={a.href} scroll={false} aria-label={`Remove filter: ${a.label}`} className="inline-flex items-center gap-1.5 rounded-lg bg-green-soft py-1 pr-2.5 pl-3 text-sm font-semibold text-green hover:bg-sunk">{a.label}<X size={14} aria-hidden /></Link></li>)}
       </ul>}
       {last > 0 && last < total && <p className="pt-3 text-sm text-muted">{narrow && !state.mentions ? "Retracted papers and other reports of their trials" : "Retracted papers, other reports of their trials, and papers that only mention homeopathy"} are listed last.</p>}
       {state.outcome && <p className="pt-3 text-sm text-muted">This is what the authors reported, read from the paper by AI. <strong className="font-semibold text-ink">It does not say whether the treatment works.</strong> Only randomised trials and systematic reviews with a comparison group and a checked summary are listed. Other kinds of study, papers under a retraction and labels that the check questioned are left out.</p>}
       {items.map((p) => <PaperCard key={p.id} paper={p} activity={activity.get(p.id)} signedIn={!!me} terms={marked} />)}
-      {!items.length && <div className="mx-auto max-w-prose py-14 text-center text-soft">{
+      {!items.length && <div className={`mx-auto max-w-prose text-center text-soft ${trials?.items.length ? "py-6" : "py-14"}`}>{
         state.page > 1 && total > 0 ? <>There is no page {num(state.page)}. <Link className="link" href={href({ page: 1 })}>Go to the first page</Link>.</>
         : active.length ? <>No papers match these filters. <Link className="link" href={href(NO_FILTERS)}>Clear the filters</Link>{narrow && !state.mentions && <>, or <Link className="link" href={href({ mentions: true })}>include papers that only mention homeopathy</Link></>}.</>
         : state.sort === "following" ? (!accountsOpen ? "Accounts are not open yet, so following is unavailable." : me ? <>Nothing here yet. Follow a topic, author or institution on <Link className="link" href="/explore">Explore</Link> and their papers appear here.</> : <><Link className="link" href={signInPath("/?sort=following")}>Sign in</Link> to follow topics, authors and institutions.</>)
-        : state.sort === "trending" ? "No reader has starred or commented on a paper in the last 30 days."
+        : state.sort === "trending" ? <>No reader has starred or commented on a paper in the last 30 days.{ever > 0 && <> <Link className="link" href={href({ sort: "starred" })}>See the most starred of all time</Link>.</>}</>
         : state.sort === "starred" ? "No paper has been starred yet by an account more than a day old."
         : empty ?? "No papers here yet."
       }</div>}
+      {quiet && trials && trials.items.length > 0 && <section aria-labelledby="newest-trials"><div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-rule pb-2"><h2 id="newest-trials" className="font-display text-xl font-semibold">The newest trials</h2><Link className="link text-sm" href={href({ sort: "new", study: TRIALS })}>All {num(trials.total)}</Link></div>
+        {trials.items.map((p) => <PaperCard key={p.id} paper={p} activity={tried?.get(p.id)} signedIn={!!me} />)}
+      </section>}
       {state.sort === "following" && accountsOpen && !scope && <PeopleToFollow className="mt-8 max-w-xl" />}
       <Pager page={state.page} pages={pages} to={(page) => href({ page })} />
       {rss && <p className="py-4 text-sm sm:hidden">{rss}</p>}
@@ -115,7 +126,9 @@ export async function Filters({ path, state, fallback, scope }: Omit<Props, "emp
   const now = new Date().getUTCFullYear();
   const keep = Object.entries({ q: state.q, sort: state.sort === fallback ? undefined : state.sort, topic: state.topic?.join(","), study: state.study?.join(","), outcome: state.outcome, oa: state.oa ? "1" : undefined, pdf: state.pdf ? "1" : undefined, discussed: state.discussed ? "1" : undefined, mentions: state.mentions ? "1" : undefined }).filter(([, v]) => v);
   const places = [...(place && !facets.institution.some((p) => p.id === place.id) ? [{ id: place.id, name: place.name, n: 0 }] : []), ...facets.institution];
-  const set = [...(state.topic ?? []), ...(state.study ?? []), state.outcome, state.institution, state.from ?? state.to, state.oa, state.pdf, state.discussed, narrow && state.mentions].filter(Boolean).length;
+  const set = changed(state) + (narrow && state.mentions ? 1 : 0);
+  // Nothing to choose from. On a phone the row stays, because the sort button stands in it.
+  if (!set && !Object.keys(facets.study).length) return <div className="h-13 border-b border-rule lg:hidden" />;
   const body = <div className="space-y-6">
     <Options several title="Study type" items={(Object.keys(STUDY_TYPES) as StudyType[]).flatMap((k) => pick("study", k, STUDY_TYPES[k].label, facets.study[k]))} />
     <form action={path}>

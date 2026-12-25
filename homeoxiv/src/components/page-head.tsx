@@ -1,7 +1,7 @@
 import type { FollowKind } from "@/lib/social";
 import { db } from "@/db";
 import { BRAND } from "@/lib/brand";
-import { plural } from "@/lib/format";
+import { num, plural } from "@/lib/format";
 import { followerCount, followsOf } from "@/lib/social";
 import { getViewer } from "@/lib/viewer";
 import { FollowButton } from "./client";
@@ -15,6 +15,9 @@ export async function Follow({ kind, id, name }: { kind: FollowKind; id: string;
 
 /** Readers should know who runs the site, and what it is not, before they read a result. */
 export const Publisher = ({ className = "" }: { className?: string }) => <p className={`text-sm text-muted ${className}`}><strong className="font-semibold text-warn">Not medical advice.</strong> This site is published by {BRAND.publisher}.</p>;
+
+/** In the count of papers of a person or a place, when there are any. */
+export const Retracted = ({ n }: { n: number }) => <strong className="font-semibold text-warn">{num(n)} retracted</strong>;
 
 export function PageHead({ title, mark, children, action }: { title: string; mark?: React.ReactNode; children?: React.ReactNode; action?: React.ReactNode }) {
   return (

@@ -26,7 +26,8 @@ export function passages(p: Paper, anchor: Exclude<Anchor, "pdf">): string[] {
   if (!s) return [];
   return [
     [s.tldr, ...facts(p).flatMap((f) => [f.label, f.text ?? silent(p), f.note ?? ""])].join("\n"),
-    [...(s.limitations.length ? ["Limits", ...s.limitations] : []), "Question", s.question, "Methods", s.methods, "Findings", s.findings].join("\n"),
+    ["Findings", s.findings, ...(s.limitations.length ? ["Limits", ...s.limitations] : [])].join("\n"),
+    ["Question", s.question, "Methods", s.methods].join("\n"),
   ];
 }
 

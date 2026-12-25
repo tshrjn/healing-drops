@@ -242,6 +242,25 @@ export function caveatOf(p: Paper): Caveat | null {
   if (s && !/\b(placebo|sham|dummy)\b/i.test(against.replace(/\b(no|without( a)?) (placebo|sham)\b[^;,.)]*/gi, ""))) return "no-placebo";
   return FULLY.test(how) ? null : /\b(single|observer|assessor|investigator|partly|partial)|\bblind/i.test(how) ? "single" : "unstated";
 }
+/** What a study was set against, in the words of a drawing. Null when we do not know. */
+export type Against = "blind-placebo" | "blind" | "placebo" | "group";
+export function againstOf(p: Paper): Against | null {
+  const c = p.summary?.control ?? "";
+  if (p.isRetracted || noComparison(p) || !["rct", "clinical-trial", "observational", "laboratory"].includes(p.studyType)) return null;
+  if (p.studyType === "rct" && !caveatOf(p) && (p.summary || p.abstract.length)) return p.summary ? "blind-placebo" : "blind";
+  return !c || /^\s*(no|none|not|without|uncontrolled)\b/i.test(c) ? null : /^\s*([\w-]+ ){0,2}(placebo|sham|dummy)\b/i.test(c) ? "placebo" : "group";
+}
+
+const COUNTS = "one two three four five six seven eight nine ten eleven twelve".split(" ");
+const COUNTED = new RegExp(`\\b(\\d[\\d,]*|${COUNTS.join("|")}) (?:(?!(?:and|in|of|on|with|from|patients|participants|people|women|men|children|phase)\\b)[\\w-]+ ){0,4}?(systematic reviews?|meta-analyses|studies|study|trials?|articles?|papers?|publications?|surveys?|reviews?|reports?|experiments?)\\b(?! (?:were |was )?(?:found|identified|screened|retrieved))`, "i");
+/** How many studies a systematic review took in, with its own word for them, when the summary's sample says it. */
+export function pooled(p: Paper): { n: number; of: string } | null {
+  const said = p.studyType === "systematic-review" && !p.isRetracted ? p.summary?.sampleSize : null, m = said && !/^(total )?not (stated|applicable)/i.test(said) ? said.match(COUNTED) : null;
+  if (!m) return null;
+  const n = COUNTS.indexOf(m[1].toLowerCase()) + 1 || Number(m[1].replaceAll(",", ""));
+  return { n, of: m[2].toLowerCase().replace(/^systematic /, "") };
+}
+
 /** A study type in the words a reader sees. A treatment study in which everybody had the same treatment is not called a trial. */
 export const studyLabel = (type: StudyType, alone: boolean) => (type === "clinical-trial" && alone ? "Uncontrolled study" : STUDY_TYPES[type].label);
 type Design = { studyType: StudyType; alone: boolean; caveat?: Caveat | null; isRetracted: boolean; retractedTrial?: unknown };

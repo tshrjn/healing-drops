@@ -1,4 +1,6 @@
+import COUNTRIES from "./institution-countries.json";
 import OTHER_NAMES from "./institution-names.json";
+import PAIRS from "./institution-pairs.json";
 import { slug } from "./text";
 import type { Institution, Paper } from "./types";
 
@@ -63,8 +65,11 @@ function cityIn(address: string): string | null {
   return best?.city ?? null;
 }
 
-/** Papers with authors in several countries can give the wrong one. These are certain. */
-const COUNTRY: Record<string, string> = { "mid-sweden-university": "Sweden", "university-of-melbourne": "Australia", "northwestern-university": "United States", "mount-sinai-beth-israel-medical-centre": "United States", "taibah-university": "Saudi Arabia", "david-tvildiani-medical-university": "Georgia", "indian-institute-of-technology-guwahati": "India" };
+/**
+ * The country of institutions whose record has none, or has a co-author's. Each was read in the printed address (a city, a state or a
+ * code such as "PAK"), or is plain from the name. Where neither says, as for "Cancer Fatigue Clinic", the page shows no country.
+ */
+const COUNTRY = new Map(Object.entries(COUNTRIES).flatMap(([country, ids]) => ids.map((id) => [id, country])));
 
 const proper = (s: string) => s.replace(/(^|[\s-])\p{L}/gu, (c) => c.toUpperCase());
 
@@ -133,6 +138,15 @@ export function institution(printed: string, country: string | null, address = "
   return id ? { id, name, country } : null;
 }
 
+/** Two places that one address names together, such as a hospital and its university. Read by hand: "Lady Hardinge Medical College and SSK Hospital" is one place. */
+const TWO = new Map(Object.entries(PAIRS).map(([name, both]) => [idOf(name), both]));
+
+/** As `institution`, for a name that may stand for two of them. */
+export function institutionsIn(printed: string, country: string | null): Institution[] {
+  const one = institution(printed, country);
+  return one ? TWO.get(one.id)?.flatMap((name) => institution(name, country) ?? []) ?? [one] : [];
+}
+
 /** The most frequent value. A tie gives the first, or null when `strict`. */
 function commonest(counts: Map<string, number>, strict = false): string | null {
   const [a, b] = [...counts].sort((x, y) => y[1] - x[1]);
@@ -144,18 +158,18 @@ export function joinInstitutions(papers: Paper[]): Paper[] {
   const seen = new Map<string, { names: Map<string, number>; countries: Map<string, number> }>();
   const add = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
   const read = papers.map((p) => p.institutions.map((i) => {
-    const now = institution(i.name, i.country);
-    if (now) {
-      const e = seen.get(now.id) ?? seen.set(now.id, { names: new Map(), countries: new Map() }).get(now.id)!;
-      add(e.names, now.name);
-      if (now.country) add(e.countries, now.country);
+    const now = institutionsIn(i.name, i.country);
+    for (const x of now) {
+      const e = seen.get(x.id) ?? seen.set(x.id, { names: new Map(), countries: new Map() }).get(x.id)!;
+      add(e.names, x.name);
+      if (x.country) add(e.countries, x.country);
     }
-    return { old: i.id, id: now?.id };
+    return { old: i.id, ids: now.map((x) => x.id) };
   }));
-  const shown = new Map([...seen].map(([id, e]) => [id, { id, name: commonest(e.names)!, country: COUNTRY[id] ?? commonest(e.countries, true) }]));
+  const shown = new Map([...seen].map(([id, e]) => [id, { id, name: commonest(e.names)!, country: COUNTRY.get(id) ?? commonest(e.countries, true) }]));
   return papers.map((p, n) => {
-    const ids = new Map(read[n].map((r) => [r.old, r.id]));
-    const unique = (list: (string | undefined)[]) => [...new Set(list.filter((x) => x !== undefined))];
-    return { ...p, institutions: unique(read[n].map((r) => r.id)).map((id) => shown.get(id)!), authors: p.authors.map((a) => ({ ...a, institutionIds: unique(a.institutionIds.map((x) => ids.get(x))) })) };
+    const ids = new Map(read[n].map((r) => [r.old, r.ids]));
+    const unique = (list: string[]) => [...new Set(list)];
+    return { ...p, institutions: unique(read[n].flatMap((r) => r.ids)).map((id) => shown.get(id)!), authors: p.authors.map((a) => ({ ...a, institutionIds: unique(a.institutionIds.flatMap((x) => ids.get(x) ?? [])) })) };
   });
 }

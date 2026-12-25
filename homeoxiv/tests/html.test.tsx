@@ -153,7 +153,44 @@ describe("page markup", () => {
   it("shows funding and conflicts beside the summary", async () => {
     const page = await paperPage("9100"), block = page.slice(page.indexOf('id="summary-title"'), page.indexOf('id="abstract-title"'));
     expect(block).toMatch(/Funding<\/dt>.*Conflicts of interest, as declared<\/dt>/s);
-    expect(block).toContain(`${SAID}</dd>`); // whole, and not behind a click
+    expect(block).toContain(SAID); // whole. A phone cuts it to three lines, with a button for the rest
     expect(block).not.toContain("<details");
+  });
+
+  it("gives the findings, the limits and who paid before the question and the methods", async () => {
+    const page = await paperPage("9100"), block = page.slice(page.indexOf('id="summary-title"'), page.indexOf('id="abstract-title"'));
+    const at = [">Findings<", ">Limits<", ">Funding<", ">Conflicts of interest, as declared<", ">Question<", ">Methods<"].map((x) => block.indexOf(x));
+    expect(at.every((n, i) => n > (at[i - 1] ?? 0)), at.join()).toBe(true);
+  });
+
+  it("prints \"Not medical advice\" in red once on a page", async () => {
+    for (const id of ["9100", "9101", "9103"]) expect((await paperPage(id)).match(/<strong class="[^"]*text-warn[^"]*">Not medical advice/g)).toHaveLength(1);
+  });
+
+  it("gives every card a picture: a figure with a licence, or a drawing that says it is one", async () => {
+    const feed = await html(await (await import("../src/app/(home)/page")).default(search({ mentions: "1" }))), cards = feed.split("<article").slice(1);
+    expect(cards.length).toBeGreaterThan(5);
+    for (const c of cards) expect(c).toMatch(/class="[^"]*\btile\b|<img /);
+    expect(cards.find((c) => c.includes('href="/paper/9100"'))).toContain("<img ");
+  });
+
+  it("counts the retracted papers of an author and an institution, and says nothing when there are none", async () => {
+    const author = async (id: string) => html(await (await import("../src/app/author/[id]/page")).default({ ...params(id), ...search() })), place = async (id: string) => html(await (await import("../src/app/institution/[id]/page")).default({ ...params(id), ...search() }));
+    const head = (page: string) => page.slice(page.indexOf("<header"), page.indexOf("</header>"));
+    expect(head(await author("0000-0000-0000-0001"))).toMatch(/papers<!-- --> here, <strong[^>]*>1 retracted<\/strong>|papers here, <strong[^>]*>1 retracted<\/strong>/);
+    expect(head(await place("alpha-university"))).toContain("1 retracted");
+    expect(head(await place("beta-hospital"))).not.toContain("retracted");
+  });
+
+  it("offers trials to read where readers have starred nothing yet, and no filters that filter nothing", async () => {
+    const page = await html(await (await import("../src/app/(home)/page")).default(search({ sort: "starred" })));
+    expect(page).toMatch(/The newest trials.*<article/s);
+    expect(page).not.toContain('name="from"');
+  });
+
+  it("lists institutions and authors with two papers in the sitemap, and not those with one", async () => {
+    const urls = (await (await import("../src/app/sitemap")).default()).map((x) => new URL(x.url).pathname);
+    expect(urls).toEqual(expect.arrayContaining(["/paper/9100", "/institution/beta-hospital", "/author/0000-0000-0000-0001"]));
+    expect(urls).not.toContain("/institution/central-council-for-research-in-homeopathy");
   });
 });

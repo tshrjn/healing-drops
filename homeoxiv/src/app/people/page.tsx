@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/components/link";
+import { ListFilters } from "@/components/list-filters";
 import { PageHead, Publisher } from "@/components/page-head";
 import { Pager, PersonRows } from "@/components/people";
 import { catalog } from "@/lib/catalog";
@@ -17,12 +18,10 @@ export default async function People({ searchParams }: { searchParams: Promise<S
   const pages = Math.ceil(total / SIZE), topic = state.topic && TOPIC_BY_ID.get(state.topic);
   return <>
     <PageHead title="People"><p>Everyone who wrote a paper in this catalogue. The counts are papers here, not a ranking of quality. Nobody has joined this site by being listed.</p><Publisher className="mt-1" /></PageHead>
-    <form action="/people" className="flex flex-wrap items-end gap-3 border-b border-rule pb-4">
-      <label className="min-w-56 flex-1"><span className="rail-title block">Name</span><input name="q" type="search" defaultValue={state.q} maxLength={100} className="field h-10 py-1.5" /></label>
-      <label className="min-w-44 max-sm:flex-1"><span className="rail-title block">Writes mostly on</span><select name="topic" defaultValue={state.topic ?? ""} className="field h-10 py-1.5"><option value="">Any topic</option>{TOPICS.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
-      <label className="min-w-44 max-sm:flex-1"><span className="rail-title block">Order</span><select name="sort" defaultValue={state.sort} className="field h-10 py-1.5">{SORTS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>
-      <button className="btn btn-main max-sm:w-full">Show</button>
-    </form>
+    <ListFilters path="/people" label="Name" q={state.q} choices={[
+      { name: "topic", label: "Writes mostly on", value: state.topic ?? "", options: [{ value: "", label: "Any topic" }, ...TOPICS.map((t) => ({ value: t.id, label: t.name }))] },
+      { name: "sort", label: "Order", value: state.sort, options: SORTS.map(([value, label]) => ({ value, label })) },
+    ]} />
     <p className="py-3 text-sm text-muted">{plural(total, "person", "people")}{topic && ` who ${total === 1 ? "writes" : "write"} mostly on ${topic.name.toLowerCase()}`}{state.q && ` named “${state.q}”`}{(state.q || topic) && <>. <Link className="link" href="/people">Show everyone</Link></>}</p>
     <div>
       <PersonRows className="grid-cols-2 gap-x-14 lg:grid" people={items} terms={state.q ? terms(state.q) : undefined} />

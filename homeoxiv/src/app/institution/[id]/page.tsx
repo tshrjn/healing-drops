@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { Feed, Filters } from "@/components/feed";
-import { Follow, PageHead, Publisher } from "@/components/page-head";
+import { Follow, PageHead, Publisher, Retracted } from "@/components/page-head";
 import { Partners, WithRail } from "@/components/people";
 import { PerYear } from "@/components/per-year";
 import { catalog } from "@/lib/catalog";
-import { authorHref, feedOf, initials, institutionHref, num, param, plural } from "@/lib/format";
+import { authorHref, feedOf, initials, institutionHref, num, paperHref, param, plural } from "@/lib/format";
 import { readFeed, type Search } from "@/lib/params";
+import { REMEDY_COMPANIES } from "@/lib/remedy-companies";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Search> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -18,11 +19,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function InstitutionPage({ params, searchParams }: Props) {
   const i = await catalog.institution(param((await params).id));
   if (!i) notFound();
-  const [people, partners] = await Promise.all([catalog.authorsAt(i.id, 12), catalog.partners("institution", i.id, 8)]);
+  const [people, partners, retracted] = await Promise.all([catalog.authorsAt(i.id, 12), catalog.partners("institution", i.id, 8), catalog.retracted("institution", i.id)]);
+  const company = REMEDY_COMPANIES[i.id];
   const list = { path: institutionHref(i.id), state: readFeed(await searchParams, "new"), fallback: "new", scope: { institution: i.id } } as const;
   return <>
     <PageHead title={i.name} mark={<span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-lg bg-royal font-display text-xl font-semibold text-paper">{initials(i.name)}</span>} action={<Follow kind="institution" id={i.id} name={i.name} />}>
-      <p>{i.country && `${i.country}. `}{plural(i.paperCount, "paper")} here with an author who gave this address.</p>
+      <p>{i.country && `${i.country}. `}{plural(i.paperCount, "paper")} here with an author who gave this address{retracted > 0 && <>, <Retracted n={retracted} /></>}.</p>
+      {company && <p className="mt-1 text-sm"><span className="chip mr-1.5">Remedy company</span>{company.why}{company.says && <> “<Link className="link" href={paperHref(company.paper!)}>{company.says}</Link>”.</>}</p>}
       <Publisher className="mt-1" />
     </PageHead>
     <WithRail filters={<Filters {...list} />} feed={<Feed {...list} />}>

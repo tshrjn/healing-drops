@@ -1,6 +1,6 @@
 import type { Catalog } from "./catalog/types";
 import { begins, words } from "./find";
-import { authorHref, institutionHref, paperHref, plural } from "./format";
+import { authorHref, institutionHref, num, paperHref, plural } from "./format";
 import { CAVEATS, studyLabel, TOPICS } from "./taxonomy";
 
 /** `about` says what kind of study a paper is, and `alone` that it had no comparison group. */
@@ -8,6 +8,14 @@ export type Suggestion = { href: string; label: string; note?: string; about?: s
 export type Suggestions = { topics: Suggestion[]; people: Suggestion[]; places: Suggestion[]; papers: Suggestion[] };
 
 export const topicsFor = (q: string) => TOPICS.filter((t) => begins(words(`${t.name} ${t.blurb}`), q)).sort((a, b) => Number(begins(words(b.name), q)) - Number(begins(words(a.name), q)));
+
+/** The topics with papers, the largest first. */
+export async function topicsBySize(catalog: Catalog) {
+  const { topics } = await catalog.stats();
+  return TOPICS.flatMap((t) => (topics[t.id] ? [{ ...t, n: topics[t.id] }] : [])).sort((a, b) => b.n - a.n);
+}
+/** Before a second letter is typed there are only topics to offer. */
+export const toStart = async (catalog: Catalog): Promise<Suggestions> => ({ topics: (await topicsBySize(catalog)).slice(0, 8).map((t) => ({ href: `/topic/${t.id}`, label: t.name, note: num(t.n) })), people: [], places: [], papers: [] });
 
 /** A few of each kind for the search box, while the reader is still typing. */
 export async function suggest(catalog: Catalog, q: string): Promise<Suggestions> {
