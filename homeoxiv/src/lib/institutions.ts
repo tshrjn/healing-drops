@@ -6,7 +6,11 @@ const KNOWN: [RegExp, string][] = [
   [/^central council (for|of) research in homo?eopathy\b/i, "Central Council for Research in Homoeopathy"],
   [/^(university of |university |universität )?witten[/-]herdecke( university)?$/i, "University of Witten/Herdecke"],
   [/^(dr\.? )?anjali chatterj(i|ee) regional research institute\b/i, "Dr Anjali Chatterji Regional Research Institute for Homoeopathy"],
-  [/^d\.? ?p\.? rastogi central research institute\b/i, "D. P. Rastogi Central Research Institute for Homoeopathy"],
+  [/^(dr\.? ?)?(ddpr|d\.? ?p\.? ?rastogi)[\s-]+central research institute\b/i, "D. P. Rastogi Central Research Institute for Homoeopathy"],
+  [/^hom(o)?eopath(y|ic) drug research institute\b/i, "Homoeopathic Drug Research Institute"],
+  [/^["']?dun[aă]rea de jos["']? university\b/i, "Dunărea de Jos University of Galați"],
+  [/^universidade estadual de campinas\b/i, "State University of Campinas (UNICAMP)"],
+  [/são paulo state university\b|^paulista state university\b|^universidade estadual paulista\b/i, "São Paulo State University (UNESP)"],
   [/^charité(?!\p{L})/iu, "Charité - Universitätsmedizin Berlin"],
   [/^(universidade paulista|university paulista|paulista university)\b/i, "Universidade Paulista (UNIP)"],
   [/^wisshom\b|^scientific society for homo?eopathy\b/i, "Scientific Society for Homeopathy (WissHom)"],
@@ -29,29 +33,74 @@ const SWAPS = /^(exeter|leipzig|strasbourg|leiden|adelaide|são paulo) universit
 
 /** "University Hospital" or "Medical College" without saying which one. Two different places would share a page. */
 const NAMELESS = /^((government|district|general|university|public|private|teaching|medical) )*(hospitals?|clinics?|colleges?|medical college and hospital|laborator(y|ies)|enclave|department of medicine)$/i;
+/** One name used by separate institutes in several cities. Each is shown with its city, or not at all. */
+const BRANCHES: [RegExp, string][] = [
+  [/^regional research institute (?:for|of) homo?eopathy\b/i, "Regional Research Institute for Homoeopathy"],
+  [/^central research institute (?:for|of) homo?eopathy\b/i, "Central Research Institute for Homoeopathy"],
+  [/^(?:all india institute of medical sciences?|aiims)\b/i, "All India Institute of Medical Sciences"],
+  [/^indian institute of technology\b(?! \()|^iit\b/i, "Indian Institute of Technology"],
+  [/^national institute of technology\b/i, "National Institute of Technology"],
+  [/^national institute of pharmaceutical education (?:and|&) research\b/i, "National Institute of Pharmaceutical Education and Research"],
+  [/^government homo?eopathic medical college\b/i, "Government Homoeopathic Medical College and Hospital"],
+  [/^government homo?eopathic hospital\b/i, "Government Homoeopathic Hospital"],
+  [/^government medical college\b/i, "Government Medical College"],
+  [/^government ayurveda (?:medical )?college\b/i, "Government Ayurveda Medical College and Hospital"],
+];
+/** Cities, with older spellings. A list, so that a street or a district is never taken for one. */
+const CITIES: [string, string][] = ("Agartala|Agra|Ahmedabad|Aizawl|Ajmer|Aligarh|Amritsar|Aurangabad|Belagavi=Belgaum|Bathinda|Bengaluru=Bangalore|Bhopal|Bhubaneswar=Bhubaneshwar|Bibinagar|Bilaspur|Chandigarh|Chennai=Madras|Coimbatore|Cuttack|Dehradun|Deoghar|Dhanbad|Dibrugarh|Gandhinagar|Gangtok|Gorakhpur|Gudivada|Guntur|Guwahati=Gauhati|Gwalior|Hyderabad|Imphal|Indore|Itanagar|Jabalpur|Jaipur|Jalandhar|Jammu|Jamshedpur|Jodhpur|Kakinada|Kalyani|Kanpur|Kharagpur|Kochi=Cochin|Kolkata=Calcutta|Kottayam|Kozhikode=Calicut|Lucknow|Ludhiana|Madurai|Mangalagiri|Mangaluru=Mangalore|Mohali|Moradabad|Navi Mumbai|Mumbai=Bombay|Mysuru=Mysore|Nagpur|Nashik|New Delhi=Delhi|Noida|Patiala|Patna|Port Blair|Puducherry=Pondicherry|Pune|Puri|Rae Bareli=Raebareli|Raipur|Rajkot|Ranchi|Rishikesh|Roorkee|Rourkela|Sambalpur|Shillong|Shimla|Silchar|Siliguri|Srinagar|Surat|Thiruvananthapuram=Trivandrum|Thrissur|Tiruchirappalli=Trichy|Tirupati|Udaipur|Vadodara=Baroda|Varanasi|Vijayawada|Visakhapatnam|Warangal")
+  .split("|").flatMap((c) => { const [now, ...old] = c.split("="); return [now, ...old].map((x): [string, string] => [x, now]); });
+
+/** The first city written after the institute's name, which is where addresses put it. */
+function cityIn(address: string): string | null {
+  let best: { at: number; city: string } | null = null;
+  for (const [written, city] of CITIES) {
+    const at = address.search(new RegExp(`(?<!\\p{L})${written}(?!\\p{L})`, "iu"));
+    if (at >= 0 && (!best || at < best.at)) best = { at, city };
+  }
+  return best?.city ?? null;
+}
+
 /** Papers with authors in several countries can give the wrong one. These are certain. */
 const COUNTRY: Record<string, string> = { "mid-sweden-university": "Sweden", "university-of-melbourne": "Australia" };
 
 const proper = (s: string) => s.replace(/(^|[\s-])\p{L}/gu, (c) => c.toUpperCase());
 
 /** One printed name, tidied. Null when it does not name a place: an address, a journal, or only "Hospital". */
-function tidy(printed: string): string | null {
-  let s = printed.replace(/\s+/g, " ").trim()
+function tidy(printed: string, address: string): string | null {
+  let s = part(printed).replace(/“([^“”]*)”|„([^„“”]*)[“”]|‘([^‘’]*)’(?!\p{L})/gu, (_, a, b, c) => a ?? b ?? c).replace(/\s+/g, " ").trim()
     .replace(/^(and|c\/o|present address:|formerly (?:at|of)|&)\s+/i, "")
     .replace(/^.*\b(?:is|are) with (?:the )?/i, "") // "A and B are with the ..." also names people
     .replace(/^.*\b(?:professor|nutritionist|master's|student|surgeon|president)\b.*? (?:at|of) (?:the )?(?=(?:universi|pontif)[^ ]* )/i, "")
     .replace(/^(medical student|orthopaedic surgeon)\s+/i, "")
     .replace(/\s*\([A-Z]{1,2} [A-Z]\p{L}+\)$/u, "") // "(T Sample)", an author's name
     .replace(/\s*\(?\baffiliated (to|with)\b.*$/i, "")
+    .replace(/\s+and (?:the )?(?:department|division) of .*$/i, "")
+    .replace(/(?<=\p{L} university|\buniversity of \p{L}[\p{L}'-]+) (?:faculty|school|college|department) of (?!.* at ).*$/iu, "") // the university, whichever part of it
+    .replace(/^(?:[\p{L}&]+ ){1,4}(?:department|dept\.?|division),? (?!of )(?=\p{Lu}.*(?:hospital|universi|college|institut))/iu, "")
+    .replace(TRAILING_COUNTRY, "").replace(/[\s-]*\b\d{3} ?\d{2,3}$/, "")
     .replace(/\s+\d{4,}$/, "").replace(/\s+and Co$/i, "").replace(/^the\s+/i, "").trim();
   if ((s.match(/\(/g)?.length ?? 0) > (s.match(/\)/g)?.length ?? 0)) s = s.slice(0, s.lastIndexOf("(")).trim();
-  if (/\bjournal\b|^\d+ .*\b(avenue|street|road)\b|^(retired )?professor\b|^independent (researcher|scholar|practitioner)/i.test(s)) return null;
-  if (s.length < 3 || NAMELESS.test(s)) return null;
+  if (/\bjournal\b|^\d+ .*\b(avenue|street|road)\b|^(retired )?professor\b|^independent (researcher|scholar|practitioner)|^government of \w/i.test(s)) return null;
+  if (s.length < 3) return null;
   s = s.replace(/^[a-zà-ÿ]/, (c) => c.toUpperCase());
   for (const [re, name] of KNOWN) if (re.test(s)) return name;
   if (SWAPS.test(s)) return `University of ${proper(s.replace(/ university$/i, ""))}`;
-  // "Regional Research Institute (Homoeopathy)", "of Homeopathy" and "for Homoeopathy" are one institute.
-  return s.replace(/\b(research institute) (?:(?:for|of) (hom\w+)|\((hom\w+)\))/i, (_, a, b, c) => `${a} for ${b ?? c}`);
+  // "Regional Research Institute (Homoeopathy)", "(H)", "Homeopathy", "of Homeopathy" and "for Homoeopathy" are one institute.
+  s = s.replace(/\b(research institute) (?:(?:for|of) (homo?eopathy)|\((hom\w+|H)\)|(homo?eopathy))/i, (_, a, b, c, d) => `${a} for ${b ?? (c === "H" ? "Homoeopathy" : c) ?? d}`).replace(/^(regional|central) research institute$/i, "$1 Research Institute for Homoeopathy");
+  const branch = BRANCHES.find(([re]) => re.test(s));
+  if (!branch) return NAMELESS.test(s) ? null : s;
+  const city = cityIn(s) ?? cityIn(address);
+  return city ? `${branch[1]}, ${city}` : null;
+}
+
+const TRAILING_COUNTRY = /(?<=\b(?:universi\p{L}+|hospital|klinik\p{L}*|college|institute?|centre|center)\b.*(?<!\b(?:of|de|do|da|del|di|in|the|for|and|named)))\s+(?:India|Germany|Romania|Ukraine|Italy|Brazil|Brasil|Poland|Israel|Turkey|USA|UK)$/iu;
+
+/** "History Department/Example University" names one place twice. The university wins, then a hospital, college or institute. */
+function part(s: string): string {
+  if (!s.includes("/") || /witten|c\/o/i.test(s)) return s;
+  const parts = s.split("/").map((x) => x.trim());
+  if (parts.filter((x) => /universi/i.test(x)).length > 1) return s;
+  return [/universi/i, /hospital|college/i, /institut|academy|cent(re|er)/i].map((re) => parts.find((x) => re.test(x) && x.includes(" "))).find(Boolean) ?? s;
 }
 
 /**
@@ -65,10 +114,11 @@ const idOf = (name: string) => slug(name
   .replace(/^universidade? federal (?:de|do|da|dos) /i, "Federal University of ").replace(/^universidade (?:estadual|do estado) (?:de|do|da) /i, "State University of ")
   .replace(/^(?:universit[àä]t?|universidade?|université) (?:degli studi )?(?:de la|de|do|da|di|du) /i, "University of ").replace(/^universität /i, "University of ")
   .replace(/\b([A-Z])\.\s*(?=[A-Z])/g, "$1. ").replace(/\b([A-Z])\.? (?=[A-Z]\b)/g, "$1"))
-  .replace(/homoeo/g, "homeo").replace(/-(?:of|for)-(?=(?:classical-|research-in-)?homeopath)/g, "-of-");
+  .replace(/homoeo/g, "homeo").replace(/^dr-(?!anjali)/, "").replace(/(homeopathic-medical-college)$/, "$1-and-hospital").replace(/-(?:of|for)-(?=(?:classical-|research-in-)?homeopath)/g, "-of-");
 
-export function institution(printed: string, country: string | null): Institution | null {
-  const name = tidy(printed), id = name && idOf(name);
+/** `address` is the rest of the printed affiliation, which says which branch of a national institute this is. */
+export function institution(printed: string, country: string | null, address = ""): Institution | null {
+  const name = tidy(printed, address), id = name && idOf(name);
   return id ? { id, name, country } : null;
 }
 

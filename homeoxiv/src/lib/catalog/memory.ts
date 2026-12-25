@@ -1,4 +1,4 @@
-import { directory, searchable, resolveAuthors } from "../people";
+import { directory, nameSearch, resolveAuthors, searchable } from "../people";
 import { withheld } from "../store";
 import { resultOf, TOPIC_BY_ID } from "../taxonomy";
 import type { Paper } from "../types";
@@ -66,7 +66,7 @@ export function memoryCatalog(input: Paper[]): Catalog {
     author: async (id) => dir.authors.get(id) ?? null,
     institution: async (id) => dir.institutions.get(id) ?? null,
     authors: async (o) => [...dir.authors.values()]
-      .filter((a) => (!o.q || searchable(a.name).includes(searchable(o.q).trim())) && (!o.ids || o.ids.includes(a.id)) && (!o.institution || a.institutionIds.includes(o.institution)))
+      .filter((a) => (!o.q || nameSearch(a.name).includes(searchable(o.q).trim())) && (!o.ids || o.ids.includes(a.id)) && (!o.institution || a.institutionIds.includes(o.institution)))
       .sort((a, b) => b.paperCount - a.paperCount || a.name.localeCompare(b.name)).slice(0, o.limit),
     institutions: async (o) => [...dir.institutions.values()]
       .filter((i) => (!o.q || searchable(`${i.name} ${i.country ?? ""}`).includes(searchable(o.q).trim())) && (!o.ids || o.ids.includes(i.id)))

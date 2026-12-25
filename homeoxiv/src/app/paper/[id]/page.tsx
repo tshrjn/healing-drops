@@ -64,7 +64,7 @@ export default async function PaperPage({ params, searchParams }: Props) {
             {p.pdfUrl && <Link href={`${paperHref(p.id)}/pdf`} className="btn btn-main"><FileText size={15} aria-hidden />Read PDF</Link>}
             <a href={p.fullTextUrl ?? source} className={`btn ${p.pdfUrl ? "" : "btn-main"}`}><ExternalLink size={15} aria-hidden />{p.fullTextUrl ? "Free full text" : "View at source"}</a>
             <StarButton big id={p.id} count={p.stars} initial={!!starred?.has(p.id)} signedIn={!!me} />
-            <CiteMenu apa={apa(p)} ama={ama(p)} bibtex={bibtex(p)} ris={ris(p)} /><ShareButton path={paperHref(p.id)} title={p.title} />
+            <CiteMenu path={paperHref(p.id)} apa={apa(p)} ama={ama(p)} bibtex={bibtex(p)} ris={ris(p)} /><ShareButton path={paperHref(p.id)} title={p.title} />
           </div>
         </header>
         <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">

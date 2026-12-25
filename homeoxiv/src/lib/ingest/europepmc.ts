@@ -45,7 +45,7 @@ export function parseAbstract(raw: string | undefined): AbstractSection[] {
   return out;
 }
 
-export function normalizeAuthors(authors: { name: string; orcid: string | null; affiliations: string[] }[]) {
+export function normalizeAuthors(authors: { name: string; family?: string | null; orcid: string | null; affiliations: string[] }[]) {
   const institutions = new Map<string, Institution>();
   const seen = new Set<string>();
   const out: PaperAuthor[] = [];
@@ -60,7 +60,7 @@ export function normalizeAuthors(authors: { name: string; orcid: string | null; 
       if (!institutions.has(inst.id)) institutions.set(inst.id, inst);
       if (!ids.includes(inst.id)) ids.push(inst.id);
     }
-    out.push({ id, name: a.name, orcid: a.orcid, institutionIds: ids });
+    out.push({ id, name: a.name, ...(a.family === undefined ? {} : { family: a.family }), orcid: a.orcid, institutionIds: ids });
   }
   return { authors: out, institutions: [...institutions.values()] };
 }
@@ -81,8 +81,9 @@ export function normalizeRecord(r: EpmcRecord): Paper | null {
   const people = normalizeAuthors((r.authorList?.author ?? []).flatMap((a) => {
     const name = plain(a.collectiveName ?? (a.firstName && a.lastName ? `${a.firstName} ${a.lastName}` : a.fullName));
     if (!name) return [];
+    const family = a.collectiveName ? null : plain(a.lastName);
     return [{
-      name,
+      name, ...(family === null || (family && name.endsWith(family)) ? { family } : {}),
       orcid: a.authorId?.type === "ORCID" ? a.authorId.value?.match(/\d{4}-\d{4}-\d{4}-\d{3}[\dX]/)?.[0] ?? null : null,
       affiliations: (a.authorAffiliationDetailsList?.authorAffiliation ?? []).map((x) => x.affiliation ?? ""),
     }];

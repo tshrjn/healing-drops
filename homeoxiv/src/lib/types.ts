@@ -3,7 +3,8 @@ export type StudyType =
   | "laboratory" | "review" | "commentary" | "other";
 
 export type AbstractSection = { label: string | null; text: string };
-export type PaperAuthor = { id: string; name: string; orcid: string | null; institutionIds: string[] };
+/** `family` is the surname as the source gives it, or null for a group. Files written before it was kept do not have it. */
+export type PaperAuthor = { id: string; name: string; family?: string | null; orcid: string | null; institutionIds: string[] };
 export type Institution = { id: string; name: string; country: string | null };
 export type Figure = { url: string; caption: string; license: string; attribution: string };
 

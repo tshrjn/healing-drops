@@ -1,5 +1,5 @@
 "use client";
-import { Bell, Check, Copy, Link2, Moon, Quote, Search, Share2, Star, Sun } from "lucide-react";
+import { Bell, Check, Copy, Download, Link2, Moon, Quote, Search, Share2, Star, Sun } from "lucide-react";
 import Link from "@/components/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -66,21 +66,17 @@ export function CopyLink({ path }: { path: string }) {
   </button>;
 }
 
-function CopyRow({ label, text }: { label: string; text: string }) {
+function CopyButton({ label, text }: { label: string; text: string }) {
   const [state, setState] = useState<"idle" | "done" | "failed">("idle");
-  return (
-    <button type="button" className="flex w-full items-center justify-between gap-6 rounded-md px-3 py-2 text-left text-sm font-medium hover:bg-sunk pointer-coarse:min-h-11" onClick={async () => {
-      try { await navigator.clipboard.writeText(text); setState("done"); } catch { setState("failed"); }
-      setTimeout(() => setState("idle"), 2000);
-    }}>
-      <span>{label}</span>
-      <span aria-live="polite" className="inline-flex items-center gap-1 text-muted">{state === "done" ? <><Check size={14} aria-hidden />Copied</> : state === "failed" ? "Copying was blocked" : <Copy size={14} aria-label="Copy" />}</span>
-    </button>
-  );
+  return <button type="button" className="btn px-3" onClick={async () => {
+    try { await navigator.clipboard.writeText(text); setState("done"); } catch { setState("failed"); }
+    setTimeout(() => setState("idle"), 2000);
+  }}>{state === "done" ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}<span aria-live="polite">{state === "done" ? "Copied" : state === "failed" ? "Copying was blocked" : label}</span></button>;
 }
 
-function Menu({ label, icon, children }: { label: string; icon: React.ReactNode; children: React.ReactNode }) {
-  const ref = useRef<HTMLDetailsElement>(null);
+/** Opens below its button, and moves left when it would run off the screen. */
+function Menu({ label, icon, up, children }: { label: string; icon: React.ReactNode; up?: boolean; children: React.ReactNode }) {
+  const ref = useRef<HTMLDetailsElement>(null), panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const close = (e: Event) => {
       const d = ref.current;
@@ -90,11 +86,26 @@ function Menu({ label, icon, children }: { label: string; icon: React.ReactNode;
     document.addEventListener("click", close); document.addEventListener("keydown", close);
     return () => { document.removeEventListener("click", close); document.removeEventListener("keydown", close); };
   }, []);
-  return <details ref={ref} className="relative"><summary className="btn list-none">{icon}{label}</summary><div className="absolute left-0 z-20 mt-2 w-64 rounded-xl border border-rule bg-card p-1.5 shadow-lg shadow-ink/10">{children}</div></details>;
+  const place = () => {
+    const d = ref.current, box = panel.current;
+    if (!d?.open || !box) return;
+    const left = d.getBoundingClientRect().left, room = document.documentElement.clientWidth - 16 - box.offsetWidth;
+    box.style.left = `${Math.min(0, room - left)}px`;
+    box.scrollIntoView({ block: "nearest" });
+  };
+  return <details ref={ref} className="relative" onToggle={place}><summary className="btn list-none">{icon}{label}</summary><div ref={panel} className={`absolute left-0 z-20 w-[min(27rem,calc(100vw-2rem))] rounded-xl border border-rule bg-card p-4 shadow-lg shadow-ink/10 ${up ? "bottom-full mb-2" : "mt-2"}`}>{children}</div></details>;
 }
 
-export function CiteMenu(p: { apa: string; ama: string; bibtex: string; ris: string }) {
-  return <Menu label="Cite" icon={<Quote size={15} aria-hidden />}><CopyRow label="Copy APA" text={p.apa} /><CopyRow label="Copy AMA" text={p.ama} /><CopyRow label="Copy BibTeX" text={p.bibtex} /><CopyRow label="Copy RIS" text={p.ris} /></Menu>;
+export function CiteMenu({ path, up, ...p }: { path: string; up?: boolean; apa: string; ama: string; bibtex: string; ris: string }) {
+  return <Menu label="Cite" up={up} icon={<Quote size={15} aria-hidden />}>
+    <div className="max-h-[65vh] space-y-4 overflow-y-auto">
+      {([["APA", p.apa], ["AMA", p.ama]] as const).map(([name, text]) => <div key={name}><div className="mb-1 flex items-center justify-between gap-3"><h3 className="text-sm font-bold">{name}</h3><CopyButton label={`Copy ${name}`} text={text} /></div><p className="text-sm break-words text-soft select-all">{text}</p></div>)}
+      <div className="border-t border-rule pt-3"><h3 className="mb-2 text-sm font-bold">For a reference manager</h3><div className="flex flex-wrap gap-2">
+        <a className="btn px-3" href={`${path}/cite?as=bib`} download><Download size={14} aria-hidden />.bib</a><a className="btn px-3" href={`${path}/cite?as=ris`} download><Download size={14} aria-hidden />.ris</a>
+        <CopyButton label="Copy BibTeX" text={p.bibtex} /><CopyButton label="Copy RIS" text={p.ris} />
+      </div></div>
+    </div>
+  </Menu>;
 }
 
 export function ShareButton({ path, title }: { path: string; title: string }) {

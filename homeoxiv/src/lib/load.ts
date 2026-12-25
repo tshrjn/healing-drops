@@ -2,7 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import type { Db } from "../db";
 import { authorAliases, authors, institutions, papers } from "../db/schema";
 import { institution } from "./institutions";
-import { directory, renamedAuthors, resolveAuthors, searchable } from "./people";
+import { directory, nameSearch, renamedAuthors, resolveAuthors, searchable } from "./people";
 import { resultOf, TOPIC_BY_ID } from "./taxonomy";
 import type { Paper } from "./types";
 
@@ -34,7 +34,7 @@ export async function loadCatalogue(db: Db, input: Paper[]): Promise<{ added: nu
     const moved = [...renamedAuthors(before, list)].filter(([old]) => !a.has(old));
     await tx.delete(authors);
     await tx.delete(institutions);
-    for (const part of chunks([...a.values()], 1000)) await tx.insert(authors).values(part.map((e) => ({ ...e, search: searchable(e.name) })));
+    for (const part of chunks([...a.values()], 1000)) await tx.insert(authors).values(part.map((e) => ({ ...e, search: nameSearch(e.name) })));
     for (const part of chunks([...i.values()], 1000)) await tx.insert(institutions).values(part.map((e) => ({ ...e, search: searchable(`${e.name} ${e.country ?? ""}`) })));
 
     // Links and follows made under an author's old id carry over to the new one.

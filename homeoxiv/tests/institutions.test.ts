@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parseAffiliation } from "../src/lib/affiliations";
 import { institution, joinInstitutions } from "../src/lib/institutions";
 import { fixturePapers } from "./fixtures/papers";
 
@@ -11,22 +12,47 @@ const paper = (n: number, ...places: [string, string | null][]) => {
 describe("one institution, one page", () => {
   it.each([
     ["University of Witten/Herdecke", "Universität Witten/Herdecke", "Witten/Herdecke University", "University Witten/Herdecke"],
-    ["Regional Research Institute for Homoeopathy", "Regional Research Institute (Homeopathy)", "Regional Research Institute of Homoeopathy"],
+    ["Regional Research Institute for Homoeopathy, Puri", "Regional Research Institute (Homeopathy) Puri", "Regional Research Institute (H) Puri"],
     ["D.P. Rastogi Central Research Institute (Homoeopathy)", "DP Rastogi Central Research Institute for Homeopathy"],
     ["Universidade Federal de São Carlos", "Federal University of Sao Carlos", "Federal University of São Carlos-UFSCAR"],
     ["Universidade Paulista", "University Paulista-UNIP", "Paulista University (UNIP)"],
     ["Università di Verona", "Università degli studi di Verona", "University of Verona"],
-    ["All India Institute of Medical Sciences", "All India Institute of Medical Sciences (AIIMS)"],
+    ["All India Institute of Medical Sciences, New Delhi", "All India Institute of Medical Sciences (AIIMS) Delhi"],
+    ["Yale University", "Yale University School of Medicine"],
+    ["Southwestern University", "History Department/Southwestern University"],
     ["National Institute of Homoeopathy", "and National Institute of Homeopathy"],
   ])("%s", (...names) => expect(new Set(names.map(id)).size).toBe(1));
 
   it("keeps different places apart", () => {
     for (const [a, b] of [
       ["York University", "University of York"], ["University of Washington", "Washington University"], ["University of Bern", "Bern University Hospital"],
-      ["University College London", "University of London"], ["Indian Institute of Technology", "Indian Institute of Technology (Indian School of Mines)"],
+      ["University College London", "University of London"], ["Indian Institute of Technology, Dhanbad", "Indian Institute of Technology (Indian School of Mines)"],
       ["Institute for Applied Epistemology and Medical Methodology at the University of Witten/Herdecke", "University of Witten/Herdecke"],
-      ["Regional Research Institute for Homoeopathy", "Central Research Institute for Homoeopathy"],
+      ["Regional Research Institute for Homoeopathy, Jaipur", "Central Research Institute for Homoeopathy, Jaipur"],
+      ["Regional Research Institute for Homoeopathy, Puri", "Regional Research Institute for Homoeopathy, Guwahati"],
+      ["All India Institute of Medical Sciences, Bhopal", "All India Institute of Medical Sciences, Raipur"],
     ]) expect(id(a)).not.toBe(id(b));
+  });
+
+  it("names the city of an institute that has branches, or leaves it out", () => {
+    const name = (raw: string) => parseAffiliation(raw)?.name;
+    expect(name("Department of Clinical Research, Regional Research Institute (Homeopathy), Guwahati, Assam, India")).toBe("Regional Research Institute for Homoeopathy, Guwahati");
+    expect(name("Regional Research Institute (H), Kharghar, Navi Mumbai, Maharashtra, India")).toBe("Regional Research Institute for Homoeopathy, Navi Mumbai");
+    expect(name("Pediatric Surgery, All India Institute of Medical Sciences, Raebareli, IND")).toBe("All India Institute of Medical Sciences, Rae Bareli");
+    expect(name("Government Medical College, Srinagar, Jammu and Kashmir, India")).toBe("Government Medical College, Srinagar");
+    expect(name("Central Research Institute (Homoeopathy), Some Road, India")).toBeUndefined();
+    // Reading a stored name again changes nothing.
+    expect(institution("Regional Research Institute for Homoeopathy, Guwahati", null)).toMatchObject({ id: "regional-research-institute-of-homeopathy-guwahati", name: "Regional Research Institute for Homoeopathy, Guwahati" });
+  });
+
+  it("keeps saints and doctors in the name, and leaves out departments and postcodes", () => {
+    const name = (raw: string) => parseAffiliation(raw)?.name;
+    expect(name("St. George's Hospital, Fort, Mumbai, India")).toBe("St. George's Hospital");
+    expect(name("Pediatric Dentistry, Dr. D. Y. Patil Dental College and Hospital, Pune, IN")).toBe("Dr. D. Y. Patil Dental College and Hospital");
+    expect(name("Neurology Department Cluj County Emergency Clinical Hospital, Cluj, Romania")).toBe("Cluj County Emergency Clinical Hospital");
+    expect(name("Homoeopathic Drug Research Institute Lucknow-226010, Uttar Pradesh, India")).toBe("Homoeopathic Drug Research Institute");
+    expect(name("Alpha Medical College 560012, India")).toBe("Alpha Medical College");
+    expect(name("University College of Conventional Medicine, Bahawalpur")).toBe("University College of Conventional Medicine");
   });
 
   it("leaves out what does not name a place", () => {

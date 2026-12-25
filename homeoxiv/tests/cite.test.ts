@@ -1,15 +1,50 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ama, apa, bibtex, ris } from "../src/lib/cite";
+import type { PaperAuthor } from "../src/lib/types";
 import { fixturePapers } from "./fixtures/papers";
 
-const p = { ...fixturePapers[4], authors: [{ id: "a", name: "Ana María Exemplo", orcid: null, institutionIds: [] }], volume: "3", issue: "2", pages: "1-9", doi: "10.1/a_b" };
-it("formats citations", () => {
-  expect(ama(p)).toBe("Exemplo AM. [Retracted] Retracted: warts and 100% dilution. Fixture Journal. 2022;3(2):1-9. https://doi.org/10.1/a_b");
-  expect(apa(p)).toBe("Exemplo, A. M. (2022). Retracted: warts and 100% dilution [Retracted]. Fixture Journal, 3(2), 1–9. https://doi.org/10.1/a_b");
-  expect(bibtex(p)).toContain("title = {{Retracted: warts and 100\\% dilution}}");
-  expect(bibtex(p)).toContain("author = {Exemplo, Ana María}");
-  expect(bibtex(p)).toContain("pages = {1--9}");
-  expect(ris(p).split("\r\n")[0]).toBe("TY  - JOUR");
-  expect(ris(p)).toContain("N1  - Retracted");
-  expect(ris({ ...p, isRetracted: false })).not.toContain("N1");
+const by = (...names: (string | [string, string | null])[]): PaperAuthor[] => names.map((n) => ({ id: "a", orcid: null, institutionIds: [], ...(Array.isArray(n) ? { name: n[0], family: n[1] } : { name: n }) }));
+const p = { ...fixturePapers[4], authors: by("Ana María Exemplo"), volume: "3", issue: "2", pages: "1-9", doi: "10.1/a_b" };
+const ok = { ...p, isRetracted: false, title: "Does it dilute?" };
+
+describe("citations", () => {
+  it("are formatted in four styles", () => {
+    expect(ama(p)).toBe("Exemplo AM. [Retracted] Retracted: warts and 100% dilution. Fixture Journal. 2022;3(2):1-9. https://doi.org/10.1/a_b");
+    expect(apa(p)).toBe("Exemplo, A. M. (2022). Retracted: warts and 100% dilution [Retracted]. Fixture Journal, 3(2), 1–9. https://doi.org/10.1/a_b");
+    expect(bibtex(p)).toContain("author = {Exemplo, Ana María}");
+    expect(bibtex(p)).toContain("pages = {1--9}");
+    expect(ris(p).split("\r\n")[0]).toBe("TY  - JOUR");
+  });
+  it("say in the title that a paper is retracted, because notes are often dropped on import", () => {
+    expect(bibtex(p)).toContain("title = {{[Retracted] Retracted: warts and 100\\% dilution}}");
+    expect(ris(p)).toContain("TI  - [Retracted] ");
+    expect(ris(p)).toContain("N1  - Retracted");
+    expect(ris(ok)).not.toMatch(/N1|Retracted/);
+  });
+  it("keep surname particles with the surname, from the source or from the name alone", () => {
+    const q = { ...ok, authors: by("Klaus von Ammon", "Robbert van Haselen", ["Cidéli de Paula Coelho", "de Paula Coelho"], "Jens-Otto Andersen", "RK Sample") };
+    expect(ama(q)).toMatch(/^von Ammon K, van Haselen R, de Paula Coelho C, Andersen JO, Sample RK\. /);
+    expect(apa(q)).toMatch(/^von Ammon, K\., van Haselen, R\., de Paula Coelho, C\., Andersen, J\.-O\., & Sample, R\. K\. \(2022\)/);
+    expect(bibtex(q)).toContain("author = {von Ammon, Klaus and van Haselen, Robbert and de Paula Coelho, Cidéli and");
+    expect(ris(q)).toContain("AU  - von Ammon, Klaus");
+  });
+  it("keep a group whole", () => {
+    const q = { ...ok, authors: by("COVID-19 Study Group", ["Sample Collaborators of Alpha", null]) };
+    expect(ama(q)).toMatch(/^COVID-19 Study Group, Sample Collaborators of Alpha\. /);
+    expect(bibtex(q)).toContain("author = {{COVID-19 Study Group} and {Sample Collaborators of Alpha}}");
+    expect(ris(q)).toContain("AU  - COVID-19 Study Group\r\n");
+  });
+  it("put no full stop after a question mark", () => {
+    expect(ama(ok)).toContain("Does it dilute? Fixture Journal. 2022");
+    expect(apa(ok)).toContain("(2022). Does it dilute? Fixture Journal, 3(2)");
+  });
+  it("split the pages for RIS, and complete a shortened last page", () => {
+    const pages = (s: string | null) => ris({ ...ok, pages: s }).split("\r\n").filter((l) => /^[SE]P/.test(l)).map((l) => l.slice(6));
+    expect(pages("1-9")).toEqual(["1", "9"]);
+    expect(pages("123-30")).toEqual(["123", "130"]);
+    expect(pages("S12–S19")).toEqual(["S12", "S19"]);
+    expect(pages("e101")).toEqual(["e101"]);
+    expect(pages("12-5, 19")).toEqual(["12-5, 19"]);
+    expect(pages(null)).toEqual([]);
+  });
 });

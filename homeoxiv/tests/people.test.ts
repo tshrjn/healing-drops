@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { normalizeAuthors } from "../src/lib/ingest/europepmc";
-import { directory, resolveAuthors, sameName } from "../src/lib/people";
+import { compatible, nameKey, splitName } from "../src/lib/names";
+import { directory, maybeSame, nameSearch, resolveAuthors, sameName } from "../src/lib/people";
 import { fixturePapers } from "./fixtures/papers";
 
 type A = [name: string, orcid: string | null, place: string | null];
@@ -31,6 +32,40 @@ describe("same-name authors", () => {
     expect(new Set(idsOf("Sam Lee", [at("J", paper("1", 2020, ["Sam Lee", null, null])), at("K", paper("2", 2021, ["Sam Lee", null, null]))])).size).toBe(2);
     expect(new Set(idsOf("Sam Lee", [at("J", paper("1", 2020, ["Sam Lee", null, "Alpha University"])), at("J", paper("2", 2021, ["Sam Lee", null, "Beta University"])), at("J", paper("3", 2022, ["Sam Lee", null, null]))])).size).toBe(3);
     expect(new Set(idsOf("S Lee", [at("J", paper("1", 2020, ["S Lee", null, null])), at("J", paper("2", 2021, ["S Lee", null, null]))])).size).toBe(2);
+  });
+});
+
+describe("different spellings of one name", () => {
+  const fits = (a: string, b: string) => compatible(nameKey({ name: a }), nameKey({ name: b }));
+  it("knows which names can be one person", () => {
+    for (const [a, b] of [["Raj K Sample", "Raj Kumar Sample"], ["Rajkumar Sample", "Raj K Sample"], ["R K Sample", "Raj Kumar Sample"], ["E Sample", "Edzard Sample"], ["Corina Güthlin", "Corina Guethlin"], ["Klaus von Ammon", "K Von Ammon"], ["Susanne Ulbrich-Zürni", "Susanne Ulbrich Zuerni"], ["Ana Paula Ribeiro Rosa", "Ana P R Rosa"]]) expect(fits(a, b), `${a} / ${b}`).toBe(true);
+    for (const [a, b] of [["Raj Sample", "Ram Sample"], ["Raj K Sample", "Raj P Sample"], ["Raj Sample", "Raj Exemplo"], ["E Jones", "Elaine Weatherley-Jones"], ["Claudia M Witt", "Claudia Becker-Witt"], ["Sample Study Group", "S Group"]]) expect(fits(a, b), `${a} / ${b}`).toBe(false);
+  });
+  it("takes the surname the source gives, and never cuts a group in two", () => {
+    expect(splitName({ name: "Ana de Oliveira Souza", family: "de Oliveira Souza" })).toMatchObject({ given: "Ana", family: "de Oliveira Souza" });
+    expect(splitName({ name: "Mieke van der Sample" })).toMatchObject({ given: "Mieke", family: "van der Sample" });
+    expect(splitName({ name: "COVID-19 Study Group" })).toEqual({ given: "", family: "COVID-19 Study Group", group: true });
+  });
+  it("joins them on an institution or two co-authors, but not on one co-author", () => {
+    const X: A = ["Kit Roe", null, null], Y: A = ["Lou Poe", null, null];
+    const ids = (a: A, b: A, ...shared: A[]) => new Set(resolveAuthors([paper("1", 2020, a, ...shared), paper("2", 2021, b, ...shared)]).map((p) => p.authors[0].id)).size;
+    expect(ids(["Raj K Sample", null, "Alpha University"], ["Raj Kumar Sample", null, "Alpha University"])).toBe(1);
+    expect(ids(["E Sample", null, null], ["Edzard Sample", null, null], X, Y)).toBe(1);
+    expect(ids(["E Sample", null, null], ["Edzard Sample", null, null], X)).toBe(2);
+    expect(ids(["E Sample", O, null], ["Edzard Sample", O2, null], X, Y)).toBe(2);
+  });
+  it("leaves a short name alone when it would fit two people, or when the shared place is one of many branches", () => {
+    const at = "Alpha University";
+    expect(new Set(resolveAuthors([paper("1", 2020, ["R Sample", null, at]), paper("2", 2021, ["Raj Sample", null, at]), paper("3", 2022, ["Ravi Sample", null, at])]).map((p) => p.authors[0].id)).size).toBe(3);
+    const branch = "Regional Research Institute (H), India";
+    expect(new Set(resolveAuthors([paper("1", 2020, ["R K Sample", null, branch]), paper("2", 2021, ["Raj K Sample", null, branch])]).map((p) => p.authors[0].id)).size).toBe(2);
+  });
+  it("lists who else could be the same person", () => {
+    const all = [...directory(resolveAuthors([paper("1", 2020, ["Corina Güthlin", null, "Alpha University"]), paper("2", 2021, ["C Guethlin", null, "Beta University"]), paper("3", 2022, ["Carl Güthlin", null, "Gamma University"])])).authors.values()];
+    expect(maybeSame(all[0], all).map((a) => a.name)).toEqual(["C Guethlin"]);
+    expect(maybeSame(all[1], all).map((a) => a.name)).toEqual(["Corina Güthlin", "Carl Güthlin"]);
+    expect(nameSearch("Corina Güthlin")).toBe("corina guthlin");
+    expect(nameSearch("C Guethlin")).toBe("c guethlin c guthlin");
   });
 });
 

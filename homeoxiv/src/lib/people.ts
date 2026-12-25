@@ -1,4 +1,5 @@
 import { joinInstitutions } from "./institutions";
+import { compatible, fold, nameKey, type NameKey } from "./names";
 import { slug } from "./text";
 import type { Paper } from "./types";
 
@@ -45,58 +46,104 @@ function repairByline(papers: Paper[]): Paper[] {
   });
 }
 
+type Rec = { paper: string; journal: string; name: string; key: NameKey; orcid: string | null; date: string; places: Set<string>; exact: Set<string>; people: Set<string> };
+type Group = { recs: Rec[]; orcid: string | null; keys: NameKey[]; papers: Set<string>; places: Set<string>; exact: Set<string>; people: Set<string> };
+const overlap = (a: Set<string>, b: Set<string>) => { let n = 0; for (const x of a) if (b.has(x)) n++; return n; };
+const spelled = (k: NameKey) => k.given.join(" ");
+
 /**
- * Works out which records with the same name are the same person.
+ * Works out which records are the same person. Only names with the same surname and first initial are compared, and only
+ * when the rest fits: "R K", "Raj K" and "Raj Kumar" can be one person.
  *
- * Two records are joined only when they share an ORCID, an institution or a co-author. Editorials and letters often print
- * no affiliation, so those are also joined within one journal, unless the journal has two possible people of that name.
- * A matching name alone is never enough, and two different ORCIDs are never joined. Everyone else gets a page of their
- * own, so work is not credited to the wrong person. The cost is that some people are split across pages, and the author
- * page says so.
+ * Two records are joined when they share an ORCID, an institution or two co-authors. For the same name written out in full,
+ * one co-author is enough. Editorials and letters often print no affiliation, so those are also joined within one journal,
+ * but only for a full name that no second person in that journal has.
+ *
+ * A name alone is never enough. Two ORCIDs are never joined, nor two authors of one paper, nor a short name that would fit
+ * two different people. Where many people share a surname and initial, a short name needs two kinds of link. Everyone else
+ * keeps a page of their own, so work is not credited to the wrong person, and the page lists who may be the same.
  */
 export function resolveAuthors(input: Paper[]): Paper[] {
   const papers = repairByline(joinInstitutions(input)); // a shared institution is evidence, so its spellings are joined first
-  type Rec = { paper: string; journal: string; placed: boolean; orcid: string | null; date: string; keys: string[]; group: number };
-  const byName = new Map<string, Rec[]>();
-  const at = (paper: string, name: string) => `${paper} ${name}`;
-  const recs = new Map<string, Rec>();
-  for (const p of papers) {
-    const names = p.authors.map((a) => slug(a.name));
-    p.authors.forEach((a, i) => {
-      const keys = [...a.institutionIds.map((x) => `i:${x}`), ...names.filter((n) => n !== names[i]).map((n) => `c:${n}`), ...(a.orcid ? [`o:${a.orcid}`] : [])];
-      const list = byName.get(names[i]) ?? byName.set(names[i], []).get(names[i])!;
-      const rec: Rec = { paper: p.id, journal: p.journal, placed: a.institutionIds.length > 0, orcid: a.orcid, date: p.publishedAt, keys, group: list.length };
-      list.push(rec);
-      recs.set(at(p.id, a.id), rec);
+  const blocks = new Map<string, Rec[]>();
+  const recs = papers.map((p) => {
+    const keys = p.authors.map(nameKey);
+    return p.authors.map((a, i) => {
+      const others = keys.filter((k) => k.block !== keys[i].block);
+      const rec: Rec = { paper: p.id, journal: p.journal, name: a.name, key: keys[i], orcid: a.orcid, date: p.publishedAt, places: new Set(a.institutionIds), exact: new Set(others.map((k) => `${k.block} ${spelled(k)}`)), people: new Set(others.map((k) => k.block)) };
+      (blocks.get(rec.key.block) ?? blocks.set(rec.key.block, []).get(rec.key.block)!).push(rec);
+      return rec;
     });
-  }
+  });
   const ids = new Map<Rec, { id: string; orcid: string | null }>();
-  for (const [name, list] of byName) {
-    const orcids = new Map(list.map((r) => [r.group, r.orcid]));
-    const join = (a: number, b: number) => {
-      const x = orcids.get(a), y = orcids.get(b);
-      if (a === b || (x && y && x !== y)) return;
-      for (const r of list) if (r.group === b) r.group = a;
-      orcids.set(a, x ?? y ?? null);
-    };
-    // ORCID first, so a weaker link can never pull a record towards the wrong ORCID holder.
-    for (const prefix of ["o:", "i:", "c:"]) {
-      const seen = new Map<string, Rec>();
-      for (const r of list) for (const k of r.keys) if (k.startsWith(prefix)) { const s = seen.get(k); if (s) join(s.group, r.group); else seen.set(k, r); }
+  for (const list of blocks.values()) for (const g of joinBlock(list)) {
+    const first = [...g.recs].sort((x, y) => x.date.localeCompare(y.date) || x.paper.localeCompare(y.paper))[0];
+    for (const r of g.recs) ids.set(r, { id: g.orcid ?? `${slug(first.name)}-${first.paper.toLowerCase()}`, orcid: g.orcid });
+  }
+  return papers.map((p, n) => ({ ...p, authors: p.authors.map((a, i) => ({ ...a, ...ids.get(recs[n][i])! })) }));
+}
+
+function joinBlock(list: Rec[]): Group[] {
+  let groups: Group[] = list.map((r) => ({ recs: [r], orcid: r.orcid, keys: [r.key], papers: new Set([r.paper]), places: r.places, exact: r.exact, people: r.people }));
+  if (groups.length < 2) return groups;
+  const names = [...new Map(list.map((r) => [spelled(r.key), r.key])).values()];
+  const firsts = new Set(names.filter((k) => k.full).map((k) => k.given[0]));
+  const crowded = firsts.size > 2;
+  // An ORCID vouches for every spelling on its own papers, so another record only has to fit one of them.
+  const suits = (a: Group, b: Group): boolean => (b.orcid ? a.keys.every((x) => b.keys.some((y) => compatible(x, y))) : a.orcid ? suits(b, a) : a.keys.every((x) => b.keys.every((y) => compatible(x, y))));
+  const fits = (a: Group, b: Group) => !(a.orcid && b.orcid && a.orcid !== b.orcid) && !overlap(a.papers, b.papers) && suits(a, b);
+  const merge = (a: Group, b: Group) => {
+    const both = (k: "papers" | "places" | "exact" | "people") => new Set([...a[k], ...b[k]]);
+    const keys = [...new Map([...a.keys, ...b.keys].map((k) => [spelled(k), k])).values()];
+    const g: Group = { recs: [...a.recs, ...b.recs], orcid: a.orcid ?? b.orcid, keys, papers: both("papers"), places: both("places"), exact: both("exact"), people: both("people") };
+    groups = [...groups.filter((x) => x !== a && x !== b), g];
+  };
+  /** 0 means no link. Higher links are made first, so a weak one can never pull a record away from a strong one. */
+  const link = (a: Group, b: Group): number => {
+    if (!fits(a, b)) return 0;
+    const same = a.keys.filter((x) => b.keys.some((y) => spelled(x) === spelled(y)));
+    const place = overlap(a.places, b.places), people = overlap(a.people, b.people);
+    if (same.length && (same.some((k) => k.full) || !crowded)) return place || overlap(a.exact, b.exact) ? 100 + place + people : 0;
+    const short = [a, b].some((g) => g.keys.every((k) => !k.full));
+    const enough = short && crowded ? (place && people) || people > 2 : place || people > 1;
+    return enough ? 1 + place + people : 0;
+  };
+  for (const a of [...groups]) if (a.orcid) for (const b of groups.filter((g) => g !== a && g.orcid === a.orcid)) { const now = groups.find((g) => g.recs.includes(a.recs[0]))!; if (now !== b) merge(now, b); }
+  for (;;) {
+    let best: { a: Group; b: Group; n: number } | null = null;
+    const links = new Map<Group, Group[]>();
+    for (let i = 0; i < groups.length; i++) for (let j = i + 1; j < groups.length; j++) {
+      const [a, b] = [groups[i], groups[j]], n = link(a, b);
+      if (!n) continue;
+      links.set(a, [...(links.get(a) ?? []), b]); links.set(b, [...(links.get(b) ?? []), a]);
     }
-    if (name.split("-")[0].length > 2) for (const journal of new Set(list.map((r) => r.journal))) {
-      const here = new Set(list.filter((r) => r.journal === journal).map((r) => r.group));
-      const known = [...here].filter((g) => orcids.get(g) || list.some((r) => r.group === g && r.placed)), loose = [...here].filter((g) => !known.includes(g));
-      if (known.length < 2) for (const g of loose) join(known[0] ?? loose[0], g);
-    }
-    for (const r of list) {
-      const orcid = orcids.get(r.group) ?? null;
-      const first = list.filter((x) => x.group === r.group).sort((x, y) => x.date.localeCompare(y.date) || x.paper.localeCompare(y.paper))[0];
-      ids.set(r, { id: orcid ?? `${name}-${first.paper.toLowerCase()}`, orcid });
+    const seen = new Set<Group>();
+    for (const [a, near] of links) { seen.add(a); for (const b of near) if (!seen.has(b)) {
+      const n = link(a, b);
+      // "R Sample" linked to both Raj and Ravi Sample could be either, so it joins neither. A written-out name goes with its strongest link.
+      const unsure = n < 100 && [[a, b], [b, a]].some(([x, y]) => links.get(x)!.some((z) => z !== y && !suits(z, y) && (x.keys.every((k) => !k.full) || link(x, z) >= n)));
+      if (!unsure && n > (best?.n ?? 0)) best = { a, b, n };
+    } }
+    if (!best) break;
+    merge(best.a, best.b);
+  }
+  // Within one journal, for the same full name.
+  for (const name of names.filter((k) => k.full).map(spelled)) for (const journal of new Set(list.map((r) => r.journal))) {
+    const here = groups.filter((g) => g.recs.some((r) => r.journal === journal && spelled(r.key) === name));
+    const known = here.filter((g) => g.orcid || g.places.size);
+    if (known.length < 2) for (const g of here) {
+      const into = groups.find((x) => x.recs.includes((known[0] ?? here[0]).recs[0]))!;
+      if (into !== g && groups.includes(g) && fits(into, g)) merge(into, g);
     }
   }
-  return papers.map((p) => ({ ...p, authors: p.authors.map((a) => ({ ...a, ...ids.get(recs.get(at(p.id, a.id))!)! })) }));
+  return groups;
 }
+
+/** Others whose name fits but whom nothing else links, so a reader can judge. */
+export const maybeSame = (a: AuthorEntry, among: AuthorEntry[]): AuthorEntry[] => {
+  const key = nameKey(a);
+  return among.filter((x) => { const k = nameKey(x); return x.id !== a.id && compatible(key, k) && (!(x.orcid && a.orcid) || (k.full && spelled(k) === spelled(key))); });
+};
 
 /** Old id to new id, for everyone whose id differs between two versions of the catalogue. The earliest paper decides. */
 export function renamedAuthors(before: Paper[], after: Paper[]): Map<string, string> {
@@ -128,10 +175,14 @@ export function directory(papers: Paper[]) {
       e.country ??= i.country;
     }
   }
-  // Shown under the name most papers print, or the fullest of them.
-  for (const [id, printed] of names) authors.get(id)!.name = [...printed].sort((x, y) => y[1] - x[1] || y[0].length - x[0].length)[0][0];
+  // Shown under the name most papers print, or the fullest of them, but not under initials when a first name is known.
+  const full = (name: string) => Number(nameKey({ name }).full);
+  for (const [id, printed] of names) authors.get(id)!.name = [...printed].sort((x, y) => full(y[0]) - full(x[0]) || y[1] - x[1] || y[0].length - x[0].length)[0][0];
   return { authors, institutions };
 }
+
+/** What a name is found by: as printed, and with "oe" as "o", so "Guethlin" is found by "Güthlin". */
+export const nameSearch = (name: string) => [...new Set([searchable(name), fold(name)])].join(" ");
 
 /** Lower case, no accents, and one spelling for homeopathy, homoeopathy and homœopathy. */
 export function searchable(s: string): string {
