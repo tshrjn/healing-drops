@@ -8,8 +8,8 @@ export const feedPath = (path: string) => `${path === "/" ? "" : path}/feed.xml`
 export const feedOf = (path: string, title: string) => ({ types: { "application/rss+xml": [{ url: feedPath(path), title }] } });
 /** "Lancet (London, England)" as "Lancet", for lists. The index adds the place or a subtitle to tell namesakes apart. */
 export const shortJournal = (name: string) => name.replace(/\s*\(.*$/, "").replace(/\s*[:=]\s.*$/, "") || name;
-/** Route params arrive percent-encoded. A malformed one is simply not found. */
-export const param = (s: string) => { try { return decodeURIComponent(s); } catch { return ""; } };
+/** Route params arrive percent-encoded. A malformed one, or one with a null byte, is simply not found. */
+export const param = (s: string) => { try { const v = decodeURIComponent(s); return v.includes("\0") ? "" : v; } catch { return ""; } };
 export const paperHref = (id: string) => `/paper/${encodeURIComponent(id)}`;
 export const doiHref = (doi: string) => `https://doi.org/${doi}`;
 /** Opens the page of the discussion that holds this comment, and scrolls to it. */

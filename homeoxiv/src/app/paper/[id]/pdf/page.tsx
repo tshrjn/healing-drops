@@ -49,7 +49,7 @@ export default async function PdfPage({ params, searchParams }: Props) {
       <Panels start={note ? "notes" : at.focus || at.page > 1 ? "discussion" : "summary"} front={from ? "pdf" : note ? "notes" : at.focus || at.page > 1 ? "discussion" : "pdf"} count={discussion.count} noteCount={notes.length}
         pdf={<PdfReader src={`/api/pdf/${encodeURIComponent(p.id)}`} file={p.pdfUrl} name={`${citeKey(p)}.pdf`} start={from ? { page: from.page, quote: from.quote, nth: "nth" in from ? from.nth : 0 } : null} marks={marks} notes={notes} />}
         summary={<SummaryBlock paper={p} />} notes={me ? <Notes paperId={p.id} notes={notes} inPdf /> : null}
-        discussion={<Discussion paperId={p.id} thread={discussion} viewer={{ open: accountsOpen, signedIn: !!me, isAdmin: !!me?.isAdmin }} inPdf />} />
+        discussion={<Discussion paperId={p.id} thread={discussion} viewer={{ open: accountsOpen, signedIn: !!me, isAdmin: !!me?.isAdmin, suspended: me?.suspended }} inPdf />} />
       </div>
       {accountsOpen && <ReadingTools paperId={p.id} notes={notes} signedIn={!!me} />}
     </QuotingProvider>

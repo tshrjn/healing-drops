@@ -20,6 +20,7 @@ export const voteComment = send<Id & { on: boolean }>("vote-comment");
 export const reportComment = send<Id & { reason: string }>("report-comment");
 export const hideComment = send<Id & { hidden: boolean }>("hide-comment");
 export const dismissReports = send<Id>("dismiss-reports");
+export const suspend = send<Id & { on: boolean }>("suspend");
 export const markRead = send<Record<string, never>>("mark-read");
 export const rename = send<{ name: string }>("rename");
 export const eraseMe = send<Record<string, never>>("erase-me");

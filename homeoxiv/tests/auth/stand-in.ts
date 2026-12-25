@@ -25,7 +25,7 @@ export async function standIn({ port = 0, site, confirm = true }: { port?: numbe
     advanced: { cookiePrefix: "neon-auth", useSecureCookies: true },
     rateLimit: { enabled: false },
     emailAndPassword: { enabled: true, requireEmailVerification: confirm, sendResetPassword: async ({ user, url }) => void mail.push({ to: user.email, kind: "reset", url }) },
-    emailVerification: { autoSignInAfterVerification: true },
+    emailVerification: { autoSignInAfterVerification: true, sendOnSignIn: true },
     user: { deleteUser: { enabled: true } },
     plugins: [emailOTP({ overrideDefaultEmailVerification: true, sendVerificationOnSignUp: confirm, sendVerificationOTP: async ({ email, otp, type }) => void mail.push({ to: email, kind: type, code: otp }) })],
   });

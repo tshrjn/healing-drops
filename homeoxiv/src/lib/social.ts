@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db";
 import { actionUsage, chatUsage, comments, commentVotes, follows, notifications, papers, reports, stars, users } from "../db/schema";
 import type { Follows } from "./catalog/types";
@@ -20,8 +20,8 @@ export type FollowKind = keyof Follows;
 export const EDIT_MINUTES = 15;
 const PER_MINUTE = 5;
 /** How often one reader can do each of these in a day. Far above real use, and low enough that one account cannot flood the site. */
-export const DAILY = { star: 200, follow: 200, comment: 50, note: 500, report: 20, rename: 5 };
-const OVER: Record<keyof typeof DAILY, string> = { star: "starred", follow: "followed", comment: "commented", note: "saved highlights and notes", report: "reported", rename: "changed your name" };
+export const DAILY = { star: 200, follow: 200, comment: 50, edit: 100, vote: 300, note: 500, report: 20, rename: 5 };
+const OVER: Record<keyof typeof DAILY, string> = { star: "starred", follow: "followed", comment: "commented", edit: "edited comments", vote: "marked comments as helpful", note: "saved highlights and notes", report: "reported", rename: "changed your name" };
 
 /** Counts one action against today's limit, in the same transaction as the action itself. */
 export async function spend(tx: Pick<Db, "insert">, userId: string, action: keyof typeof DAILY) {
@@ -41,6 +41,7 @@ const recountStars = (tx: Tx, ids: string[]) => tx.update(papers).set({ starCoun
 const recountComments = (tx: Tx, ids: string[]) => tx.update(papers).set({ commentCount: sql`(select count(*) from comments c where c.paper_id = ${papers}.id and c.deleted_at is null and c.hidden_at is null)` }).where(inArray(papers.id, ids));
 const recountCommentVotes = (tx: Tx, ids: string[]) => tx.update(comments).set({ voteCount: sql`(select count(*) from comment_votes v where v.comment_id = ${comments}.id)` }).where(inArray(comments.id, ids));
 
+export const SUSPENDED = "A moderator has suspended this account, so it cannot star, follow or comment. You can still read everything and delete your data.";
 export const NO_PAPER = "That paper is not in the catalogue.";
 
 /** A handle nobody has. One made from "Reader" always has an ending. */
@@ -144,15 +145,16 @@ export type ThreadComment = {
   removed: "deleted" | "hidden" | null; author: { name: string; handle: string; imageUrl: string | null; /** Named in ADMIN_USER_IDS. */ staff: boolean } | null; mine: boolean; voted: boolean;
 };
 export type PdfMark = { id: string; page: number; quote: string };
-export type Thread = { items: ThreadComment[]; count: number; page: number; pages: number };
+export type ThreadOrder = "oldest" | "newest" | "helpful";
+export type Thread = { items: ThreadComment[]; count: number; page: number; pages: number; order: ThreadOrder };
 export const THREAD_PAGE = 50, MAX_DEPTH = 5;
 
 type Row = { id: string; parentId: string | null; votes: number; removed: boolean };
 /**
- * Puts comments in reading order with their depth: the most helpful first, each followed by its replies in time order. Replies nested
- * deeper than MAX_DEPTH sit at that depth. It never calls itself, so a chain of any length is safe.
+ * Puts comments in reading order with their depth: the oldest first unless asked otherwise, each followed by its replies in time order.
+ * Replies nested deeper than MAX_DEPTH sit at that depth. It never calls itself, so a chain of any length is safe.
  */
-export function readingOrder(rows: Row[]): { id: string; parentId: string | null; depth: number }[] {
+export function readingOrder(rows: Row[], by: ThreadOrder = "oldest"): { id: string; parentId: string | null; depth: number }[] {
   const byId = new Map(rows.map((r) => [r.id, r]));
   // A removed comment is kept only while something still replies to it.
   const needed = new Set<string>();
@@ -160,7 +162,9 @@ export function readingOrder(rows: Row[]): { id: string; parentId: string | null
   const replies = new Map<string | null, Row[]>();
   for (const r of rows) if (needed.has(r.id)) { const k = r.parentId && byId.has(r.parentId) ? r.parentId : null; replies.get(k)?.push(r) ?? replies.set(k, [r]); }
   // The rows arrive oldest first, and sorting keeps that order between equals.
-  const todo = (replies.get(null) ?? []).sort((x, y) => y.votes - x.votes).map((r) => ({ r, depth: 0 })).reverse();
+  const tops = replies.get(null) ?? [];
+  if (by === "helpful") tops.sort((x, y) => y.votes - x.votes);
+  const todo = (by === "newest" ? tops : tops.reverse()).map((r) => ({ r, depth: 0 }));
   const out: { id: string; parentId: string | null; depth: number }[] = [];
   for (let next = todo.pop(); next; next = todo.pop()) {
     out.push({ id: next.r.id, parentId: next.r.parentId, depth: Math.min(next.depth, MAX_DEPTH) });
@@ -170,15 +174,15 @@ export function readingOrder(rows: Row[]): { id: string; parentId: string | null
 }
 
 /** One page of a discussion. `focus` picks the page that holds that comment. */
-export async function thread(db: Db, paperId: string, viewerId: string | null, at: { page?: number; focus?: string } = {}): Promise<Thread> {
+export async function thread(db: Db, paperId: string, viewerId: string | null, at: { page?: number; focus?: string; order?: ThreadOrder } = {}): Promise<Thread> {
   const rows = await db.select({ id: comments.id, parentId: comments.parentId, votes: comments.voteCount, removed: sql<boolean>`(${comments.deletedAt} is not null or ${comments.hiddenAt} is not null)` })
     .from(comments).where(eq(comments.paperId, paperId)).orderBy(asc(comments.createdAt), asc(comments.id));
-  const order = readingOrder(rows), pages = Math.max(1, Math.ceil(order.length / THREAD_PAGE));
+  const by = at.order ?? "oldest", order = readingOrder(rows, by), pages = Math.max(1, Math.ceil(order.length / THREAD_PAGE));
   const found = at.focus ? order.findIndex((o) => o.id === at.focus) : -1;
   const page = Math.min(pages, Math.max(1, found >= 0 ? Math.floor(found / THREAD_PAGE) + 1 : at.page ?? 1));
   const shown = order.slice((page - 1) * THREAD_PAGE, page * THREAD_PAGE), ids = shown.map((o) => o.id);
   const count = rows.filter((r) => !r.removed).length;
-  if (!ids.length) return { items: [], count, page, pages };
+  if (!ids.length) return { items: [], count, page, pages, order: by };
   const parents = shown.flatMap((o) => o.parentId ?? []);
   const [full, votes, names, [paper]] = await Promise.all([
     db.select({ c: comments, u: users }).from(comments).leftJoin(users, eq(users.id, comments.userId)).where(inArray(comments.id, ids)),
@@ -198,7 +202,7 @@ export async function thread(db: Db, paperId: string, viewerId: string | null, a
       author: u && !removed ? { name: u.name, handle: u.handle, imageUrl: u.imageUrl, staff: adminIds.has(u.id) } : null, mine: !!viewerId && c.userId === viewerId, voted: mine.has(id),
     }];
   });
-  return { items, count, page, pages };
+  return { items, count, page, pages, order: by };
 }
 
 /** Where readers commented in the PDF, on every page of the discussion. */
@@ -225,7 +229,8 @@ export async function addComment(db: Db, userId: string, input: { paperId: strin
   const about = input.parentId ? { anchor: null, quote: null, page: null } : quoteFrom(paper.data, input);
   return db.transaction(async (tx) => {
     // Locking the writer's row makes the limit hold when several requests arrive at once.
-    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("update");
+    const [who] = await tx.select({ suspendedAt: users.suspendedAt }).from(users).where(eq(users.id, userId)).for("update");
+    if (who?.suspendedAt) throw new UserError(SUSPENDED, 403);
     const [{ n }] = await tx.select({ n: count() }).from(comments).where(and(eq(comments.userId, userId), gt(comments.createdAt, sql`now() - interval '1 minute'`)));
     if (n >= PER_MINUTE) throw new UserError("You are commenting quickly. Wait a minute, then try again.", 429);
     await spend(tx, userId, "comment");
@@ -246,9 +251,14 @@ export async function addComment(db: Db, userId: string, input: { paperId: strin
 export async function editComment(db: Db, userId: string, id: string, body: string) {
   const text = body.trim();
   if (!text || text.length > 5000) throw new UserError("Comments need between 1 and 5,000 characters.");
-  const done = await db.update(comments).set({ body: text, editedAt: new Date() })
-    .where(and(eq(comments.id, id), eq(comments.userId, userId), isNull(comments.deletedAt), isNull(comments.hiddenAt), gt(comments.createdAt, sql`now() - make_interval(mins => ${EDIT_MINUTES}::int)`))).returning({ id: comments.id });
-  if (!done.length) await refuse(db, userId, id, `Comments can be edited for ${EDIT_MINUTES} minutes after posting.`);
+  await db.transaction(async (tx) => {
+    // A report takes the same lock, so what it kept is what the moderator will find on the page.
+    const [c] = await tx.select({ id: comments.id }).from(comments).where(and(eq(comments.id, id), eq(comments.userId, userId), isNull(comments.deletedAt), isNull(comments.hiddenAt), gt(comments.createdAt, sql`now() - make_interval(mins => ${EDIT_MINUTES}::int)`))).for("no key update");
+    if (!c) return refuse(tx, userId, id, `Comments can be edited for ${EDIT_MINUTES} minutes after posting.`);
+    if ((await tx.select({ id: reports.commentId }).from(reports).where(eq(reports.commentId, id)).limit(1)).length) throw new UserError("This comment was reported, so it cannot be changed until a moderator has looked at it. You can still delete it.", 409);
+    await spend(tx, userId, "edit");
+    await tx.update(comments).set({ body: text, editedAt: new Date() }).where(eq(comments.id, id));
+  });
 }
 
 /** Explains why a write matched nothing: the comment is gone, or it is someone else's. */
@@ -258,7 +268,7 @@ async function refuse(db: Pick<Db, "select">, userId: string, id: string, otherw
   throw c.userId === userId ? new UserError(otherwise, 403) : new UserError("Only the person who wrote a comment can change it.", 403);
 }
 
-/** Removes the text for good, not just from view. */
+/** Removes the text for good, not just from view. A copy stays with an open report until a moderator closes it. */
 export async function deleteComment(db: Db, userId: string, id: string) {
   await db.transaction(async (tx) => {
     const [target] = await tx.select({ paperId: comments.paperId }).from(comments).where(eq(comments.id, id));
@@ -284,7 +294,7 @@ export async function hideComment(db: Db, id: string, hidden: boolean) {
 }
 
 export async function hiddenComments(db: Db) {
-  return db.select({ id: comments.id, paperId: comments.paperId, body: comments.body, author: users.name }).from(comments).leftJoin(users, eq(users.id, comments.userId))
+  return db.select({ id: comments.id, paperId: comments.paperId, body: comments.body, author: users.name, authorId: comments.userId, suspended: sql<boolean>`${users.suspendedAt} is not null` }).from(comments).leftJoin(users, eq(users.id, comments.userId))
     .where(and(isNotNull(comments.hiddenAt), isNull(comments.deletedAt))).orderBy(desc(comments.hiddenAt)).limit(100);
 }
 
@@ -293,6 +303,7 @@ export async function setCommentVote(db: Db, userId: string, id: string, on: boo
     const [c] = await tx.select().from(comments).where(and(eq(comments.id, id), isNull(comments.deletedAt), isNull(comments.hiddenAt))).for("no key update");
     if (!c) throw new UserError("That comment is no longer there.", 404);
     if (c.userId === userId) throw new UserError("You cannot mark your own comment as helpful.", 403);
+    if (on) await spend(tx, userId, "vote");
     if (on) await tx.insert(commentVotes).values({ userId, commentId: id }).onConflictDoNothing();
     else await tx.delete(commentVotes).where(and(eq(commentVotes.userId, userId), eq(commentVotes.commentId, id)));
     await recountCommentVotes(tx, [id]);
@@ -300,42 +311,75 @@ export async function setCommentVote(db: Db, userId: string, id: string, on: boo
 }
 
 export async function reportComment(db: Db, userId: string, id: string, reason: string) {
-  const [c] = await db.select({ id: comments.id }).from(comments).where(and(eq(comments.id, id), isNull(comments.deletedAt), isNull(comments.hiddenAt)));
-  if (!c) throw new UserError("That comment is no longer there.", 404);
-  await db.transaction(async (tx) => { await spend(tx, userId, "report"); await tx.insert(reports).values({ userId, commentId: id, reason: reason.trim().slice(0, 500) || "No reason given" }).onConflictDoNothing(); });
+  await db.transaction(async (tx) => {
+    const [c] = await tx.select({ body: comments.body, quote: comments.quote }).from(comments).where(and(eq(comments.id, id), isNull(comments.deletedAt), isNull(comments.hiddenAt))).for("no key update");
+    if (!c) throw new UserError("That comment is no longer there.", 404);
+    await spend(tx, userId, "report");
+    await tx.insert(reports).values({ userId, commentId: id, reason: reason.trim().slice(0, 500) || "No reason given", ...c }).onConflictDoNothing();
+  });
 }
 
-/** Reports of unsafe advice come first, because a reader could act on it. */
+/**
+ * What is still waiting for a moderator, with the text as it was when it was reported. That text is here even if the writer has
+ * deleted the comment since. Reports of unsafe advice come first, because a reader could act on it.
+ */
 export async function openReports(db: Db) {
-  return db.select({ commentId: comments.id, paperId: comments.paperId, body: comments.body, author: users.name, n: count(), reasons: sql<string[]>`array_agg(${reports.reason})` })
+  const kept = <T,>(col: SQL) => sql<T>`(array_agg(${col} order by ${reports.createdAt}))[1]`;
+  return db.select({ commentId: comments.id, paperId: comments.paperId, body: kept<string>(sql`coalesce(${reports.body}, ${comments.body})`), quote: kept<string | null>(sql`${reports.quote}`), gone: sql<boolean>`${comments.deletedAt} is not null`, authorId: comments.userId, author: users.name, handle: users.handle, n: count(), reasons: sql<string[]>`array_agg(${reports.reason} order by ${reports.createdAt})` })
     .from(reports).innerJoin(comments, eq(comments.id, reports.commentId)).leftJoin(users, eq(users.id, comments.userId))
-    .where(and(isNull(comments.deletedAt), isNull(comments.hiddenAt))).groupBy(comments.id, users.name).orderBy(desc(sql`bool_or(${reports.reason} like ${`${UNSAFE}%`})`), desc(count())).limit(100);
+    .groupBy(comments.id, users.id).orderBy(desc(sql`bool_or(${reports.reason} like ${`${UNSAFE}%`})`), desc(count()), asc(sql`min(${reports.createdAt})`)).limit(100);
 }
+
+/** Stops an account from changing anything here, and takes its comments out of view. Reports about them are closed. */
+export async function suspend(db: Db, id: string): Promise<void> {
+  if (adminIds.has(id)) throw new UserError("Staff accounts cannot be suspended here. Take the id out of ADMIN_USER_IDS first.", 403);
+  await db.transaction(async (tx) => {
+    // Same order as addComment: the account first, then the papers. A comment being posted lands before this or is refused after it.
+    const [who] = await tx.update(users).set({ suspendedAt: sql`coalesce(${users.suspendedAt}, now())` }).where(eq(users.id, id)).returning({ id: users.id });
+    if (!who) throw new UserError("That account is no longer there.", 404);
+    const wrote = await tx.select({ id: comments.id, paperId: comments.paperId }).from(comments).where(eq(comments.userId, id));
+    if (!wrote.length) return;
+    const on = [...new Set(wrote.map((r) => r.paperId))];
+    await lockPapers(tx, on);
+    await tx.update(comments).set({ hiddenAt: new Date() }).where(and(eq(comments.userId, id), isNull(comments.hiddenAt), isNull(comments.deletedAt)));
+    await tx.delete(reports).where(inArray(reports.commentId, wrote.map((r) => r.id)));
+    await recountComments(tx, on);
+  });
+}
+/** Lets the account take part again. Its comments stay hidden until a moderator shows them one by one. */
+export async function restore(db: Db, id: string): Promise<void> {
+  if (!(await db.update(users).set({ suspendedAt: null }).where(eq(users.id, id)).returning({ id: users.id })).length) throw new UserError("That account is no longer there.", 404);
+}
+export const suspendedAccounts = (db: Db) => db.select({ id: users.id, name: users.name, handle: users.handle, since: users.suspendedAt }).from(users).where(isNotNull(users.suspendedAt)).orderBy(desc(users.suspendedAt)).limit(100);
 
 export async function dismissReports(db: Db, commentId: string) {
   await db.delete(reports).where(eq(reports.commentId, commentId));
 }
 
 export async function unreadCount(db: Db, userId: string) {
-  return (await db.select({ n: count() }).from(notifications).innerJoin(papers, eq(papers.id, notifications.paperId)).where(and(eq(notifications.userId, userId), isNull(notifications.readAt), eq(papers.listed, true))))[0].n;
+  return (await db.select({ n: count() }).from(notifications).innerJoin(papers, eq(papers.id, notifications.paperId)).leftJoin(comments, eq(comments.id, notifications.commentId))
+    .where(and(eq(notifications.userId, userId), isNull(notifications.readAt), eq(papers.listed, true), inView)))[0].n;
 }
+/** A notice about a reply goes out of view with the reply, and comes back with it. */
+const inView = or(isNull(notifications.commentId), isNull(comments.hiddenAt));
 
 /** `why` names what the reader follows that a new paper belongs to. It is null for a reply, or when they no longer follow any of it. */
 export async function inbox(db: Db, userId: string) {
   const why = sql<{ kind: FollowKind; id: string; name: string | null }[] | null>`case when ${notifications.kind} = 'paper' then (select json_agg(json_build_object('kind', f.kind, 'id', f.target_id, 'name', coalesce(a.name, i.name)) order by f.kind, a.name, i.name, f.target_id)
     from follows f left join authors a on f.kind = 'author' and a.id = f.target_id left join institutions i on f.kind = 'institution' and i.id = f.target_id where f.user_id = ${userId} and ${matches(sql`${papers}`)}) end`;
-  return db.select({ why, id: notifications.id, kind: notifications.kind, createdAt: notifications.createdAt, readAt: notifications.readAt, paperId: papers.id, title: sql<string>`${papers.data}->>'title'`, commentId: comments.id, body: sql<string | null>`case when ${comments.hiddenAt} is null then ${comments.body} end`, actor: users.name })
+  return db.select({ why, id: notifications.id, kind: notifications.kind, createdAt: notifications.createdAt, readAt: notifications.readAt, paperId: papers.id, title: sql<string>`${papers.data}->>'title'`, commentId: comments.id, body: comments.body, actor: users.name })
     .from(notifications).innerJoin(papers, eq(papers.id, notifications.paperId)).leftJoin(comments, eq(comments.id, notifications.commentId)).leftJoin(users, eq(users.id, comments.userId))
-    .where(and(eq(notifications.userId, userId), eq(papers.listed, true))).orderBy(desc(notifications.createdAt)).limit(100);
+    .where(and(eq(notifications.userId, userId), eq(papers.listed, true), inView)).orderBy(desc(notifications.createdAt)).limit(100);
 }
 
 export async function markAllRead(db: Db, userId: string) {
   await db.update(notifications).set({ readAt: new Date() }).where(and(eq(notifications.userId, userId), isNull(notifications.readAt)));
 }
 
-export async function publicProfile(db: Db, handle: string) {
+export async function publicProfile(db: Db, handle: string, viewerId?: string | null) {
   const [user] = await db.select().from(users).where(eq(users.handle, handle));
-  if (!user) return null;
+  // A suspended account has nothing to show, and its name may be the reason.
+  if (!user || (user.suspendedAt && user.id !== viewerId && !adminIds.has(viewerId ?? ""))) return null;
   const list = await db.select({ id: comments.id, body: comments.body, votes: comments.voteCount, createdAt: comments.createdAt, paperId: papers.id, title: sql<string>`${papers.data}->>'title'` })
     .from(comments).innerJoin(papers, eq(papers.id, comments.paperId)).where(and(eq(comments.userId, user.id), isNull(comments.deletedAt), isNull(comments.hiddenAt), eq(papers.listed, true))).orderBy(desc(comments.createdAt)).limit(100);
   return { user, comments: list, staff: adminIds.has(user.id) };
@@ -353,6 +397,7 @@ export async function eraseUser(db: Db, userId: string) {
     if (liked.length) await lockComments(tx, liked);
     const wrote = await tx.update(comments).set({ body: "", quote: null, deletedAt: sql`coalesce(${comments.deletedAt}, now())` }).where(eq(comments.userId, userId)).returning({ id: comments.id, paperId: comments.paperId });
     if (wrote.length) await tx.delete(notifications).where(inArray(notifications.commentId, wrote.map((r) => r.id)));
+    if (wrote.length) await tx.delete(reports).where(inArray(reports.commentId, wrote.map((r) => r.id)));
     await tx.delete(users).where(eq(users.id, userId));
     if (starred.length) await recountStars(tx, starred);
     if (liked.length) await recountCommentVotes(tx, liked);

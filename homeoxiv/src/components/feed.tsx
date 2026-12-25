@@ -18,9 +18,9 @@ type Props = { path: string; state: FeedState; fallback: Sort; scope?: Partial<L
 
 const TABS: { sort: FeedState["sort"]; label: string; note?: string }[] = [
   { sort: "new", label: "New" },
-  { sort: "trending", label: "Trending", note: "Papers readers here starred or commented on in the last 30 days. Retracted papers are left out. Popularity is not evidence that a study is right or a treatment works." },
-  { sort: "starred", label: "Most starred", note: "Papers most readers here have starred. Retracted papers are left out. Popularity is not evidence that a study is right or a treatment works." },
-  { sort: "cited", label: "Most cited", note: "By citation count in Europe PMC. Retracted papers are left out. Papers are cited to criticise as well as to support." },
+  { sort: "trending", label: "Trending", note: "Papers readers here starred or commented on in the last 30 days. Accounts less than a day old do not count yet. Retracted papers and other reports of a retracted trial are left out. Popularity is not evidence that a study is right or a treatment works." },
+  { sort: "starred", label: "Most starred", note: "Papers most readers here have starred. Accounts less than a day old do not count yet. Retracted papers and other reports of a retracted trial are left out. Popularity is not evidence that a study is right or a treatment works." },
+  { sort: "cited", label: "Most cited", note: "By citation count in Europe PMC. Retracted papers and other reports of a retracted trial are left out. Papers are cited to criticise as well as to support." },
   { sort: "following", label: "Following" },
 ];
 
@@ -82,7 +82,7 @@ export async function Feed({ path, state, fallback, scope, empty, listed }: Prop
         : active.length ? <>No papers match these filters. <Link className="link" href={href(NO_FILTERS)}>Clear the filters</Link>{narrow && !state.mentions && <>, or <Link className="link" href={href({ mentions: true })}>include papers that only mention homeopathy</Link></>}.</>
         : state.sort === "following" ? (!accountsOpen ? "Accounts are not open yet, so following is unavailable." : me ? <>Nothing here yet. Follow a topic, author or institution on <Link className="link" href="/explore">Explore</Link> and their papers appear here.</> : <><Link className="link" href={signInPath("/?sort=following")}>Sign in</Link> to follow topics, authors and institutions.</>)
         : state.sort === "trending" ? "No reader has starred or commented on a paper in the last 30 days."
-        : state.sort === "starred" ? "No paper has been starred yet."
+        : state.sort === "starred" ? "No paper has been starred yet by an account more than a day old."
         : empty ?? "No papers here yet."
       }</div>}
       {state.sort === "following" && accountsOpen && !scope && <PeopleToFollow className="mt-8 max-w-xl" />}

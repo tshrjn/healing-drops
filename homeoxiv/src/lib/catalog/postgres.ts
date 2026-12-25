@@ -17,11 +17,15 @@ const escape = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 /** Every word of the query has to begin a word of the name. */
 const named = (col: typeof authors.search | typeof institutions.search, q?: string) => (q?.trim() ? and(...(wordsOf(q).length ? wordsOf(q).map((w) => like(col, `% ${escape(w)}%`)) : [sql`false`])) : undefined);
 
-/** Who did what in the last 30 days. Accounts younger than a day are left out, so new ones cannot be made to push a paper up. */
+/** Accounts younger than a day are left out of both lists of popular papers, so new ones cannot be made to push a paper up. Suspended ones are too. */
+const settled = sql`u.created_at < now() - make_interval(hours => ${TRENDING.accountHours}::int) and u.suspended_at is null`;
+/** Who did what in the last 30 days. */
 const recent = sql`(select e.paper_id, e.user_id, max(e.created_at) as at from (
     select paper_id, user_id, created_at from stars union all select paper_id, user_id, created_at from comments where deleted_at is null and hidden_at is null
-  ) e join users u on u.id = e.user_id where e.created_at > now() - make_interval(days => ${TRENDING.windowDays}::int) and u.created_at < now() - make_interval(hours => ${TRENDING.accountHours}::int) group by 1, 2)`;
+  ) e join users u on u.id = e.user_id where e.created_at > now() - make_interval(days => ${TRENDING.windowDays}::int) and ${settled} group by 1, 2)`;
 const activity = sql`(select sum(exp(-extract(epoch from now() - a.at) / 86400 / ${TRENDING.decayDays}::float)) from ${recent} a where a.paper_id = ${papers}.id)`;
+
+const starsThatCount = sql`(select count(*) from stars s join users u on u.id = s.user_id where s.paper_id = ${papers}.id and ${settled})`;
 
 /** The words of a search, where the last one may still be half typed. Quotes, "or" and a minus sign work as in other search engines. */
 function wanted(q: string): SQL {
@@ -60,7 +64,7 @@ export function postgresCatalog(db: Db): Catalog {
       discussed: q.discussed ? gt(papers.commentCount, 0) : undefined,
       years: and(q.from ? gte(papers.publishedAt, `${q.from}-01-01`) : undefined, q.to ? lte(papers.publishedAt, `${q.to}-12-31`) : undefined),
       stands: POPULAR.includes(q.sort) ? stands : undefined,
-      sort: q.sort === "starred" ? gt(papers.starCount, 0) : q.sort === "trending" ? sql`${papers.id} in (select paper_id from ${recent} r)` : undefined,
+      sort: q.sort === "starred" ? and(gt(papers.starCount, 0), sql`${starsThatCount} > 0`) : q.sort === "trending" ? sql`${papers.id} in (select paper_id from ${recent} r)` : undefined,
       words: query ? or(sql`${papers.search} @@ ${query}`, byNumber) : undefined,
       follows: follows && (follows.length ? or(...follows) : sql`false`),
     };
@@ -86,7 +90,7 @@ export function postgresCatalog(db: Db): Catalog {
     list: async (q) => {
       const { where, match, last } = conditions(q), size = q.pageSize ?? PAGE_SIZE;
       const best = q.sort === "relevance" ? match : null;
-      const lead = q.sort === "trending" ? [desc(activity)] : q.sort === "cited" ? [desc(papers.citedBy)] : q.sort === "starred" ? [desc(papers.starCount)] : best ?? [];
+      const lead = q.sort === "trending" ? [desc(activity)] : q.sort === "cited" ? [desc(papers.citedBy)] : q.sort === "starred" ? [desc(starsThatCount)] : best ?? [];
       const [rows, [{ n, low }]] = await Promise.all([
         db.select({ ...cols, abstract: q.q ? sql<Paper["abstract"]>`${papers.data}->'abstract'` : sql<Paper["abstract"]>`'[]'::jsonb` }).from(papers).where(where()).orderBy(...lead, desc(papers.publishedAt), asc(papers.id)).limit(size).offset(((q.page ?? 1) - 1) * size),
         db.select({ n: count(), low: best ? sql<number>`(count(*) filter (where ${last}))::int` : sql<number>`0` }).from(papers).where(where()),

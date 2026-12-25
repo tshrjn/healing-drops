@@ -6,11 +6,11 @@ describe("a reader's name", () => {
     for (const n of [
       "Dr Sheetal Jain", "sheetal jain", "SheetalJain", "Jain, Sheetal", "Dr. Sheetal K. Jain", "Dr Sheetal", "Prof. Sheetal", "Shéétal Jäin", "Sheeetal  Jainn", "S h e e t a l J a i n", "S.h.e.e.t.a.l_J.a.i.n", "SheetaI Jain", "5heeta1 Ja1n", "Sheet\u0430l J\u0430in", "ＳｈｅｅｔａｌＪａｉｎ", "𝐒𝐡𝐞𝐞𝐭𝐚𝐥 𝐉𝐚𝐢𝐧", "शीतल जैन", "डॉ. शीतल जैन",
       "HomeoXiv", "Homeo Xiv team", "homoeoxiv", "Horneoxiv", "Healing Drops", "healing-drops clinic", "The HealingDrops Doctor",
-      "Admin", "admin1", "Site Admin", "ADMINISTRATOR", "a d m i n", "4dm1n", "Moderator", "SiteModerator", "Mod", "Editor", "Chief Editor", "Staff", "Official", "\u0430dmin", "संपादक",
+      "Admin", "admin1", "Site Admin", "ADMINISTRATOR", "a d m i n", "4dm1n", "Moderator", "SiteModerator", "Dr S Jain, Clinic Doctor", "Dr Jain", "Dr. Jain", "DrJain", "drjain", "Dr S. K. Jain", "Dr SK Jain", "Jain, Dr", "Prof Jain", "Doctor Jain", "Dr Jain MD", "S. Jain, BHMS", "Jain Clinic", "Dr Jain's Clinic", "Jain Homeopathy Clinic", "Homeopath Jain", "डॉ. जैन", "Dr. S. Jain (Founder)", "D\u0433 Jain", "Clinic Team", "Clinic", "The Clinic", "Team", "Founder", "The Founder", "Doctor", "Your Doctor", "Clinic Doctor", "Dr S", "Dr S. J.", "Dr", "Mod", "Editor", "Chief Editor", "Staff", "Official", "\u0430dmin", "संपादक",
     ]) expect(reserved(tidyName(n)), n).toBe(true);
   });
   it("can be anyone else's", () => {
-    for (const n of ["Ana Exemplo", "S. Jain", "Dr S. K. Jain", "Sheetal Kumar", "Sheetal", "Anil Jain", "Dr Anil Jain", "Badminton Fan", "Vladimir Modi", "Modupe Ade", "Edith Orr", "Аня Иванова", "Ελένη Ω", "अनिल जैन", "王小明", "محمد علي", "O'Brien-Søndergård", "Reader", "Homeopath in Pune", "Drops of Jupiter", "Olga Stafford", "José Ñandú 2"])
+    for (const n of ["Ana Exemplo", "S. Jain", "Jain", "Mr Jain", "Dr Om Jain", "Jain, Dr Anil", "Dr Anil K. Jain, BHMS", "Priya Jain, Homeopath", "Sheetal Kumar", "Sheetal", "Anil Jain", "Dr Anil Jain", "Badminton Fan", "Vladimir Modi", "Modupe Ade", "Edith Orr", "Аня Иванова", "Ελένη Ω", "अनिल जैन", "王小明", "محمد علي", "O'Brien-Søndergård", "Reader", "Homeopath in Pune", "Drops of Jupiter", "Dr K", "Dr Rao", "Dr Smith", "Dr. Rao's Clinic", "Team Arnica", "Research Team", "Dr Sarah", "Doctor Who", "Homeopath", "Teamare Ono", "Drew Jainers", "Dr Jaina Patel", "Clinica Santos", "Sandra Jain", "Draupadi Jain", "Olga Stafford", "José Ñandú 2"])
       expect(nameProblem(tidyName(n)), n).toBeNull();
   });
   it("is one line of visible text", () => {

@@ -34,6 +34,7 @@ const ACTIONS: Record<string, Action> = {
   "vote-comment": action(z.object({ id: commentId, on: z.boolean() }), (d, me, v) => social.setCommentVote(d, me.id, v.id, v.on)),
   "report-comment": action(z.object({ id: commentId, reason: z.string().max(500) }), (d, me, v) => social.reportComment(d, me.id, v.id, v.reason)),
   "hide-comment": action(z.object({ id: commentId, hidden: z.boolean() }), async (d, me, v) => { moderator(me); await social.hideComment(d, v.id, v.hidden); }),
+  suspend: action(z.object({ id, on: z.boolean() }), async (d, me, v) => { moderator(me); await (v.on ? social.suspend : social.restore)(d, v.id); }),
   "dismiss-reports": action(z.object({ id: commentId }), async (d, me, v) => { moderator(me); await social.dismissReports(d, v.id); }),
   // `id` is the address of the profile, which can change with the name.
   rename: action(z.object({ name: z.string().max(200) }), (d, me, v) => social.rename(d, me.id, v.name)),
@@ -52,6 +53,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
   const me = await getViewer(true).catch((e) => { console.error("who is signed in could not be checked", e); return undefined; });
   if (me === undefined) return reply(503, { ok: false, error: "The sign-in service is not answering, so nothing was saved. Try again in a moment." });
   if (!me) return reply(401, { ok: false, error: "Sign in to do that.", signIn: true });
+  if (me.suspended && name !== "erase-me") return reply(403, { ok: false, error: social.SUSPENDED });
   try {
     return reply(200, { ok: true, id: (await ACTIONS[name](db, me, await readBody(req))) || undefined });
   } catch (e) {

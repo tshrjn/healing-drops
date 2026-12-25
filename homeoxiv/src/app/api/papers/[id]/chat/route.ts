@@ -29,6 +29,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const me = await getViewer(true).catch(() => undefined);
   if (me === undefined) return say(503, "The sign-in service is not answering. Try again in a moment.");
   if (!me) return say(401, "Sign in to ask a question.");
+  if (me.suspended) return say(403, "A moderator has suspended this account, so it cannot ask questions.");
   const input = AskInput.safeParse(await readBody(req));
   if (!input.success) return say(400, "Questions can be up to 1,000 characters.");
   const p = await catalog.get(param((await params).id));

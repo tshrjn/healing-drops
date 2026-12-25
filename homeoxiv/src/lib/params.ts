@@ -1,6 +1,6 @@
 import type { Follows, ListQuery, PeopleQuery, PlaceQuery, Sort } from "./catalog/types";
 import { OUTCOMES, STUDY_TYPES, TOPIC_BY_ID, type Outcome } from "./taxonomy";
-import type { Thread } from "./social";
+import type { Thread, ThreadOrder } from "./social";
 import type { StudyType } from "./types";
 
 export type Search = Record<string, string | string[] | undefined>;
@@ -80,9 +80,10 @@ export function pageHref(path: string, { page, sort, ...filters }: { page: numbe
   return p.size ? `${path}?${p}` : path;
 }
 
-/** Which part of a long discussion to show: a page, or the page that holds one comment. */
-export function threadAt(q: { thread?: string | string[]; comment?: string | string[] } = {}) {
-  const page = Number(one(q.thread)), focus = one(q.comment);
-  return { page: Number.isInteger(page) && page > 0 && page < 1e6 ? page : 1, focus: focus && /^[0-9a-f-]{36}$/.test(focus) ? focus : undefined };
+/** Which part of a long discussion to show: a page, or the page that holds one comment. And in which order. */
+export function threadAt(q: { thread?: string | string[]; comment?: string | string[]; order?: string | string[] } = {}) {
+  const page = Number(one(q.thread)), focus = one(q.comment), order = one(q.order);
+  const by: ThreadOrder = order === "newest" || order === "helpful" ? order : "oldest";
+  return { order: by, page: Number.isInteger(page) && page > 0 && page < 1e6 ? page : 1, focus: focus && /^[0-9a-f-]{36}$/.test(focus) ? focus : undefined };
 }
-export const NO_THREAD: Thread = { items: [], count: 0, page: 1, pages: 1 };
+export const NO_THREAD: Thread = { items: [], count: 0, page: 1, pages: 1, order: "oldest" };

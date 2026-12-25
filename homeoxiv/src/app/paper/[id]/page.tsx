@@ -105,7 +105,7 @@ export default async function PaperPage({ params, searchParams }: Props) {
         <div className="mt-12 grid grid-cols-1 items-start gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <div>
             {me && <div className="mb-12"><Notes paperId={p.id} notes={notes} /></div>}
-            <Discussion paperId={p.id} thread={discussion} viewer={{ open: accountsOpen, signedIn: !!me, isAdmin: !!me?.isAdmin }} />
+            <Discussion paperId={p.id} thread={discussion} viewer={{ open: accountsOpen, signedIn: !!me, isAdmin: !!me?.isAdmin, suspended: me?.suspended }} />
             {related.length > 0 && <section id="related" className="mt-12" aria-labelledby="related-title"><h2 id="related-title" className="font-display text-xl font-semibold">Related papers</h2><ul>{related.map((r) => <PaperLine key={r.id} paper={r} />)}</ul></section>}
           </div>
           <aside aria-label="About this paper" className="space-y-6">

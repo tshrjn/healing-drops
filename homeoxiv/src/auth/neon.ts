@@ -6,6 +6,7 @@ import { createNeonAuth } from "@neon/auth/next/server";
  *   config.ts      whether sign-in is available
  *   session.ts     who is signed in, read on the server
  *   middleware.ts  what runs before each request
+ *   limits.ts      how often one person can try a password or ask for a code
  *   actions.ts     sign in, sign up, confirm an email address, reset a password, sign out
  *   ui.tsx         the forms and the account button
  */

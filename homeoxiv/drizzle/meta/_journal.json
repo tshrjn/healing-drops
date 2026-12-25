@@ -43,6 +43,13 @@
       "when": 1798170054988,
       "tag": "0005_highlights",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798190140085,
+      "tag": "0006_reports_suspension_limits",
+      "breakpoints": true
     }
   ]
 }

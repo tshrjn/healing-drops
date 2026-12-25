@@ -31,5 +31,6 @@ describe("feed address", () => {
 
 it("sends people only to this site after sign-in", () => {
   expect(["/paper/1?x#y", "//evil.example", "/\\evil.example", "https://evil.example", "javascript:alert(1)", undefined].map(localPath)).toEqual(["/paper/1?x#y", "/", "/", "/", "/", "/"]);
-  expect(param("%E0%A4%A")).toBe("");
+  expect(["%E0%A4%A", "%00.jpg", "a%00", "%ff"].map(param)).toEqual(["", "", "", ""]);
+  expect(param("caf%C3%A9")).toBe("café");
 });

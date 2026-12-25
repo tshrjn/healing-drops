@@ -8,7 +8,7 @@ import { BRAND } from "@/lib/brand";
 import { drafts } from "@/lib/drafts";
 import { initials, num, paperHref } from "@/lib/format";
 import { REASONS } from "@/lib/reports";
-import type { Thread, ThreadComment } from "@/lib/social";
+import type { Thread, ThreadComment, ThreadOrder } from "@/lib/social";
 import { pending, signInHref } from "./client";
 import { openPanel, partsOf, showQuote, useQuoting, type Target } from "./quoting";
 
@@ -17,7 +17,7 @@ const WHERE = { abstract: "On the abstract", summary: "On the AI summary", figur
 /** Words we could not find on the page are the reader's account of the paper, not the paper's own. */
 const source = (c: ThreadComment) => (c.quoteChecked ? WHERE[c.anchor!] : c.anchor === "pdf" ? `The reader's own selection from the PDF${c.page ? `, page ${c.page}` : ""}. Not checked against the file` : "Quoted by the reader. These words are not in the current text");
 /** `open` is false while accounts are not set up. Threads can then be read but not added to. */
-type Viewer = { open: boolean; signedIn: boolean; isAdmin: boolean };
+type Viewer = { open: boolean; signedIn: boolean; isAdmin: boolean; suspended?: boolean };
 const offline = (): Result => ({ ok: false, error: "No connection. Your text is still here, so try again." });
 
 function Ago({ iso }: { iso: string }) {
@@ -131,12 +131,22 @@ function Item({ c, showParent, paperId, viewer, inPdf, onPosted }: { c: ThreadCo
   );
 }
 
-export function Discussion({ paperId, thread: { items, count, page, pages }, viewer, inPdf = false }: { paperId: string; thread: Thread; viewer: Viewer; inPdf?: boolean }) {
-  const router = useRouter(), path = usePathname(), [lost, setLost] = useState(0);
+const ORDERS: [ThreadOrder, string][] = [["oldest", "Oldest first"], ["newest", "Newest first"], ["helpful", "Most helpful first"]];
+
+export function Discussion({ paperId, thread: { items, count, page, pages, order }, viewer: who, inPdf = false }: { paperId: string; thread: Thread; viewer: Viewer; inPdf?: boolean }) {
+  const router = useRouter(), path = usePathname(), [lost, setLost] = useState(0), [fresh, setFresh] = useState<string | null>(null), viewer = who.suspended ? { ...who, open: false } : who;
+  const at = (o: { order?: string; comment?: string; thread?: number }, hash: string) => { const all = { order, ...o }, q = new URLSearchParams(Object.entries(all).filter(([, v]) => v !== "oldest").map(([k, v]) => [k, String(v)])); return `${path}${q.size ? `?${q}` : ""}#${hash}`; };
+  // A new comment lands below the older ones, out of sight of the box it was written in.
+  useEffect(() => {
+    if (!fresh || !items.some((c) => c.id === fresh)) return;
+    document.getElementById(`c-${fresh}`)?.scrollIntoView({ block: "center" });
+    setFresh(null);
+  }, [fresh, items]);
   // A link to a comment names it after the #, which the server never sees. If it is on another page of the discussion, go there.
   useEffect(() => {
     const id = /^#c-([0-9a-f-]{36})$/.exec(location.hash)?.[1];
-    if (id && pages > 1 && !document.getElementById(`c-${id}`) && !location.search.includes(id)) router.replace(`${path}?comment=${id}#c-${id}`);
+    if (id && pages > 1 && !document.getElementById(`c-${id}`) && !location.search.includes(id)) router.replace(at({ comment: id }, `c-${id}`));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, pages, router]);
   // A reply whose comment has gone moves to the main box, so the words are not lost.
   useEffect(() => {
@@ -147,13 +157,14 @@ export function Discussion({ paperId, thread: { items, count, page, pages }, vie
     }
   }, [paperId, items, pages]);
   // In a long discussion a new comment can land on another page, so follow it there.
-  const posted = (id?: string) => (id && (pages > 1 || items.length >= 50) ? router.push(`${path}?comment=${id}#c-${id}`) : router.refresh());
-  const to = (n: number) => `${path}?thread=${n}#discussion`;
+  const posted = (id?: string) => { if (id && (pages > 1 || items.length >= 50)) return router.push(at({ comment: id }, `c-${id}`)); setFresh(id ?? null); router.refresh(); };
+  const to = (n: number) => at({ thread: n }, "discussion");
   return (
     <section id="discussion" aria-labelledby="discussion-title">
       <h2 id="discussion-title" className="font-display text-2xl font-semibold">Discussion{count > 0 && <span className="ml-2 text-lg font-normal text-muted tabular-nums">{num(count)}</span>}</h2>
       <p className="mt-1 mb-4 text-sm text-muted">Comments are readers&apos; own views. They are not reviewed and are not medical advice. {viewer.open && `Select any passage of the ${inPdf ? "PDF" : "summary or abstract"} to comment on it.`}</p>
-      {viewer.open ? <Composer key={lost} paperId={paperId} viewer={viewer} onPosted={posted} /> : <p className="rounded-lg bg-sunk px-4 py-3 text-soft">Accounts are not open yet, so commenting is unavailable.</p>}
+      {viewer.open ? <Composer key={lost} paperId={paperId} viewer={viewer} onPosted={posted} /> : <p className="rounded-lg bg-sunk px-4 py-3 text-soft">{who.suspended ? "A moderator has suspended your account, so you cannot comment. You can still read everything." : "Accounts are not open yet, so commenting is unavailable."}</p>}
+      {count > 1 && <label className="mt-6 flex items-center justify-end gap-2 text-sm text-muted">Order<select value={order} onChange={(e) => router.push(at({ order: e.target.value }, "discussion"), { scroll: false })} className="field w-auto py-1.5 text-ink">{ORDERS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>}
       {items.length ? <ul className="[--step:0.625rem] sm:[--step:1.5rem]">{items.map((c, i) => <Item key={c.id} c={c} showParent={i === 0 || c.depth >= 5} paperId={paperId} viewer={viewer} inPdf={inPdf} onPosted={posted} />)}</ul> : <p className="mt-6 text-soft">No comments yet.</p>}
       {pages > 1 && <nav aria-label="Pages of the discussion" className="mt-6 flex items-center justify-between border-t border-rule pt-4">
         {page > 1 ? <Link className="btn" href={to(page - 1)}><ArrowLeft size={15} aria-hidden />Previous</Link> : <span className="w-24" />}

@@ -41,8 +41,10 @@ function Wordmark() {
 }
 
 export default async function Layout({ children }: { children: React.ReactNode }) {
-  const [me, nonce] = [await getViewer(), (await headers()).get("x-nonce") ?? undefined];
-  const unread = db && me ? await unreadCount(db, me.id) : 0;
+  // The page says so when something is down. The header stays, so that the reader can go elsewhere.
+  const down = (e: unknown) => { console.error("the header could not tell who is signed in", e); return null; };
+  const [me, nonce] = [await getViewer().catch(down), (await headers()).get("x-nonce") ?? undefined];
+  const unread = db && me ? await unreadCount(db, me.id).catch(down) ?? 0 : 0;
   const links = [{ href: "/", label: "Papers" }, { href: "/people", label: "People" }, { href: "/explore", label: "Explore" }, { href: "/library", label: "Library" }];
   const more = [...links, { href: "/about", label: "About" }, ...(me ? [{ href: `/u/${me.handle}`, label: "Your profile" }] : []), ...(me?.isAdmin ? [{ href: "/moderation", label: "Moderation" }] : [])];
   return (

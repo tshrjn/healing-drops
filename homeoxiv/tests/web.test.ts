@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { policy } from "../src/lib/csp";
 import { acronym, excerpt, identifier, marks, respell, terms } from "../src/lib/find";
 import { readBody } from "../src/lib/origin";
-import proxy from "../src/proxy";
+import proxy, { config } from "../src/proxy";
 
 const marked = (text: string, q: string) => marks(text, terms(q)).filter((m) => m.hit).map((m) => m.text);
 
@@ -47,6 +47,14 @@ describe("requests", () => {
     const [a, b] = await Promise.all([1, 2].map(async () => (await proxy(new NextRequest("https://x.test/"))).headers.get("content-security-policy")!));
     expect(a).toMatch(/script-src 'self' 'nonce-[\w+/=]+' 'strict-dynamic'/);
     expect(a).not.toBe(b);
+  });
+  it("answers an address that cannot be read with 404, whatever it ends in, and guards every page", async () => {
+    for (const path of ["/paper/%00.jpg", "/author/%00.png", "/u/%00.css", "/paper/%E0%A4%A", "/paper/%E0%A4%A.jpg", "/topic/%ff"]) expect((await proxy(new NextRequest(`https://x.test${path}`))).status, path).toBe(404);
+    expect((await proxy(new NextRequest("https://x.test/search?q=100%"))).status).toBe(200);
+    // Next anchors a matcher at both ends.
+    const guarded = (path: string) => config.matcher.some((m) => new RegExp(`^${m}$`).test(path));
+    for (const path of ["/", "/paper/x.jpg", "/author/x.png", "/u/x.css", "/paper/1/opengraph-image", "/feed.xml", "/api/suggest", "/_next/x"]) expect(guarded(path), path).toBe(true);
+    for (const path of ["/_next/static/chunks/a.js", "/_next/image", "/pdfjs/cmaps/78-H.bcmap", "/logo-mark.svg", "/icon.svg"]) expect(guarded(path), path).toBe(false);
   });
   it("never allows inline scripts, plugins or framing by other sites", () => {
     const csp = policy("n");

@@ -17,6 +17,29 @@ const joined = (s: string) => plain(s).join("").replace(/(.)\1+/gu, "$1");
 const OWNER = BRAND.owner.map((o) => plain(o));
 const OURS = [BRAND.name, BRAND.name.replace(/^homeo/i, "Homoeo"), BRAND.parent, ...BRAND.owner, ...BRAND.owner.map((o) => o.split(" ").reverse().join(" "))].map(joined);
 const TITLE = new Set(["dr", "doctor", "doc", "prof", "professor", "vaidya", "डॉ", "डॉक्टर"].flatMap((t) => plain(t)));
+/** What the clinic could call itself or its doctor. With "Jain", or with nothing else, these name the person who runs this site. */
+const OFFICE = new Set(["clinic", "clinics", "clinical", "team", "founder", "cofounder", "physician", "consultant", "homeopath", "homoeopath", "homeopathic", "homoeopathic", "homeopathy", "homoeopathy", "hospital", "practice", "reception", "healer", "क्लिनिक", "टीम", "संस्थापक", "चिकित्सक"].flatMap((t) => plain(t)));
+const ALONE = new Set([...TITLE, ...["clinic", "clinics", "team", "founder", "cofounder", "क्लिनिक", "टीम", "संस्थापक"].flatMap((t) => plain(t))]);
+const DEGREE = new Set(["md", "mbbs", "bhms", "dhms", "mds", "ms", "dm", "phd", "frcs", "mrcp", "facs", "mfhom", "ffhom", "lcph", "dhm", "hom"].flatMap((t) => plain(t)));
+const SMALL = new Set(["the", "your", "our", "my", "of", "at", "from", "and", "in", "for", "mr", "mrs", "ms", "miss", "shri", "smt"].flatMap((t) => plain(t)));
+const FAMILY = new Set(OWNER.map((o) => o.at(-1)!)), INITIALS = OWNER.map((o) => o.map((w) => [...w][0]).join(""));
+const VOWEL = /[aeiouy]|[^\p{Script=Latin}]/u;
+
+/**
+ * "Dr Jain" and "Dr S. Jain, Clinic Doctor" read as the doctor who runs this site. "Dr Anil Jain" is another person, so a title
+ * with this family name needs a whole given name. "Clinic Team" and "The Founder" name nobody and sound like staff.
+ */
+function passesForDoctor(words: string[]): boolean {
+  const initial = (w: string) => [...w].length === 1 || ([...w].length <= 3 && !VOWEL.test(w));
+  const honour = words.filter((w) => TITLE.has(w) || OFFICE.has(w) || DEGREE.has(w)), family = words.some((w) => FAMILY.has(w));
+  const rest = words.filter((w) => !honour.includes(w) && !SMALL.has(w) && !FAMILY.has(w)), given = rest.filter((w) => !initial(w));
+  if (family) return honour.length > 0 && !given.length;
+  // The same written as one word, as in "drjain" or "drsjainclinic".
+  if (words.some((w) => [...TITLE].some((t) => w.startsWith(t) && [...FAMILY].some((f) => { const at = w.indexOf(f, t.length), gap = w.slice(t.length, at), end = w.slice(at + f.length); return at > 0 && (!gap || initial(gap)) && (!end || OFFICE.has(end) || DEGREE.has(end)); })))) return true;
+  // "Dr S" and "Dr S J" are the doctor's own initials. "Dr K" is anyone.
+  return !given.length && (rest.length ? words.some((w) => TITLE.has(w)) && INITIALS.some((i) => i.startsWith(rest.join(""))) : words.some((w) => ALONE.has(w)));
+}
+
 /** Whole words only, so that a surname such as Badminton is left alone. */
 const ROLE = new Set(["admin", "admins", "administrator", "administrators", "moderator", "moderators", "mod", "mods", "editor", "editors", "editorial", "staff", "official", "support", "helpdesk", "webmaster", "sysadmin", "owner", "एडमिन", "संपादक", "मॉडरेटर"].flatMap((t) => plain(t).join("")));
 const LONG_ROLE = ["administrator", "moderator", "webmaster", "sysadmin", "siteadmin", "adminteam"].map(joined);
@@ -27,7 +50,7 @@ export function reserved(name: string): boolean {
   const all = [plain(name), plain(name.replace(/\p{N}+/gu, " "))].map((w) => w.join(" ").replace(/(?<=(?:^| )\p{L}\p{M}*) (?=\p{L}\p{M}*(?: |$))/gu, "").split(" "));
   const whole = joined(name);
   return OURS.some((o) => whole.includes(o)) || LONG_ROLE.some((r) => whole.includes(r))
-    || all.some((words) => words.some((w) => ROLE.has(w)) || ROLE.has(words.join(""))
+    || all.some((words) => words.some((w) => ROLE.has(w)) || ROLE.has(words.join("")) || passesForDoctor(words)
       || OWNER.some((o) => o.every((x) => words.includes(x)) || (words.some((w) => TITLE.has(w)) && words.filter((w) => !TITLE.has(w)).join(" ") === o[0])));
 }
 

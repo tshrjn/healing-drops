@@ -72,7 +72,10 @@ describe.skipIf(!base)("community (postgres)", () => {
     for (const id of ["9002", "9002", "9003"]) await s.setStar(db, "ana", id, true);
     await s.setStar(db, "bo", "9002", true);
     expect(await starsOf("9002")).toBe(2);
+    expect((await cat.list({ sort: "starred" })).total).toBe(0); // accounts made today do not count yet
+    await db.execute(sql`update users set created_at = now() - interval '2 days'`);
     expect((await cat.list({ sort: "starred" })).items.map((p) => p.id)).toEqual(["9002", "9003"]);
+    await db.execute(sql`update users set created_at = now()`);
     expect(await s.library(db, "ana", 1, 10)).toEqual({ ids: ["9003", "9002"], total: 2 });
     expect(Object.fromEntries(await s.activityOf(db, "bo", ["9002", "9003"]))).toEqual({ 9002: { stars: 2, comments: 0, starred: true }, 9003: { stars: 1, comments: 0, starred: false } });
     await s.setStar(db, "bo", "9002", false);
@@ -122,6 +125,14 @@ describe.skipIf(!base)("community (postgres)", () => {
     expect((await cat.list({ sort: "trending" })).items[0].id).toBe("9004");
     for (const u of ["new1", "new2", "new3"]) { await user(u); await s.setStar(db, u, "9002", true); }
     expect((await cat.list({ sort: "trending" })).items[0].id).toBe("9004"); // new accounts do not count for a day
+    const starred = async () => (await cat.list({ sort: "starred" })).items.map((p) => p.id);
+    expect(await starsOf("9002")).toBeGreaterThan(await starsOf("9004"));
+    expect((await starred())[0]).toBe("9004"); // nor for the most starred
+    await s.setStar(db, "new1", "9006", true);
+    expect(await starred()).not.toContain("9006");
+    await db.execute(sql`update users set suspended_at = now() where id in ('bo', 'cy')`);
+    expect(await starred()).not.toContain("9004"); // and a suspended one stops counting
+    await db.execute(sql`update users set suspended_at = null`);
     for (const u of ["new1", "new2", "new3"]) await s.eraseUser(db, u);
     await db.execute(sql`delete from comments`);
     await db.execute(sql`update papers set comment_count = 0`);
@@ -143,7 +154,13 @@ describe.skipIf(!base)("community (postgres)", () => {
     const id = await s.addComment(db, "ana", { paperId: "9004", body: "x" });
     await used("report", s.DAILY.report);
     await expect(s.reportComment(db, "busy", id, "spam")).rejects.toMatchObject({ status: 429 });
+    await used("vote", s.DAILY.vote);
+    await expect(s.setCommentVote(db, "busy", id, true)).rejects.toMatchObject({ status: 429 });
+    await s.setCommentVote(db, "busy", id, false);
     await db.execute(sql`update action_usage set day = current_date - 1`);
+    const own = await s.addComment(db, "busy", { paperId: "9004", body: "Mine" });
+    await used("edit", s.DAILY.edit);
+    await expect(s.editComment(db, "busy", own, "Still mine")).rejects.toMatchObject({ status: 429 });
     await s.reportComment(db, "busy", id, "spam");
     await s.eraseUser(db, "busy");
     await db.execute(sql`delete from comments`);
@@ -208,6 +225,7 @@ describe.skipIf(!base)("community (postgres)", () => {
     await s.reportComment(db, "bo", unsafe, `${UNSAFE}: tells people to stop a medicine`);
     expect((await s.openReports(db)).map((r) => [r.commentId, r.n])).toEqual([[unsafe, 1], [id, 2]]); // before one with more reports
     await s.deleteComment(db, "ana", unsafe);
+    await s.dismissReports(db, unsafe);
     await s.eraseUser(db, "third");
     await db.execute(sql`update comments set created_at = now() - interval '1 hour' where id = ${id}`);
     await expect(s.editComment(db, "cy", id, "Late")).rejects.toThrow(/15 minutes/);
@@ -276,10 +294,65 @@ describe.skipIf(!base)("community (postgres)", () => {
     await db.execute(sql`delete from notifications where paper_id = '9005'`);
   });
 
-  it("puts the most helpful comments first, keeps replies in time order, and drops removed comments nobody answered", () => {
+  it("keeps a reported comment as it was until a moderator closes the report", async () => {
+    await user("rude"); await user("reader");
+    const id = await s.addComment(db, "rude", { paperId: "9003", body: "Throw your inhaler away", anchor: "abstract", quote: "Invented abstract number 9003" });
+    await s.reportComment(db, "reader", id, UNSAFE);
+    await expect(s.editComment(db, "rude", id, "Have a nice day")).rejects.toMatchObject({ status: 409 });
+    const inQueue = async () => (await s.openReports(db)).find((r) => r.commentId === id);
+    expect(await inQueue()).toMatchObject({ body: "Throw your inhaler away", gone: false, authorId: "rude" });
+    await s.deleteComment(db, "rude", id);
+    expect(await inQueue()).toMatchObject({ body: "Throw your inhaler away", quote: "Invented abstract number 9003", gone: true, authorId: "rude", handle: "rude", reasons: [UNSAFE] });
+    expect((await s.thread(db, "9003", null)).items.some((c) => c.id === id)).toBe(false); // readers no longer see it
+    await s.dismissReports(db, id);
+    expect(await inQueue()).toBeUndefined();
+    expect(JSON.stringify((await db.execute(sql`select * from reports`)).rows)).not.toContain("inhaler"); // and the copy goes with the report
+    const again = await s.addComment(db, "rude", { paperId: "9004", body: "Fine words" });
+    await s.reportComment(db, "reader", again, "spam");
+    await s.dismissReports(db, again);
+    await s.editComment(db, "rude", again, "Finer words"); // once it is closed, the writer can go on
+    await s.reportComment(db, "reader", again, "spam");
+    await s.eraseUser(db, "rude"); // erasing an account leaves nothing the person wrote, reports included
+    expect(await s.openReports(db)).toEqual([expect.objectContaining({ reasons: ["spam"], author: "cy" })]);
+    await s.eraseUser(db, "reader");
+  });
+
+  it("suspends an account, hides what it wrote, and lets it back", async () => {
+    for (const u of ["loud", "kind"]) await user(u);
+    const [a, b] = [await s.addComment(db, "loud", { paperId: "9002", body: "Buy my pills" }), await s.addComment(db, "loud", { paperId: "9004", body: "Buy more pills" })];
+    const theirs = await s.addComment(db, "kind", { paperId: "9002", body: "What is this?", parentId: a });
+    const reply = await s.addComment(db, "loud", { paperId: "9002", body: "Pills!", parentId: theirs });
+    await s.reportComment(db, "kind", a, "Advertising or spam");
+    const before = [await commentsOn("9002"), await commentsOn("9004")];
+    expect(await s.unreadCount(db, "kind")).toBe(1);
+    await s.suspend(db, "loud");
+    expect([await commentsOn("9002"), await commentsOn("9004")]).toEqual([before[0] - 2, before[1] - 1]);
+    expect(JSON.stringify([await s.thread(db, "9002", "kind"), await s.thread(db, "9004", null), await s.inbox(db, "kind"), await s.publicProfile(db, "loud", "kind")])).not.toMatch(/pills/i);
+    expect(await s.unreadCount(db, "kind")).toBe(0);
+    expect((await s.openReports(db)).some((r) => r.commentId === a)).toBe(false);
+    expect(await s.publicProfile(db, "loud")).toBeNull();
+    expect((await s.publicProfile(db, "loud", "loud"))?.comments).toEqual([]);
+    expect(await s.suspendedAccounts(db)).toMatchObject([{ id: "loud" }]);
+    await expect(s.addComment(db, "loud", { paperId: "9004", body: "One more" })).rejects.toMatchObject({ status: 403 });
+    await s.restore(db, "loud");
+    expect(await s.suspendedAccounts(db)).toEqual([]);
+    expect((await s.thread(db, "9004", null)).items.some((c) => c.id === b)).toBe(false); // each comment is shown again by hand
+    await s.hideComment(db, reply, false);
+    expect(await s.unreadCount(db, "kind")).toBe(1);
+    await expect(s.suspend(db, "nobody")).rejects.toMatchObject({ status: 404 });
+    adminIds.add("kind");
+    await expect(s.suspend(db, "kind")).rejects.toMatchObject({ status: 403 });
+    adminIds.delete("kind");
+    for (const u of ["loud", "kind"]) await s.eraseUser(db, u);
+  });
+
+  it("shows the oldest comments first unless asked otherwise, keeps replies in time order, and drops removed comments nobody answered", () => {
     const row = (id: string, parentId: string | null, votes = 0, removed = false) => ({ id, parentId, votes, removed });
-    const order = s.readingOrder([row("a", null), row("b", null, 2), row("a1", "a"), row("a2", "a", 1), row("gone", null, 9, true), row("kept", null, 0, true), row("k1", "kept"), row("k2", "k1", 0, true)]);
-    expect(order.map((o) => `${o.id}${o.depth}`)).toEqual(["b0", "a0", "a11", "a21", "kept0", "k11"]);
+    const rows = [row("a", null), row("b", null, 2), row("a1", "a"), row("a2", "a", 1), row("gone", null, 9, true), row("kept", null, 0, true), row("k1", "kept"), row("k2", "k1", 0, true)];
+    const by = (o?: s.ThreadOrder) => s.readingOrder(rows, o).map((r) => `${r.id}${r.depth}`);
+    expect(by()).toEqual(["a0", "a11", "a21", "b0", "kept0", "k11"]);
+    expect(by("newest")).toEqual(["kept0", "k11", "b0", "a0", "a11", "a21"]);
+    expect(by("helpful")).toEqual(["b0", "a0", "a11", "a21", "kept0", "k11"]);
   });
 
   it("limits comments per minute, even when sent at once", async () => {

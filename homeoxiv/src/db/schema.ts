@@ -66,7 +66,7 @@ export const loads = pgTable("catalogue_loads", { id: integer().primaryKey().gen
 
 export const users = pgTable("users", {
   id: text().primaryKey(), handle: text().notNull().unique(), name: text().notNull(), imageUrl: text("image_url"),
-  createdAt: at("created_at").notNull().defaultNow(),
+  createdAt: at("created_at").notNull().defaultNow(), /** Set by a moderator. The account can then change nothing but delete itself. */ suspendedAt: at("suspended_at"),
 });
 const userId = (name = "user_id") => text(name).notNull().references(() => users.id, { onDelete: "cascade" });
 const paperId = () => text("paper_id").notNull().references(() => papers.id, { onDelete: "cascade" });
@@ -88,7 +88,7 @@ export const comments = pgTable("comments", {
   anchor: text({ enum: ["abstract", "summary", "figure", "pdf"] }), quote: text(), page: smallint(),
   voteCount: integer("vote_count").notNull().default(0),
   createdAt: at("created_at").notNull().defaultNow(), editedAt: at("edited_at"), deletedAt: at("deleted_at"), /** Set by a moderator. */ hiddenAt: at("hidden_at"),
-}, (t) => [index("comments_paper_idx").on(t.paperId, t.createdAt), index("comments_user_idx").on(t.userId, t.createdAt), check("comments_body_len", sql`length(${t.body}) <= 5000`)]);
+}, (t) => [index("comments_paper_idx").on(t.paperId, t.createdAt), index("comments_user_idx").on(t.userId, t.createdAt), index("comments_parent_idx").on(t.parentId), check("comments_body_len", sql`length(${t.body}) <= 5000`)]);
 
 /**
  * A reader's own highlight, note, or both. It is sent to nobody else: no count, page or list for others is made from this table.
@@ -103,21 +103,30 @@ export const highlights = pgTable("highlights", {
   check("highlights_len", sql`length(${t.note}) <= 5000 and length(coalesce(${t.quote}, '')) <= 3000`), check("highlights_holds", sql`${t.quote} is not null or ${t.note} <> ''`)]);
 
 export const commentVotes = pgTable("comment_votes", { userId: userId(), commentId: uuid("comment_id").notNull().references(() => comments.id, { onDelete: "cascade" }) },
-  (t) => [primaryKey({ columns: [t.userId, t.commentId] })]);
+  (t) => [primaryKey({ columns: [t.userId, t.commentId] }), index("comment_votes_comment_idx").on(t.commentId)]);
 
+/** Open reports. A row goes when a moderator closes it, and the copy of the text with it. */
 export const reports = pgTable("reports", {
   userId: userId(), commentId: uuid("comment_id").notNull().references(() => comments.id, { onDelete: "cascade" }), reason: text().notNull(), createdAt: at("created_at").notNull().defaultNow(),
-}, (t) => [primaryKey({ columns: [t.userId, t.commentId] })]);
+  /** The comment and its quote as they were when it was reported, since the writer can delete them. */ body: text(), quote: text(),
+}, (t) => [primaryKey({ columns: [t.userId, t.commentId] }), index("reports_comment_idx").on(t.commentId)]);
 
 export const notifications = pgTable("notifications", {
   id: uuid().primaryKey().defaultRandom(), userId: userId(), kind: text({ enum: ["reply", "paper"] }).notNull(),
   paperId: paperId(), commentId: uuid("comment_id").references(() => comments.id, { onDelete: "cascade" }),
   createdAt: at("created_at").notNull().defaultNow(), readAt: at("read_at"),
-}, (t) => [index("notifications_user_idx").on(t.userId, t.createdAt.desc())]);
+}, (t) => [index("notifications_user_idx").on(t.userId, t.createdAt.desc()), index("notifications_comment_idx").on(t.commentId)]);
 
 /** How often a reader did something on one day, so that nobody can flood the site. */
 export const actionUsage = pgTable("action_usage", { userId: userId(), action: text().notNull(), day: date().notNull(), count: integer().notNull().default(0) },
   (t) => [primaryKey({ columns: [t.userId, t.action, t.day] })]);
+
+/**
+ * Tries to sign in and codes sent, so that nobody can guess a password or fill someone's inbox. `key` is a keyed hash of an email
+ * or network address, never the address itself. Rows are deleted a day after they were made.
+ */
+export const signInLimits = pgTable("sign_in_limits", { key: text().notNull(), action: text().notNull(), since: at("since").notNull().defaultNow(), count: integer().notNull().default(1) },
+  (t) => [primaryKey({ columns: [t.key, t.action] }), index("sign_in_limits_since_idx").on(t.since)]);
 
 export const chatUsage = pgTable("chat_usage", { userId: userId(), day: date().notNull(), count: integer().notNull().default(0) },
   (t) => [primaryKey({ columns: [t.userId, t.day] })]);

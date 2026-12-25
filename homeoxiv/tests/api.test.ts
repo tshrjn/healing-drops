@@ -47,6 +47,20 @@ describe.skipIf(!base)("write endpoints", () => {
     for (const [a, b] of [["star", { id: "9001", on: true }], ["follow", { kind: "topic", id: "skin", on: true }], ["comment", { paperId: "9001", body: "hi" }], ["add-note", { paperId: "9001", note: "hi" }], ["erase-me", {}]] as const) expect(await call(a, b)).toMatchObject({ status: 401, signIn: true });
     expect(await rows()).toEqual({ c: 0, s: 0, f: 0 });
   });
+  it("lets a suspended account do nothing but delete itself, and only a moderator suspend", async () => {
+    session.id = "pest";
+    expect(await call("comment", { paperId: "9001", body: "Spam" })).toMatchObject({ status: 200 });
+    expect(await call("suspend", { id: "pest", on: true })).toMatchObject({ status: 403 });
+    session.id = "owner";
+    expect(await call("suspend", { id: "owner", on: true })).toMatchObject({ status: 403 });
+    expect(await call("suspend", { id: "pest", on: true })).toMatchObject({ status: 200 });
+    session.id = "pest";
+    for (const [a, b] of [["star", { id: "9001", on: true }], ["star", { id: "9001", on: false }], ["follow", { kind: "topic", id: "skin", on: true }], ["comment", { paperId: "9001", body: "More" }], ["add-note", { paperId: "9001", note: "hi" }], ["rename", { name: "Someone Else" }], ["suspend", { id: "pest", on: false }]] as const) expect(await call(a, b), a).toMatchObject({ status: 403, error: expect.stringContaining("suspended") });
+    expect(await rows()).toEqual({ c: 1, s: 0, f: 0 });
+    expect(await call("erase-me", {})).toMatchObject({ status: 200 });
+    expect((await db.execute(sql`select count(*)::int n from users where id = 'pest'`)).rows[0].n).toBe(0);
+    await db.execute(sql`delete from comments`);
+  });
   it("deletes the sign-in from the provider's own table, signs the browser out, and does not bring the account back", async () => {
     await db.execute(sql`create schema neon_auth`);
     await db.execute(sql`create table neon_auth."user" (id uuid primary key default gen_random_uuid(), name text, email text)`);

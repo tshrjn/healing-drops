@@ -15,6 +15,7 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 - Command box on Ctrl K or ⌘K, and a strip of papers per year on author and institution pages
 - Search over papers, people, institutions and topics, with suggestions while typing. Pages for each author, institution and topic, and lists of all people and institutions
 - Accounts by email, stars, follows, threaded comments on a chosen passage, drafts that survive sign-in, notifications, reports, daily limits and moderation
+- Reported comments stay in the queue as they were written, and a moderator can suspend an account
 - Names that could pass for the doctor, the site or its staff are refused, and only accounts named in the settings carry a staff label
 - Retracted papers show no summary, figure or PDF, take no stars, and are kept out of the popular lists and related papers. A paper on a trial whose other report was retracted says so
 - “Not medical advice” and the clinic's name on every page that shows research
@@ -29,8 +30,10 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 
 | What | How |
 |---|---|
-| Rules, catalogue, community, sign-in | 378 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
+| Rules, catalogue, community, sign-in | 408 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
 | Sign-up, code, reset, star, comment, reply, report, hide, delete my data | 39 steps driven through Chromium against that stand-in, plus 34 for private highlights and notes, 11 for drafts and PDF marks, 27 for names, the phone header, the section bar and the citation sheet, 10 for PDF pages that fail, 44 for the safety rules, and 32 for citing, sharing, filters, figures, commands and keys |
+| Names, reports, suspension, order of comments | 21 more steps driven through Chromium with a writer, a reader and a moderator |
+| A database that drops connections | A small go-between dropped them on purpose. A lost read or a failed connection is tried once more, a write never is. With the database away, every page keeps its header and offers “Try again” |
 | “Delete my data” on the real sign-in service | The account was signed out, and the old email and password were refused |
 | Accessibility | Automated WCAG A and AA rules on 18 pages, in light and dark, wide and phone: no reports |
 | Real pages | 287 pages of the full catalogue opened in Chromium, with and without the database: no page errors. This includes all 113 papers with more than 10 authors |
@@ -77,7 +80,7 @@ Before the site opens to readers:
 
 - When to merge. Merging builds the production version, with accounts on. By the project's current protection setting it stays behind Vercel login until a custom domain is added or protection is turned off. Check this right after merging.
 - The public name and address. The name is set once, in `src/lib/brand.ts`, and the address in `NEXT_PUBLIC_SITE_URL`
-- Who moderates. Comments appear at once and are not read beforehand, so somebody has to look at reports at `/moderation`. That person's account goes into `ADMIN_USER_IDS`
+- Who moderates. Comments appear at once and are not read beforehand, so somebody has to look at reports at `/moderation`. A suspended person can delete their account and sign up again, so a suspension stops a nuisance and not a determined one. That person's account goes into `ADMIN_USER_IDS`
 - Which email provider sends the confirmation codes. The shared one that comes with Neon Auth is limited in number
 - Whether the few lines about privacy on the About page are enough. There is no separate privacy policy and there are no terms of use, and the site keeps names, email addresses and comments
 - How often to refresh the catalogue, on which machine, and who pays for the summaries of new papers
