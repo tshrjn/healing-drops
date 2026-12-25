@@ -7,12 +7,12 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 
 ## Done
 
-- Feed with New, Trending, Most starred, Most cited and Following. Filters for study type, year, institution, outcome, open access, PDF, discussion and topic, several at a time. Papers that only mention homeopathy are left out of New, Most cited and search unless included with a filter
+- Feed with New, Trending, Most starred, Most cited and Following. Filters for study type, year, institution, outcome, open access, PDF, figures, summary from the full paper, discussion and topic, several at a time. Papers that only mention homeopathy are left out of New, Most cited and search unless included with a filter
 - Paper page with the AI summary beside the abstract, study facts with the main result first, limits, citations and related papers
-- One picture on every card: a figure of the paper where its licence allows it (81 papers), otherwise a drawing of the study from facts we hold
-- PDF reader where the licence allows it, with search, page keys, fit width and download, the summary or discussion beside it, and marks where readers commented
+- One picture on every card: a figure of the paper where its licence allows it (81 papers), otherwise a drawing of the study from facts we hold, with dots for people, sheets for the studies of a review, and marks for animals, plants, cells and topics
+- PDF reader where the licence allows it, with contents, search, page keys, fit width, whole page, full screen and download, the summary, discussion or details beside it, and marks where readers commented
 - All charts and diagrams of a paper that the licence lets us show, with a larger view
-- Cite and share from cards and papers, reference files for one paper or the whole library, and RSS for the front page, topics, authors and institutions
+- Cite and share from cards and papers, reference files for one paper, the papers of a list or the whole library, the summary as text with its reference, and RSS for the front page, topics, authors and institutions
 - Command box on Ctrl K or ⌘K, and a strip of papers per year on author and institution pages
 - Search over papers, people, institutions and topics, with suggestions while typing. A question that no paper matches in full shows the closest papers, labelled as that. Pages for each author, institution and topic, and lists of all people and institutions
 - Accounts by email, stars, follows, threaded comments on a chosen passage, drafts that survive sign-in, notifications, reports, daily limits and moderation
@@ -31,8 +31,8 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 
 | What | How |
 |---|---|
-| Rules, catalogue, community, sign-in | 432 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
-| Sign-up, code, reset, star, comment, reply, report, hide, delete my data | 40 steps driven through Chromium against that stand-in, plus 34 for private highlights and notes, 11 for drafts and PDF marks, 27 for names, the phone header, the section bar and the citation sheet, 10 for PDF pages that fail, 44 for the safety rules, and 32 for citing, sharing, filters, figures, commands and keys |
+| Rules, catalogue, community, sign-in | 457 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
+| Sign-up, code, reset, star, comment, reply, report, hide, delete my data | 40 steps driven through Chromium against that stand-in, plus 34 for private highlights and notes, 11 for drafts and PDF marks, 27 for names, the phone header, the section bar and the citation sheet, 29 for the PDF page and 35 for its contents, views and panel, 44 for the safety rules, 32 for citing, sharing, filters, figures, commands and keys, and 27 for the institution field, year bars, copying, list files and links to comments |
 | Names, reports, suspension, order of comments | 21 more steps driven through Chromium with a writer, a reader and a moderator |
 | A database that drops connections | A small go-between dropped them on purpose. A lost read or a failed connection is tried once more, a write never is. With the database away, every page keeps its header and offers “Try again” |
 | “Delete my data” on the real sign-in service | The account was signed out, and the old email and password were refused |
@@ -54,7 +54,9 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 | Papers that leave | A paper that leaves the list is hidden everywhere and comes back with its stars and comments. A load that would hide many papers stops |
 | Database down | Every kind of page answers with a server error, so search engines do not index the message |
 | Same name, one journal | Two papers in one journal by the same name are joined only when they name no institution and no other author. That rule now joins 29 papers of 10 people, all read by hand, where it joined 55 before, some of them wrongly |
-| Layout | 4 cards at 1440x900, a full card on the first phone screen, no sideways scroll at 320px on 18 pages. On 60 papers on a phone, the summary starts about 475px from the top at the median, where the reviewer measured 690 on one |
+| Layout | 4 cards at 1440x900, a full card on the first phone screen, no sideways scroll at 320px on 18 pages. On 60 papers on a phone, the first words of the summary, or of the abstract, stand 587px from the top at the median, where it was 668 before the names were put closer together |
+| Drawings | Worked out for all 1,427 papers without a figure. None is empty. 503 show a number of people or studies, 133 say that the work was done in animals, plants or cells, and 59 show the compared groups |
+| Name search | Without an index it takes under 1 ms for 4,295 authors and 1,101 institutions on a local Postgres, so none was added |
 | No settings | A clean clone builds and runs read-only |
 
 ## Not checked yet
@@ -72,7 +74,7 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 
 ## Next
 
-1. Load the catalogue again, so that the drawings on cards show the comparison and the number of studies, and so that the split institutions and the countries appear
+1. Load the catalogue again, so that the drawings on cards show the compared groups and what laboratory work was done in, and so that the filter for summaries from the full paper finds them
 2. Work through review findings
 
 ## To decide
