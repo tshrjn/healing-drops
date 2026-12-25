@@ -1,0 +1,1 @@
+ALTER TABLE "papers" ADD COLUMN "about_homeopathy" boolean DEFAULT true NOT NULL;
