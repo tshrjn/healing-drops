@@ -13,7 +13,7 @@ import { openPanel, showQuote, useQuoting, type Target } from "./quoting";
 const EDIT_MS = 15 * 60_000;
 const WHERE = { abstract: "On the abstract", summary: "On the AI summary", figure: "On the figure", pdf: "On the PDF" } as const;
 /** Words we could not find on the page are the reader's account of the paper, not the paper's own. */
-const source = (c: ThreadComment) => (c.quoteChecked ? WHERE[c.anchor!] : c.anchor === "pdf" ? `Quoted by the reader from the PDF${c.page ? `, page ${c.page}` : ""}` : "Quoted by the reader. These words are not in the current text");
+const source = (c: ThreadComment) => (c.quoteChecked ? WHERE[c.anchor!] : c.anchor === "pdf" ? `The reader's own selection from the PDF${c.page ? `, page ${c.page}` : ""}. Not checked against the file` : "Quoted by the reader. These words are not in the current text");
 /** `open` is false while accounts are not set up. Threads can then be read but not added to. */
 type Viewer = { open: boolean; signedIn: boolean; isAdmin: boolean };
 const offline = (): Result => ({ ok: false, error: "No connection. Your text is still here, so try again." });

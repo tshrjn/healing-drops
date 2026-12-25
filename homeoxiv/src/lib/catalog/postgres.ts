@@ -7,7 +7,7 @@ import { withheld } from "../store";
 import { searchable } from "../text";
 import type { Paper } from "../types";
 import { explain } from "./memory";
-import { LOWERED, PAGE_SIZE, TRENDING, type Catalog, type Facets, type ListQuery } from "./types";
+import { PAGE_SIZE, TRENDING, type Catalog, type Facets, type ListQuery } from "./types";
 
 // Before the first load after an update a paper has no card yet, so the whole record is read and the card made here.
 const cols = { id: papers.id, card: papers.card, data: sql<Paper | null>`case when ${papers.card} is null then ${papers.data} end` };
@@ -58,9 +58,9 @@ export function postgresCatalog(db: Db): Catalog {
       follows: follows && (follows.length ? or(...follows) : sql`false`),
     };
     const where = (but?: keyof typeof parts) => and(...Object.entries(parts).filter(([k]) => k !== but).map(([, v]) => v)) ?? sql`true`;
-    // What a study found is never part of this.
-    const match = query && sql`(ts_rank(${papers.search}, ${query}) * case when ${papers.isRetracted} or not ${papers.aboutHomeopathy} then ${LOWERED}::float else 1 end${byNumber ? sql` + case when ${byNumber} then 10 else 0 end` : sql``})`;
-    return { where, match };
+    // The paper whose number was typed, then papers on homeopathy, then retracted ones and passing mentions. What a study found is never part of this.
+    const rank = sql`(case ${byNumber ? sql`when ${byNumber} then 0` : sql``} when ${papers.isRetracted} or not ${papers.aboutHomeopathy} then 2 else 1 end)`;
+    return { where, last: sql`${rank} = 2`, match: query && [asc(rank), desc(sql`ts_rank(${papers.search}, ${query})`)] };
   };
 
   const cards = async (ids: string[]) => {
@@ -73,13 +73,14 @@ export function postgresCatalog(db: Db): Catalog {
   return {
     cards,
     list: async (q) => {
-      const { where, match } = conditions(q), size = q.pageSize ?? PAGE_SIZE;
-      const lead = q.sort === "trending" ? desc(activity) : q.sort === "cited" ? desc(papers.citedBy) : q.sort === "starred" ? desc(papers.starCount) : q.sort === "relevance" && match ? desc(match) : null;
-      const [rows, [{ n }]] = await Promise.all([
-        db.select({ ...cols, abstract: q.q ? sql<Paper["abstract"]>`${papers.data}->'abstract'` : sql<Paper["abstract"]>`'[]'::jsonb` }).from(papers).where(where()).orderBy(...(lead ? [lead] : []), desc(papers.publishedAt), asc(papers.id)).limit(size).offset(((q.page ?? 1) - 1) * size),
-        db.select({ n: count() }).from(papers).where(where()),
+      const { where, match, last } = conditions(q), size = q.pageSize ?? PAGE_SIZE;
+      const best = q.sort === "relevance" ? match : null;
+      const lead = q.sort === "trending" ? [desc(activity)] : q.sort === "cited" ? [desc(papers.citedBy)] : q.sort === "starred" ? [desc(papers.starCount)] : best ?? [];
+      const [rows, [{ n, low }]] = await Promise.all([
+        db.select({ ...cols, abstract: q.q ? sql<Paper["abstract"]>`${papers.data}->'abstract'` : sql<Paper["abstract"]>`'[]'::jsonb` }).from(papers).where(where()).orderBy(...lead, desc(papers.publishedAt), asc(papers.id)).limit(size).offset(((q.page ?? 1) - 1) * size),
+        db.select({ n: count(), low: best ? sql<number>`(count(*) filter (where ${last}))::int` : sql<number>`0` }).from(papers).where(where()),
       ]);
-      return { items: rows.map((r) => (q.q ? explain(read(r), r.abstract, q.q) : read(r))), total: n };
+      return { items: rows.map((r) => (q.q ? explain(read(r), r.abstract, q.q) : read(r))), total: n, last: low };
     },
     facets: async (q) => {
       const { where } = conditions(q);

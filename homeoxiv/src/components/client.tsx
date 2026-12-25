@@ -1,5 +1,5 @@
 "use client";
-import { Bell, Check, ChevronDown, Copy, Download, Link2, Moon, Quote, Search, Share2, Star, Sun } from "lucide-react";
+import { Bell, Check, ChevronDown, Copy, Download, Link2, Moon, Quote, Search, Share2, Star, Sun, X } from "lucide-react";
 import Link from "@/components/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
@@ -62,11 +62,21 @@ export function FollowButton({ kind, id, initial, name, signedIn, quiet }: { kin
   </span>;
 }
 
-export function CopyLink({ path }: { path: string }) {
-  const [done, setDone] = useState(false);
-  return <button type="button" className="quiet" aria-label="Copy link" onClick={async () => { try { await navigator.clipboard.writeText(new URL(path, location.origin).href); setDone(true); setTimeout(() => setDone(false), 2000); } catch { /* the title is still a link */ } }}>
-    {done ? <Check size={15} aria-hidden /> : <Link2 size={16} aria-hidden />}<span aria-live="polite">{done && "Copied"}</span>
-  </button>;
+/** Copies the address of a page. Where the browser refuses, the address is shown, to be copied by hand. */
+export function CopyLink({ path, big }: { path: string; big?: boolean }) {
+  const [state, setState] = useState<"idle" | "done" | { url: string }>("idle");
+  const copy = async () => {
+    const url = new URL(path, location.origin).href;
+    try { await navigator.clipboard.writeText(url); setState("done"); setTimeout(() => setState((s) => (s === "done" ? "idle" : s)), 2000); } catch { setState({ url }); }
+  };
+  const done = state === "done";
+  return <>
+    <button type="button" className={big ? "btn" : "quiet"} aria-label={big ? undefined : "Copy link"} onClick={copy}>{done ? <Check size={15} aria-hidden /> : <Link2 size={16} aria-hidden />}<span aria-live="polite">{done ? "Copied" : big && "Copy link"}</span></button>
+    {typeof state === "object" && <span role="alert" className={`${big ? "copy-by-hand" : "pl-2"} flex w-full items-center gap-2 py-1 text-sm text-ink`}>
+      <label className="min-w-0 flex-1">Your browser blocked copying. Copy this address:<input readOnly autoFocus value={state.url} onFocus={(e) => e.currentTarget.select()} className="field mt-1 font-sans text-base" /></label>
+      <button type="button" className="quiet self-end" aria-label="Close" onClick={() => setState("idle")}><X size={16} aria-hidden /></button>
+    </span>}
+  </>;
 }
 
 function CopyButton({ label, text }: { label: string; text: string }) {
@@ -113,14 +123,13 @@ export function CiteMenu({ path, ...p }: { path: string; apa: string; ama: strin
   </Menu>;
 }
 
+/** On a touch screen only, and beside Copy link, which always works. */
 export function ShareButton({ path, title }: { path: string; title: string }) {
-  const [done, setDone] = useState<string | null>(null);
-  return <button type="button" className="btn" onClick={async () => {
-    const url = new URL(path, location.origin).href;
-    if (navigator.share && matchMedia("(pointer: coarse)").matches) { await navigator.share({ url, title }).catch(() => {}); return; }
-    try { await navigator.clipboard.writeText(url); setDone("Link copied"); } catch { setDone("Copying was blocked"); }
-    setTimeout(() => setDone(null), 2000);
-  }}><Share2 size={15} aria-hidden /><span aria-live="polite">{done ?? "Share"}</span></button>;
+  const [failed, setFailed] = useState(false), [able, setAble] = useState(false);
+  useEffect(() => setAble(!!navigator.share), []);
+  if (!able) return null;
+  // Closing the share sheet without choosing anything is not a failure.
+  return <button type="button" className="btn hidden pointer-coarse:inline-flex" onClick={() => { setFailed(false); navigator.share({ url: new URL(path, location.origin).href, title }).catch((e) => setFailed(e?.name !== "AbortError")); }}><Share2 size={15} aria-hidden /><span aria-live="polite">{failed ? "Not shared" : "Share"}</span></button>;
 }
 
 export function ThemeToggle() {

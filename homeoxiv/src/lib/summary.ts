@@ -76,10 +76,10 @@ export function peopleOnly<T extends { participants: number | null; sampleSize: 
   return NOT_PEOPLE.test((s.sampleSize ?? "").split(/\s+/).slice(0, 4).join(" ")) ? { ...s, participants: null } : s;
 }
 
-/** Papers that enrolled nobody themselves show no number of people. The number in a study plan is only a target. */
+/** Papers that enrolled nobody themselves. The number in a study plan is only a target. */
+export const enrolsNobody = (type: StudyType) => ["systematic-review", "review", "commentary", "laboratory", "protocol"].includes(type);
 export function countsPeople(s: Summary, type: StudyType): Summary {
-  const none = ["systematic-review", "review", "commentary", "laboratory", "protocol"].includes(type);
-  return none && s.participants !== null ? { ...s, participants: null } : s;
+  return enrolsNobody(type) && s.participants !== null ? { ...s, participants: null } : s;
 }
 
 const EMPTY = /^\s*(null|none|n\/a|not (stated|given|named|specified|described|reported|applicable))\b[^;:,]{0,60}$/i;

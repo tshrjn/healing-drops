@@ -23,6 +23,6 @@ export const fixturePapers: Paper[] = [
   { ...make(9002, "Asthma and allergy survey", "2024-06-01", { citedByCount: 50, authorList: { author: [person("Ana", "Exemplo", A)] } }), summary: summary("no-difference") },
   make(9003, "Eczema: a case report", "2023-03-01", { authorList: { author: [person("Cy", "Muster", B)] } }),
   make(9004, "Eczema in children: systematic review", "2010-03-01", { abstractText: "", citedByCount: 200, meshHeadingList: { meshHeading: [{ descriptorName: "Homeopathy" }] }, authorList: { author: [person("Ana", "Exemplo", B)] } }),
-  make(9005, "Retracted: warts and 100% dilution", "2022-01-01", { abstractText: "", keywordList: { keyword: ["Homöopathie"] }, pubTypeList: { pubType: ["Retracted Publication"] } }),
+  make(9005, "Retracted: warts and 100% dilution", "2022-01-01", { doi: "10.9999/hx.9005", abstractText: "", keywordList: { keyword: ["Homöopathie"] }, pubTypeList: { pubType: ["Retracted Publication"] } }),
   make(9006, "Stability of a homeopathic dilution over time", "2015-01-01", { authorList: { author: [person("Di", "Prova", "Central Council for Research in Homoeopathy, New Delhi, India")] } }),
 ];

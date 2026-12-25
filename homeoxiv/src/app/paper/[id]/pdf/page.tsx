@@ -40,7 +40,7 @@ export default async function PdfPage({ params, searchParams }: Props) {
         <div className="mt-3 max-md:mt-0"><PaperActions paper={p} activity={activity.get(p.id) ?? NO_ACTIVITY} signedIn={!!me} /></div>
       </header>
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-8">
-        <PdfReader src={`/api/pdf/${encodeURIComponent(p.id)}`} start={from ? { page: from.page, quote: from.quote } : null} marks={marks} />
+        <PdfReader src={`/api/pdf/${encodeURIComponent(p.id)}`} file={p.pdfUrl} start={from ? { page: from.page, quote: from.quote } : null} marks={marks} />
         <aside className="mt-8 lg:sticky lg:top-14 lg:mt-0 lg:max-h-[calc(100dvh-3.5rem)] lg:overflow-y-auto lg:px-1 lg:pb-4"><Panels start={at.focus || at.page > 1 ? "discussion" : "summary"} count={discussion.count} summary={<SummaryBlock paper={p} />}
           discussion={<Discussion paperId={p.id} thread={discussion} viewer={{ open: accountsOpen, signedIn: !!me, isAdmin: !!me?.isAdmin }} inPdf />} /></aside>
       </div>

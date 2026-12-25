@@ -4,7 +4,7 @@ import { directory, idsOf, nameSearch, placeSearch, resolveAuthors } from "../pe
 import { withheld } from "../store";
 import { resultOf, TOPIC_BY_ID } from "../taxonomy";
 import type { Paper } from "../types";
-import { LOWERED, PAGE_SIZE, type Catalog, type Facets, type ListQuery } from "./types";
+import { PAGE_SIZE, type Catalog, type Facets, type ListQuery } from "./types";
 
 /** Shows why a paper was found: its abstract from the part that matched, or that part beside an AI summary that does not have the words. */
 export function explain(card: Card, abstract: Paper["abstract"], q: string): Card {
@@ -33,16 +33,17 @@ export function memoryCatalog(input: Paper[]): Catalog {
     ] as [string, number][]).map(([s, w]) => [words(s), w]));
     return f;
   };
-  /** 0 means no match. Every word has to appear somewhere. */
+  const low = (p: Paper) => p.isRetracted || !p.aboutHomeopathy;
+  /** 0 means no match, and below 0 comes after everything else. Every word has to appear somewhere. */
   const score = (p: Paper, list: string[], number: string | null) => {
-    if (number && found(p, number)) return 100;
+    if (number && found(p, number)) return 1e6;
     let total = 0;
     for (const w of list) {
       const s = fields(p).reduce((n, [t, weight]) => n + (t.includes(` ${w}`) ? weight : 0), 0);
       if (!s) return 0;
       total += s;
     }
-    return total * (p.isRetracted || !p.aboutHomeopathy ? LOWERED : 1);
+    return low(p) ? total - 1e6 : total;
   };
   const found = (p: Paper, number: string) => idsOf(p).includes(/^(pmc)?\d+$/.test(number) ? ` ${number}` : number);
 
@@ -64,7 +65,7 @@ export function memoryCatalog(input: Paper[]): Catalog {
   };
   const matching = (list: Paper[], q: ListQuery): [Paper, number][] => {
     const w = wordsOf(q.q ?? ""), number = identifier(q.q ?? "");
-    return w.length ? list.map((p): [Paper, number] => [p, score(p, w, number)]).filter(([, s]) => s > 0) : list.map((p) => [p, 0]);
+    return w.length ? list.map((p): [Paper, number] => [p, score(p, w, number)]).filter(([, s]) => s) : list.map((p) => [p, 0]);
   };
   const tally = (keys: string[]) => { const n: Record<string, number> = {}; for (const k of keys) n[k] = (n[k] ?? 0) + 1; return n; };
   const names = (id: string) => dir.institutions.get(id)?.name ?? id;
@@ -75,7 +76,7 @@ export function memoryCatalog(input: Paper[]): Catalog {
     list: async (q) => {
       const all = matching(pick(q), q).sort(([a, x], [b, y]) => (q.sort === "cited" ? b.citedBy - a.citedBy : q.sort === "relevance" ? y - x : 0) || newest(a, b));
       const size = q.pageSize ?? PAGE_SIZE, start = ((q.page ?? 1) - 1) * size;
-      return { items: all.slice(start, start + size).map(([p]) => (q.q ? explain(card(p), p.abstract, q.q) : card(p))), total: all.length };
+      return { items: all.slice(start, start + size).map(([p]) => (q.q ? explain(card(p), p.abstract, q.q) : card(p))), total: all.length, last: q.sort === "relevance" ? all.filter(([, s]) => s < 0).length : 0 };
     },
     facets: async (q): Promise<Facets> => {
       const of = (but: keyof ListQuery) => matching(pick(q, but), q).map(([p]) => p);

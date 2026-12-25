@@ -48,7 +48,7 @@ function repairByline(papers: Paper[]): Paper[] {
   });
 }
 
-type Rec = { paper: string; journal: string; name: string; key: NameKey; orcid: string | null; date: string; places: Set<string>; exact: Set<string>; people: Set<string> };
+type Rec = { paper: string; journal: string; name: string; key: NameKey; orcid: string | null; date: string; alone: boolean; places: Set<string>; exact: Set<string>; people: Set<string> };
 type Group = { recs: Rec[]; orcid: string | null; keys: NameKey[]; papers: Set<string>; places: Set<string>; exact: Set<string>; people: Set<string> };
 const overlap = (a: Set<string>, b: Set<string>) => { let n = 0; for (const x of a) if (b.has(x)) n++; return n; };
 const spelled = (k: NameKey) => k.given.join(" ");
@@ -58,8 +58,8 @@ const spelled = (k: NameKey) => k.given.join(" ");
  * when the rest fits: "R K", "Raj K" and "Raj Kumar" can be one person.
  *
  * Two records are joined when they share an ORCID, an institution or two co-authors. For the same name written out in full,
- * one co-author is enough. Editorials and letters often print no affiliation, so those are also joined within one journal,
- * but only for a full name that no second person in that journal has.
+ * one co-author is enough. A letter or an editorial by one author with no institution printed has nothing to compare, so it
+ * is also joined within one journal, but only when that journal has just one person of that full name.
  *
  * A name alone is never enough. Two ORCIDs are never joined, nor two authors of one paper, nor a short name that would fit
  * two different people. Where many people share a surname and initial, a short name needs two kinds of link. Everyone else
@@ -72,7 +72,7 @@ export function resolveAuthors(input: Paper[]): Paper[] {
     const keys = p.authors.map(nameKey);
     return p.authors.map((a, i) => {
       const others = keys.filter((k) => k.block !== keys[i].block);
-      const rec: Rec = { paper: p.id, journal: p.journal, name: a.name, key: keys[i], orcid: a.orcid, date: p.publishedAt, places: new Set(a.institutionIds), exact: new Set(others.map((k) => `${k.block} ${spelled(k)}`)), people: new Set(others.map((k) => k.block)) };
+      const rec: Rec = { paper: p.id, journal: p.journal, name: a.name, key: keys[i], orcid: a.orcid, date: p.publishedAt, alone: p.authors.length === 1, places: new Set(a.institutionIds), exact: new Set(others.map((k) => `${k.block} ${spelled(k)}`)), people: new Set(others.map((k) => k.block)) };
       (blocks.get(rec.key.block) ?? blocks.set(rec.key.block, []).get(rec.key.block)!).push(rec);
       return rec;
     });
@@ -129,11 +129,12 @@ function joinBlock(list: Rec[]): Group[] {
     if (!best) break;
     merge(best.a, best.b);
   }
-  // Within one journal, for the same full name.
+  // Papers that name no institution and no other author, within one journal and for the same full name.
+  const bare = (g: Group) => !g.orcid && !g.places.size && g.recs.every((r) => r.alone);
   for (const name of names.filter((k) => k.full).map(spelled)) for (const journal of new Set(list.map((r) => r.journal))) {
     const here = groups.filter((g) => g.recs.some((r) => r.journal === journal && spelled(r.key) === name));
-    const known = here.filter((g) => g.orcid || g.places.size);
-    if (known.length < 2) for (const g of here) {
+    const known = here.filter((g) => !bare(g));
+    if (known.length < 2) for (const g of here.filter(bare)) {
       const into = groups.find((x) => x.recs.includes((known[0] ?? here[0]).recs[0]))!;
       if (into !== g && groups.includes(g) && fits(into, g)) merge(into, g);
     }

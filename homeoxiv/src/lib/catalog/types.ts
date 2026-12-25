@@ -28,7 +28,8 @@ export type PeopleQuery = { q?: string; ids?: string[]; institution?: string; to
 export type PlaceQuery = { q?: string; ids?: string[]; limit: number; offset?: number };
 
 export interface Catalog {
-  list(q: ListQuery): Promise<{ items: Card[]; total: number }>;
+  /** `last` is how many retracted papers and passing mentions come after everything else, which only the best match order does. What a study found never matters. */
+  list(q: ListQuery): Promise<{ items: Card[]; total: number; last: number }>;
   facets(q: ListQuery): Promise<Facets>;
   get(id: string): Promise<Paper | null>;
   /** In the order asked for. Unknown ids are left out. */
@@ -53,5 +54,4 @@ export interface Catalog {
  * once per paper, and not until their account is a day old. It says nothing about quality, and study results never affect it.
  */
 export const TRENDING = { windowDays: 30, decayDays: 7, accountHours: 24 };
-/** In a search, a retracted paper or one that only mentions homeopathy counts for this much of its match. What a study found never matters. */
-export const LOWERED = 0.15;
+

@@ -1,5 +1,6 @@
 import { FileText, MessageSquare } from "lucide-react";
 import Link from "@/components/link";
+import { parts } from "@/lib/blurb";
 import type { Card } from "@/lib/catalog";
 import type { Term } from "@/lib/find";
 import { authorHref, day, institutionHref, num, paperHref, plural } from "@/lib/format";
@@ -26,18 +27,21 @@ export const AloneChip = () => <span className="chip">No comparison group</span>
 /** `terms` are the words of a search, which are marked where they appear. */
 export function PaperCard({ paper: p, activity = NO_ACTIVITY, signedIn, terms }: { paper: Card; activity?: Activity; signedIn: boolean; terms?: Term[] }) {
   const more = p.authorCount - p.authors.length, text = p.blurb, href = paperHref(p.id), place = p.places[0];
+  // On a phone, unless the words searched for may be in the part left out.
+  const [lead, rest] = text?.label === "AI summary" && !terms?.length ? parts(p.studyType, p.participants, text.text) : ["", text?.text ?? ""];
   return (
-    <article data-paper className="grid grid-cols-[minmax(0,1fr)_5rem] gap-x-4 border-b border-rule py-3 sm:grid-cols-[minmax(0,1fr)_9.5rem] sm:gap-x-6">
+    <article data-paper className="flow-root border-b border-rule py-3 sm:grid sm:grid-cols-[minmax(0,1fr)_9.5rem] sm:gap-x-6">
       <div className="min-w-0">
         <p className="mb-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.8125rem] text-muted">
           <StudyTag type={p.studyType} label={STUDY_TYPES[p.studyType].label} /><SampleChip n={p.participants} />{p.alone && <AloneChip />}<time dateTime={p.publishedAt}>{day(p.publishedAt)}</time>{p.citedBy > 0 && <span>Cited by {num(p.citedBy)}</span>}<Notices paper={p} />
         </p>
-        <h2 className="font-display text-[1.125rem] leading-[1.3] font-semibold sm:text-[1.1875rem] sm:[text-wrap:wrap]"><Link href={href} className={`line-clamp-4 hover:text-green sm:line-clamp-3 ${p.isRetracted ? "line-through decoration-warn decoration-1" : ""}`}><Marked text={p.title} terms={terms} /></Link></h2>
+        <h2 className="font-display text-[1.125rem] leading-[1.3] font-semibold [text-wrap:wrap] sm:text-[1.1875rem]"><Link href={href} className={`hover:text-green ${p.isRetracted ? "line-through decoration-warn decoration-1" : ""}`}><Marked text={p.title} terms={terms} /></Link></h2>
       </div>
-      <Link href={href} tabIndex={-1} aria-hidden className="sm:row-span-2"><Cover paper={p} className="aspect-4/3 w-full" /></Link>
-      <div className="col-span-2 min-w-0 sm:col-span-1">
+      <Link href={href} tabIndex={-1} aria-hidden className="float-right mt-2 ml-3 w-20 sm:float-none sm:row-span-2 sm:m-0 sm:w-auto"><Cover paper={p} className="aspect-4/3 w-full" /></Link>
+      <div className="min-w-0">
         {/* A summary is shown whole, because its last words are usually the result. */}
-        {text && <p className={`mt-1 font-read text-base leading-[1.4] text-soft ${text.label === "From the abstract" ? "line-clamp-3 sm:line-clamp-2" : ""}`}>{text.label && <span className="mr-2 font-sans text-[0.8125rem] font-semibold text-ink">{text.label}</span>}<Marked text={text.text} terms={terms} /></p>}
+        {text && <p className={`mt-1 font-read text-base leading-[1.4] text-soft ${text.label === "From the abstract" ? "line-clamp-3 sm:line-clamp-2" : ""}`}>{text.label && <span className="mr-2 font-sans text-[0.8125rem] font-semibold text-ink">{text.label}</span>}{lead && <span className="max-sm:hidden">{lead}</span>}<Marked text={rest} terms={terms} /></p>}
+        {p.sample && <p className="mt-1 text-sm text-muted"><span className="font-semibold">Sample:</span> {p.sample}</p>}
         {p.match && <p className="mt-1 line-clamp-2 text-sm text-muted"><span className="font-semibold">Found in the abstract:</span> <Marked text={p.match} terms={terms} /></p>}
         <div className="mt-1.5 sm:-mb-1 sm:flex sm:items-center sm:gap-4">
         <p className="-my-1 truncate py-1 text-[0.8125rem] text-muted sm:min-w-0 sm:flex-1 pointer-coarse:-mt-2.5 pointer-coarse:py-3 pointer-coarse:text-sm">

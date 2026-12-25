@@ -63,9 +63,15 @@ function contract(name: string, make: () => Promise<Catalog>) {
       expect((await c.institutions({ q: "ccrh", limit: 5 })).items.map((i) => i.name)).toEqual(["Central Council for Research in Homoeopathy"]);
       expect(await ids({ sort: "relevance", q: "CCRH" })).toEqual(["9006"]);
     });
-    it("lists retracted papers and passing mentions lower, whatever a paper found", async () => {
+    it("lists retracted papers and passing mentions last, whatever a paper found", async () => {
       expect(await ids({ sort: "relevance", q: "eczema" })).toEqual(["9004", "9003"]); // 9003 only mentions homeopathy
       expect((await ids({ sort: "relevance", q: "dilution" })).at(-1)).toBe("9005"); // retracted
+      // However well they match, except by their own number. The count says whether there is anything to tell the reader.
+      const all = await c.list({ sort: "relevance", q: "invented" });
+      expect([all.last, all.items.slice(-all.last).map((p) => p.id).sort()]).toEqual([2, ["9002", "9003"]]);
+      expect((await c.list({ sort: "cited", q: "invented" })).last).toBe(0);
+      const own = await c.list({ sort: "relevance", q: "10.9999/hx.9005" });
+      expect([own.items[0].id, own.last]).toEqual(["9005", 0]);
     });
     it("shows the part of the abstract that matched", async () => {
       const [p] = (await c.list({ sort: "relevance", q: "invented 9003" })).items;

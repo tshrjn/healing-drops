@@ -26,12 +26,17 @@ describe("same-name authors", () => {
     expect(idsOf("Sam Lee", [paper("1", 2020, ["Sam Lee", O, "Alpha University"]), paper("2", 2021, ["Sam Lee", null, "Alpha University"])])).toEqual([O, O]);
     expect(idsOf("Sam Lee", [paper("1", 2020, ["Sam Lee", O, "Alpha University"]), paper("2", 2021, ["Sam Lee", O2, "Alpha University"])])).toEqual([O, O2]);
   });
-  it("without an affiliation join within a journal, unless two people there have the name", () => {
+  it("writing alone and without an affiliation join within a journal, unless two people there have the name", () => {
     const at = (journal: string, p: ReturnType<typeof paper>) => ({ ...p, journal });
     expect(new Set(idsOf("Sam Lee", [at("J", paper("1", 2020, ["Sam Lee", null, null])), at("J", paper("2", 2021, ["Sam Lee", null, null])), at("J", paper("3", 2022, ["Sam Lee", null, "Alpha University"]))])).size).toBe(1);
     expect(new Set(idsOf("Sam Lee", [at("J", paper("1", 2020, ["Sam Lee", null, null])), at("K", paper("2", 2021, ["Sam Lee", null, null]))])).size).toBe(2);
     expect(new Set(idsOf("Sam Lee", [at("J", paper("1", 2020, ["Sam Lee", null, "Alpha University"])), at("J", paper("2", 2021, ["Sam Lee", null, "Beta University"])), at("J", paper("3", 2022, ["Sam Lee", null, null]))])).size).toBe(3);
     expect(new Set(idsOf("S Lee", [at("J", paper("1", 2020, ["S Lee", null, null])), at("J", paper("2", 2021, ["S Lee", null, null]))])).size).toBe(2);
+    // Here there are co-authors to compare, and none is shared.
+    const teams = [at("J", paper("1", 2020, ["Sam Lee", null, null], ["Kit Roe", null, null])), at("J", paper("2", 2021, ["Sam Lee", null, null], ["Lou Poe", null, null]))];
+    expect(new Set(idsOf("Sam Lee", teams)).size).toBe(2);
+    expect(new Set(idsOf("Sam Lee", [...teams, at("J", paper("3", 2022, ["Sam Lee", null, null]))])).size).toBe(3); // could be either of them
+    expect(new Set(idsOf("Sam Lee", [teams[0], at("J", paper("3", 2022, ["Sam Lee", null, null]))])).size).toBe(1);
   });
 });
 

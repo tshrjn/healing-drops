@@ -34,7 +34,7 @@ async function followed(state: FeedState) {
 export async function Feed({ path, state, fallback, scope, empty }: Props) {
   const me = await getViewer(), follows = await followed(state);
   const narrow = narrows(state, scope);
-  const [{ items, total }, place] = await Promise.all([catalog.list(listQuery(state, scope, follows)), state.institution ? catalog.institution(state.institution) : null]);
+  const [{ items, total, last }, place] = await Promise.all([catalog.list(listQuery(state, scope, follows)), state.institution ? catalog.institution(state.institution) : null]);
   const activity = await activityOf(db, me?.id, items.map((p) => p.id)), marked = state.q ? terms(state.q) : undefined;
   const href = (c: Partial<FeedState>) => feedHref(path, state, c, fallback);
   const pages = Math.ceil(total / PAGE_SIZE);
@@ -65,7 +65,7 @@ export async function Feed({ path, state, fallback, scope, empty }: Props) {
       {active.length > 0 && <ul className="flex flex-wrap items-center gap-2 pt-3" aria-label="Active filters">
         {active.map((a) => <li key={a.label}><Link href={a.href} scroll={false} aria-label={`Remove filter: ${a.label}`} className="inline-flex items-center gap-1.5 rounded-full bg-green-soft py-1 pr-2.5 pl-3 text-sm font-semibold text-green hover:bg-sunk">{a.label}<X size={14} aria-hidden /></Link></li>)}
       </ul>}
-      {total > 0 && state.q && state.sort === "relevance" && <p className="pt-3 text-sm text-muted">Retracted papers and papers that only mention homeopathy are listed lower.</p>}
+      {last > 0 && last < total && <p className="pt-3 text-sm text-muted">Retracted papers and papers that only mention homeopathy are listed last.</p>}
       {state.outcome && <p className="pt-3 text-sm text-muted">Outcome is what the authors report, read from the paper by AI. Single cases, laboratory studies, reviews without a systematic search, study protocols, commentary and retracted papers are left out, and so are papers without a summary.</p>}
       {items.map((p) => <PaperCard key={p.id} paper={p} activity={activity.get(p.id)} signedIn={!!me} terms={marked} />)}
       {!items.length && <div className="mx-auto max-w-prose py-14 text-center text-soft">{
