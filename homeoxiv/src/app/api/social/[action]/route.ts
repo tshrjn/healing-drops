@@ -1,0 +1,57 @@
+import { z } from "zod";
+import { accountsOpen } from "@/auth/config";
+import { deleteSignIn } from "@/auth/session";
+import { db, type Db } from "@/db";
+import type { Result } from "@/lib/act";
+import { catalog } from "@/lib/catalog";
+import * as social from "@/lib/social";
+import { TOPIC_BY_ID } from "@/lib/taxonomy";
+import { getViewer, type Viewer } from "@/lib/viewer";
+
+type Action = (db: Db, me: Viewer, input: unknown) => Promise<string | void>;
+const action = <T,>(schema: z.ZodType<T>, run: (db: Db, me: Viewer, v: T) => Promise<string | void>): Action => async (d, me, input) => {
+  const v = schema.safeParse(input);
+  if (!v.success) throw new social.UserError("That request was not understood. Reload the page and try again.", 400);
+  return run(d, me, v.data);
+};
+const id = z.string().min(1).max(100), commentId = z.uuid();
+const moderator = (me: Viewer) => { if (!me.isAdmin) throw new social.UserError("Only moderators can do that.", 403); };
+
+const ACTIONS: Record<string, Action> = {
+  star: action(z.object({ id, on: z.boolean() }), (d, me, v) => social.setStar(d, me.id, v.id, v.on)),
+  follow: action(z.object({ kind: z.enum(["author", "institution", "topic"]), id, on: z.boolean() }), async (d, me, v) => {
+    if (v.on && !(v.kind === "topic" ? TOPIC_BY_ID.has(v.id) : await catalog[v.kind](v.id))) throw new social.UserError("That page is no longer in the catalogue.", 404);
+    await social.setFollow(d, me.id, v.kind, v.id, v.on);
+  }),
+  comment: action(z.object({ paperId: id, parentId: commentId.nullish(), body: z.string().max(6000), anchor: z.enum(["abstract", "summary", "figure", "pdf"]).nullish(), quote: z.string().max(5000).nullish(), page: z.number().int().min(1).max(5000).nullish() }), (d, me, v) => social.addComment(d, me.id, v)),
+  "edit-comment": action(z.object({ id: commentId, body: z.string().max(6000) }), (d, me, v) => social.editComment(d, me.id, v.id, v.body)),
+  "delete-comment": action(z.object({ id: commentId }), (d, me, v) => social.deleteComment(d, me.id, v.id)),
+  "vote-comment": action(z.object({ id: commentId, on: z.boolean() }), (d, me, v) => social.setCommentVote(d, me.id, v.id, v.on)),
+  "report-comment": action(z.object({ id: commentId, reason: z.string().max(500) }), (d, me, v) => social.reportComment(d, me.id, v.id, v.reason)),
+  "hide-comment": action(z.object({ id: commentId, hidden: z.boolean() }), async (d, me, v) => { moderator(me); await social.hideComment(d, v.id, v.hidden); }),
+  "dismiss-reports": action(z.object({ id: commentId }), async (d, me, v) => { moderator(me); await social.dismissReports(d, v.id); }),
+  "mark-read": action(z.object({}), (d, me) => social.markAllRead(d, me.id)),
+  // `id` says whether the sign-in went too.
+  "erase-me": action(z.object({}), async (d, me) => { await social.eraseUser(d, me.id); return (await deleteSignIn().catch(() => false)) ? "all" : "data"; }),
+};
+
+const reply = (status: number, r: Result) => Response.json(r, { status, headers: { "Cache-Control": "no-store" } });
+
+export async function POST(req: Request, { params }: { params: Promise<{ action: string }> }) {
+  const { action: name } = await params;
+  if (!Object.hasOwn(ACTIONS, name)) return reply(404, { ok: false, error: "There is no such action." });
+  // A JSON body cannot be sent from another site without a CORS check, which this site never grants.
+  const from = req.headers.get("sec-fetch-site");
+  if ((from && from !== "same-origin") || !req.headers.get("content-type")?.startsWith("application/json")) return reply(403, { ok: false, error: "That request did not come from this site." });
+  if (!accountsOpen || !db) return reply(503, { ok: false, error: "Accounts are not open yet, so this is unavailable." });
+  const me = await getViewer(true).catch((e) => { console.error("who is signed in could not be checked", e); return undefined; });
+  if (me === undefined) return reply(503, { ok: false, error: "The sign-in service is not answering, so nothing was saved. Try again in a moment." });
+  if (!me) return reply(401, { ok: false, error: "Sign in to do that.", signIn: true });
+  try {
+    return reply(200, { ok: true, id: (await ACTIONS[name](db, me, await req.json().catch(() => null))) || undefined });
+  } catch (e) {
+    if (e instanceof social.UserError) return reply(e.status, { ok: false, error: e.message });
+    console.error(`${name} failed`, e);
+    return reply(500, { ok: false, error: "That did not save. Try again in a moment." });
+  }
+}

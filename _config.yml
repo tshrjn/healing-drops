@@ -4,3 +4,4 @@ exclude:
   - docs/
   - scripts/
   - README.md
+  - homeoxiv/

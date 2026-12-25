@@ -1,0 +1,26 @@
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+export function decode(s: string): string {
+  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+    if (e[0] === "#") {
+      const n = e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m;
+    }
+    return ENTITIES[e.toLowerCase()] ?? m;
+  });
+}
+
+/**
+ * Plain text from source HTML. Only real tags are removed, so "p < 0.05 and n > 30" survives.
+ * Tags are stripped before decoding, then once more, because sources sometimes escape their markup.
+ */
+export function plain(s: string | null | undefined): string {
+  const strip = (t: string) => t.replace(/<\/?[a-z][a-z0-9:]*(\s[^<>]*)?\/?>/gi, "");
+  return strip(decode(strip(s ?? ""))).replace(/\s+/g, " ").trim();
+}
+
+export function slug(s: string): string {
+  return s
+    .normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 90);
+}

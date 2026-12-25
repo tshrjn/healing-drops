@@ -1,0 +1,48 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { keepIds } from "../src/lib/ingest/carry";
+import { readPapers, sourceHash, writePapers } from "../src/lib/store";
+import type { Paper } from "../src/lib/types";
+import { fixturePapers } from "./fixtures/papers";
+
+const make = (o: Partial<Paper>): Paper => ({ ...fixturePapers[0], pmid: null, pmcid: null, doi: null, ...o });
+
+describe("ids that survive a refresh", () => {
+  it("keeps the first id when a PMC record or preprint gains a PMID", () => {
+    const before = [make({ id: "PMC9", pmcid: "PMC9" }), make({ id: "PPR7", doi: "10.1/x" })];
+    const after = [make({ id: "501", pmid: "501", pmcid: "PMC9" }), make({ id: "502", pmid: "502", doi: "10.1/X" }), make({ id: "503", pmid: "503" })];
+    expect(keepIds(before, after).map((p) => p.id)).toEqual(["PMC9", "PPR7", "503"]);
+    expect(keepIds(keepIds(before, after), after).map((p) => p.id)).toEqual(["PMC9", "PPR7", "503"]); // and again next time
+  });
+  it("does not join records on a DOI that several of them share", () => {
+    const before = [make({ id: "1", pmid: "1", doi: "10.1/issue" })];
+    const after = [make({ id: "1", pmid: "1", doi: "10.1/issue" }), make({ id: "2", pmid: "2", doi: "10.1/issue" })];
+    expect(keepIds(before, after).map((p) => p.id)).toEqual(["1", "2"]);
+    expect(keepIds([before[0]], [after[1], make({ id: "3", pmid: "3", doi: "10.1/issue" })]).map((p) => p.id)).toEqual(["2", "3"]);
+  });
+  it("never gives two records one id", () => {
+    const before = [make({ id: "PMC9", pmcid: "PMC9", doi: "10.1/x" })];
+    const after = [make({ id: "8", pmid: "8", pmcid: "PMC9" }), make({ id: "9", pmid: "9", doi: "10.1/x" })];
+    expect(new Set(keepIds(before, after).map((p) => p.id)).size).toBe(2);
+  });
+});
+
+describe("summaries tied to their source", () => {
+  const file = join(mkdtempSync(join(tmpdir(), "hx-")), "p.ndjson");
+  const done = fixturePapers.find((p) => p.summary)!;
+  const through = (p: Paper) => { writePapers(file, [p]); return readPapers(file)[0]; };
+  it("are dropped after a retraction or a corrected abstract, and kept otherwise", () => {
+    const p = { ...done, summary: { ...done.summary!, sourceHash: sourceHash(done) } };
+    expect(through(p).summary?.tldr).toBe(done.summary!.tldr);
+    expect(through({ ...p, citedBy: 99, funding: "New" }).summary).not.toBeNull();
+    expect(through({ ...p, isRetracted: true }).summary).toBeNull();
+    expect(through({ ...p, abstract: [{ label: null, text: "Corrected." }] }).summary).toBeNull();
+  });
+  it("made before fingerprints existed are stamped once", () => {
+    const old = through({ ...done, summary: { ...done.summary!, sourceHash: "" } });
+    expect(old.summary?.sourceHash).toBe(sourceHash(done));
+    expect(through({ ...old, isRetracted: true }).summary).toBeNull();
+  });
+});

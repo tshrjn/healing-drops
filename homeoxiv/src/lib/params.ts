@@ -1,0 +1,51 @@
+import type { ListQuery, Sort } from "./catalog/types";
+import { OUTCOMES, STUDY_TYPES, TOPIC_BY_ID, type Outcome } from "./taxonomy";
+import type { StudyType } from "./types";
+
+export type Search = Record<string, string | string[] | undefined>;
+export type FeedState = {
+  sort: Sort | "following"; topic?: string; study?: StudyType; outcome?: Outcome; institution?: string; from?: number; to?: number; oa: boolean; mentions: boolean; page: number; q?: string;
+};
+
+export const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+const year = (v: string | undefined) => (v && /^(18|19|20)\d\d$/.test(v) ? Number(v) : undefined);
+
+/** Reads the address bar. Anything unknown falls back to the default. */
+export function readFeed(s: Search, fallback: Sort): FeedState {
+  const get = (k: string) => one(s[k]);
+  const topic = get("topic"), study = get("study"), outcome = get("outcome"), page = Number(get("page"));
+  let from = year(get("from")), to = year(get("to"));
+  if (from && to && from > to) [from, to] = [to, from];
+  return {
+    sort: (["new", "trending", "starred", "cited", "following", "relevance"] as const).find((x) => x === get("sort")) ?? fallback,
+    topic: topic && TOPIC_BY_ID.has(topic) ? topic : undefined,
+    study: study && Object.hasOwn(STUDY_TYPES, study) ? (study as StudyType) : undefined,
+    outcome: outcome && Object.hasOwn(OUTCOMES, outcome) ? (outcome as Outcome) : undefined,
+    institution: get("institution")?.slice(0, 100) || undefined,
+    from, to, oa: get("oa") === "1", mentions: get("mentions") === "1",
+    page: Number.isInteger(page) && page > 0 && page < 10_000 ? page : 1,
+    q: get("q")?.trim().slice(0, 200) || undefined,
+  };
+}
+
+const KEYS = ["q", "topic", "study", "outcome", "institution", "from", "to"] as const;
+
+/** Changing a filter goes back to page 1 unless the change is the page itself. */
+export function feedHref(path: string, state: FeedState, change: Partial<FeedState>, fallback: Sort): string {
+  const n = { ...state, page: 1, ...change };
+  const p = new URLSearchParams();
+  if (n.sort !== fallback) p.set("sort", n.sort);
+  for (const k of KEYS) if (n[k]) p.set(k, String(n[k]));
+  if (n.oa) p.set("oa", "1");
+  if (n.mentions) p.set("mentions", "1");
+  if (n.page > 1) p.set("page", String(n.page));
+  return p.size ? `${path}?${p}` : path;
+}
+
+/** Lists people browse by date or citations leave out papers that only mention homeopathy, unless asked. Search, reader activity and one person's or place's papers show everything. */
+export const narrows = (f: FeedState, scope?: Partial<ListQuery>) => (f.sort === "new" || f.sort === "cited") && !f.q && !scope?.author && !scope?.institution;
+
+export const toQuery = (f: FeedState): ListQuery => ({
+  sort: f.sort === "following" ? "new" : f.sort, page: f.page, q: f.q, topic: f.topic, study: f.study, outcome: f.outcome, institution: f.institution, openAccess: f.oa || undefined, from: f.from, to: f.to,
+});
+export const NO_FILTERS = { topic: undefined, study: undefined, outcome: undefined, institution: undefined, from: undefined, to: undefined, oa: false, mentions: false } satisfies Partial<FeedState>;
