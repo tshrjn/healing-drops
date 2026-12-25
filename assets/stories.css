@@ -151,17 +151,10 @@ a { color: inherit; }
   text-align: center;
 }
 .stars {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: var(--gold);
-  flex-shrink: 0;
-}
-.stars svg {
-  width: 16px;
+  width: 92px;
   height: 16px;
-  fill: currentColor;
-  display: block;
+  fill: var(--gold);
+  flex-shrink: 0;
 }
 .google-ribbon a {
   color: var(--mint);
@@ -277,7 +270,7 @@ a { color: inherit; }
   justify-content: space-between;
   gap: 10px;
 }
-.postcard-top .stars svg { width: 14px; height: 14px; }
+.postcard-top .stars { width: 82px; height: 14px; }
 .postcard-tag {
   font-family: var(--font-mono);
   font-size: 10.5px;
@@ -297,7 +290,16 @@ a { color: inherit; }
   font-size: 16px;
   line-height: 1.58;
   color: var(--ink-soft);
-  flex: 1;
+  white-space: pre-line;
+}
+.postcard blockquote::before { content: "“"; }
+.postcard blockquote::after { content: "”"; }
+.postcard-toggle {
+  align-self: flex-start;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  padding: 4px 0;
 }
 .postcard-foot {
   display: flex;
@@ -305,7 +307,7 @@ a { color: inherit; }
   justify-content: space-between;
   gap: 12px;
   padding-top: 12px;
-  margin-top: 4px;
+  margin-top: auto;
   border-top: 1px dashed rgba(20, 33, 61, 0.22);
 }
 .postcard-author {
