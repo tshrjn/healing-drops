@@ -22,7 +22,7 @@ NEON_AUTH_BASE_URL=... NEON_AUTH_COOKIE_SECRET=$(openssl rand -base64 32) npm ru
 
 Every setting is described in `.env.example`. All of them are optional. All sign-in code is in `src/auth/`, so the provider can be changed there.
 
-Check a change with `npm run typecheck`, `npm run build` and `TEST_DATABASE_URL=postgres://... npm test`. Without `TEST_DATABASE_URL` the database tests are skipped. That database is wiped, so never point it at a real one.
+Check a change with `npm run typecheck`, `npm run build` and `TEST_DATABASE_URL=postgres://... npm test`. Without `TEST_DATABASE_URL` the database tests are skipped. Pull requests run all three on GitHub (`.github/workflows/homeoxiv.yml`), with an empty Postgres and no secrets. That database is wiped, so never point it at a real one.
 
 ## Set up Neon Auth
 
