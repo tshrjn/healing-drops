@@ -1,6 +1,6 @@
 import { BRAND } from "./brand";
 import { enrolsNobody } from "./summary";
-import { noComparison } from "./taxonomy";
+import { noComparison, STUDY_TYPES } from "./taxonomy";
 import type { Paper, StudyType } from "./types";
 
 export type Blurb = { label: "AI summary" | "From the abstract" | null; text: string };
@@ -41,4 +41,11 @@ export function description(p: Paper): string {
   if (!b.label) return `Retracted. ${b.text}`;
   const text = b.label === "From the abstract" && b.text.length > 180 ? `${b.text.slice(0, 177).replace(/\s+\S*$/, "")}...` : b.text;
   return `${noComparison(p) ? "No comparison group. " : ""}${b.label}: ${text} Not medical advice.`;
+}
+
+/** What is sent when a paper is shared: enough to see what kind of study it is, who wrote the summary, and any warning. The link follows it. */
+export function shareText(p: Paper): string {
+  const kind = [STUDY_TYPES[p.studyType].label, noComparison(p) && "no comparison group", `${p.journal}, ${p.publishedAt.slice(0, 4)}`].filter(Boolean).join(". ");
+  const text = p.isRetracted ? blurb(p)!.text : p.summary ? `AI-generated summary, not medical advice: ${p.summary.tldr}` : "";
+  return [`${p.isRetracted ? "[Retracted] " : ""}${p.title}`, `${kind}.`, ...(p.retractedTrial ? ["Another report of this trial was retracted."] : []), ...(text ? [`\n${text}`] : [])].join("\n");
 }

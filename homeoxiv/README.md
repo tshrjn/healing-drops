@@ -66,7 +66,7 @@ Two records of one paper (same DOI and same title) become one. The other id lead
 ## What gets in
 
 - **Every paper that matches, whatever it concludes.** The news feed on the main site filters out critical coverage. This catalogue does not, because a research index that hides null results, criticism or retractions would mislead readers.
-- **Figures** only under CC0, CC BY or CC BY-SA, with licence and credit stored. NonCommercial licences are excluded because the site belongs to a clinic. Patient photographs and figures credited to third parties are skipped.
+- **Figures** only under CC0, CC BY or CC BY-SA, with licence and credit stored. NonCommercial licences are excluded because the site belongs to a clinic. Patient photographs, scans and figures credited to third parties are skipped. Every figure of a paper that passes is kept: the first in `figure`, the others in `moreFigures`.
 - **PDFs** open inside the site only under CC0, CC BY, CC BY-SA or CC BY-ND. Everything else links to the publisher or PMC.
 - **Institutions** are read from the affiliation text. If none can be recognised, none is shown. Names that only a person can match, such as a hospital that was renamed, are listed in `src/lib/institution-names.json`.
 - **Authors** share a page only on evidence: an ORCID, an institution or co-authors. People whom those rules cannot join were read by hand and are listed in `src/lib/same-authors.json`, each with the reason. A name in common is not a reason, and such pages say who may be the same person.

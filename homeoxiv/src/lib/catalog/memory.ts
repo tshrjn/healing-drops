@@ -49,11 +49,11 @@ export function memoryCatalog(input: Paper[]): Catalog {
 
   /** The papers that pass every filter but one. */
   const pick = (q: ListQuery, but?: keyof ListQuery) => {
-    if (q.sort === "starred" || q.sort === "trending" || q.follows) return []; // these need accounts, which need a database
+    if (q.sort === "starred" || q.sort === "trending" || q.follows || q.discussed) return []; // these need accounts, which need a database
     const on = (k: keyof ListQuery) => k !== but && q[k], number = identifier(q.q ?? "");
     return papers.filter((p) => {
-      if (on("topic") && !p.topics.includes(q.topic!)) return false;
-      if (on("study") && p.studyType !== q.study) return false;
+      if (on("topic") && q.topic!.length && !p.topics.some((t) => q.topic!.includes(t))) return false;
+      if (on("study") && q.study!.length && !q.study!.includes(p.studyType)) return false;
       if (on("about") && !p.aboutHomeopathy && !(number && found(p, number))) return false;
       if (p.isRetracted && POPULAR.includes(q.sort)) return false;
       if (on("author") && !p.authors.some((a) => a.id === q.author)) return false;
@@ -61,7 +61,7 @@ export function memoryCatalog(input: Paper[]): Catalog {
       if (on("outcome") && resultOf(p) !== q.outcome) return false;
       const year = Number(p.publishedAt.slice(0, 4));
       if ((q.from && year < q.from) || (q.to && year > q.to)) return false;
-      return !(on("openAccess") && !p.isOpenAccess);
+      return !(on("openAccess") && !p.isOpenAccess) && !(on("pdf") && !p.pdfUrl);
     });
   };
   const matching = (list: Paper[], q: ListQuery): [Paper, number][] => {
@@ -85,11 +85,13 @@ export function memoryCatalog(input: Paper[]): Catalog {
       return {
         study: tally(of("study").map((p) => p.studyType)), outcome: tally(of("outcome").flatMap((p) => resultOf(p) ?? [])), topic: tally(of("topic").flatMap((p) => p.topics)),
         institution: Object.entries(places).map(([id, n]) => ({ id, name: names(id), n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).slice(0, 40),
-        openAccess: of("openAccess").filter((p) => p.isOpenAccess).length, mentions: of("about").filter((p) => !p.aboutHomeopathy).length,
+        openAccess: of("openAccess").filter((p) => p.isOpenAccess).length, pdf: of("pdf").filter((p) => p.pdfUrl).length, mentions: of("about").filter((p) => !p.aboutHomeopathy).length,
       };
     },
+    discussed: async () => 0,
     get: async (id) => byId.get(id) ?? null,
     cards: async (ids) => ids.flatMap((id) => { const p = byId.get(id); return p ? [card(p)] : []; }),
+    full: async (ids) => ids.flatMap((id) => byId.get(id) ?? []),
     related: async (p, n) => papers
       .map((o) => ({ o, s: o.id === p.id || o.isRetracted ? 0 : o.topics.filter((t) => p.topics.includes(t)).length * 2 + o.authors.filter((a) => p.authors.some((b) => b.id === a.id)).length * 3 + (o.studyType === p.studyType ? 0.5 : 0) }))
       .filter((x) => x.s >= 2).sort((a, b) => Number(b.o.aboutHomeopathy) - Number(a.o.aboutHomeopathy) || b.s - a.s || b.o.publishedAt.localeCompare(a.o.publishedAt)).slice(0, n).map((x) => card(x.o)),
@@ -106,6 +108,7 @@ export function memoryCatalog(input: Paper[]): Catalog {
       return Object.entries(n).map(([x, k]) => ({ id: x, name: dir.authors.get(x)!.name, n: k })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)).slice(0, limit);
     },
     countries: async () => Object.entries(tally([...dir.institutions.values()].flatMap((i) => i.country ?? []))).map(([name, n]) => ({ name, n })).sort((a, b) => a.name.localeCompare(b.name)),
+    years: async (kind, id) => tally(papers.filter((p) => (kind === "author" ? p.authors : p.institutions).some((x) => x.id === id)).map((p) => p.publishedAt.slice(0, 4))),
     partners: async (kind, id, limit) => {
       const of = (p: Paper) => (kind === "author" ? p.authors : p.institutions).map((x) => x.id);
       const shared = tally(papers.filter((p) => of(p).includes(id)).flatMap((p) => of(p).filter((x) => x !== id)));

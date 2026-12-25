@@ -3,13 +3,14 @@ import Link from "@/components/link";
 import { parts } from "@/lib/blurb";
 import type { Card } from "@/lib/catalog";
 import type { Term } from "@/lib/find";
-import { authorHref, day, institutionHref, num, paperHref, plural } from "@/lib/format";
+import { authorHref, day, institutionHref, num, paperHref, plural, shortJournal } from "@/lib/format";
 import { NO_ACTIVITY, type Activity } from "@/lib/social";
-import { OUTCOMES, STUDY_TYPES, type Outcome } from "@/lib/taxonomy";
+import { OUTCOMES, STUDY_TYPES, TOPIC_BY_ID, type Outcome } from "@/lib/taxonomy";
 import type { Paper } from "@/lib/types";
-import { CopyLink, StarButton } from "./client";
+import { StarButton } from "./client";
 import { StudyTag } from "./cover";
 import { Marked } from "./marked";
+import { CiteMenu, CopyLink } from "./share";
 
 export function Notices({ paper: p }: { paper: Pick<Paper, "isRetracted" | "isPreprint" | "aboutHomeopathy"> & { retractedTrial?: unknown } }) {
   return <>
@@ -30,15 +31,15 @@ export const ResultChip = ({ result }: { result: Outcome | null | undefined }) =
 
 /** `terms` are the words of a search, which are marked where they appear. */
 export function PaperCard({ paper: p, activity = NO_ACTIVITY, signedIn, terms }: { paper: Card; activity?: Activity; signedIn: boolean; terms?: Term[] }) {
-  const more = p.authorCount - p.authors.length, text = p.blurb, href = paperHref(p.id), place = p.places[0];
+  const more = p.authorCount - p.authors.length, text = p.blurb, href = paperHref(p.id), place = p.places[0], topics = (p.topics ?? []).flatMap((t) => TOPIC_BY_ID.get(t) ?? []), most = p.figure ? 1 : 2;
   // On a phone, unless the words searched for may be in the part left out.
   const [lead, rest] = text?.label === "AI summary" && !terms?.length ? parts(p.studyType, p.participants, text.text) : ["", text?.text ?? ""];
   return (
     <article data-paper className={`flow-root border-b border-rule py-3 sm:py-2.5 ${p.figure ? "sm:grid sm:grid-cols-[minmax(0,1fr)_9.5rem] sm:gap-x-6" : ""}`}>
       <div className="min-w-0">
-        <p className="mb-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.8125rem] text-muted">
-          <StudyTag type={p.studyType} label={STUDY_TYPES[p.studyType].label} />{p.alone && <AloneChip />}<ResultChip result={p.result} /><SampleChip n={p.participants} /><time dateTime={p.publishedAt}>{day(p.publishedAt)}</time>{p.citedBy > 0 && <span>Cited by {num(p.citedBy)}</span>}<Notices paper={p} />
-        </p>
+        <div className="mb-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.8125rem] text-muted sm:flex-nowrap sm:items-start sm:justify-between sm:gap-x-5"><p className="flex min-h-6 flex-wrap items-center gap-x-2.5 gap-y-1">
+          <StudyTag type={p.studyType} label={STUDY_TYPES[p.studyType].label} />{p.alone && <AloneChip />}<ResultChip result={p.result} /><SampleChip n={p.participants} /><span className="flex max-w-full min-w-0"><span className="max-w-64 truncate" title={p.journal}>{shortJournal(p.journal)}</span><span className="shrink-0">, <time dateTime={p.publishedAt}>{day(p.publishedAt)}</time></span></span>{p.citedBy > 0 && <span>Cited by {num(p.citedBy)}</span>}<Notices paper={p} />
+        </p>{topics.length > 0 && <p className="sm:min-w-24 sm:shrink-[9999] sm:truncate sm:text-right sm:leading-6">{topics.slice(0, most).map((t, i) => <span key={t.id}>{i > 0 && ", "}<Link href={`/topic/${t.id}`} className="name font-medium pointer-coarse:py-2">{t.name}</Link></span>)}{topics.length > most && ` +${topics.length - most}`}</p>}</div>
         <h2 className="font-display text-[1.125rem] leading-[1.3] font-semibold [text-wrap:wrap] sm:text-[1.1875rem]"><Link href={href} className={`hover:text-green ${p.isRetracted ? "line-through decoration-warn decoration-1" : ""}`}><Marked text={p.title} terms={terms} /></Link></h2>
       </div>
       {/* Plain <img>: the files are already small and sit on a public CDN-backed bucket. */}
@@ -53,13 +54,13 @@ export function PaperCard({ paper: p, activity = NO_ACTIVITY, signedIn, terms }:
         <p className="-my-1 truncate py-1 text-[0.8125rem] text-muted sm:min-w-0 sm:flex-1 pointer-coarse:-mt-2.5 pointer-coarse:py-3 pointer-coarse:text-sm">
           {place && <><Link href={institutionHref(place.id)} className="name py-1 font-semibold text-soft pointer-coarse:py-3"><Marked text={place.name} terms={terms} /></Link>{p.placeCount > 1 && ` +${num(p.placeCount - 1)}`}{p.authors.length > 0 && <span aria-hidden className="mx-1.5 text-rule-strong">/</span>}</>}
           {p.authors.map((a, i) => <span key={a.id}>{i > 0 && ", "}<Link href={authorHref(a.id)} className="name py-1 pointer-coarse:py-3"><Marked text={a.name} terms={terms} /></Link></span>)}{more > 0 && ` +${num(more)}`}
-          {!p.authors.length && !place && <span className="italic">{p.journal}</span>}
         </p>
         <div className="relative z-[1] -mb-1.5 -ml-2 flex shrink-0 flex-wrap items-center sm:mb-0 gap-x-0.5 text-[0.8125rem] text-muted">
           {(!p.isRetracted || activity.starred) && <StarButton id={p.id} count={activity.stars} initial={activity.starred} signedIn={signedIn} />}
-          <Link href={`${href}#discussion`} className="quiet" aria-label={activity.comments ? `Discussion, ${plural(activity.comments, "comment")}` : "Comment"}><MessageSquare size={15} aria-hidden />{activity.comments > 0 && <span className="tabular-nums">{num(activity.comments)}</span>}</Link>
+          <Link href={`${href}#discussion`} data-discuss className="quiet" aria-label={activity.comments ? `Discussion, ${plural(activity.comments, "comment")}` : "Comment"}><MessageSquare size={15} aria-hidden />{activity.comments > 0 && <span className="tabular-nums">{num(activity.comments)}</span>}</Link>
+          <CiteMenu small id={p.id} retracted={p.isRetracted} />
           <CopyLink path={href} />
-          {p.hasPdf && <Link href={`${href}/pdf`} className="quiet"><FileText size={15} aria-hidden />PDF</Link>}
+          {p.hasPdf && <Link href={`${href}/pdf`} data-pdf className="quiet"><FileText size={15} aria-hidden />PDF</Link>}
         </div>
         </div>
       </div>

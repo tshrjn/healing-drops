@@ -12,6 +12,7 @@ import { QuotingProvider } from "@/components/quoting";
 import { SummaryBlock } from "@/components/summary";
 import { db } from "@/db";
 import { catalog } from "@/lib/catalog";
+import { citeKey } from "@/lib/cite";
 import { accountsOpen } from "@/auth/config";
 import { paperHref, param } from "@/lib/format";
 import { NO_THREAD, threadAt } from "@/lib/params";
@@ -45,11 +46,10 @@ export default async function PdfPage({ params, searchParams }: Props) {
         <Publisher className="mt-1" />
         <div className="mt-3 max-md:mt-0"><PaperActions paper={p} activity={activity.get(p.id) ?? NO_ACTIVITY} signedIn={!!me} /></div>
       </header>
-      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-8">
-        <PdfReader src={`/api/pdf/${encodeURIComponent(p.id)}`} file={p.pdfUrl} start={from ? { page: from.page, quote: from.quote, nth: "nth" in from ? from.nth : 0 } : null} marks={marks} notes={notes} />
-        <aside className="mt-8 lg:sticky lg:top-14 lg:mt-0 lg:max-h-[calc(100dvh-3.5rem)] lg:overflow-y-auto lg:px-1 lg:pb-4"><Panels start={note ? "notes" : at.focus || at.page > 1 ? "discussion" : "summary"} count={discussion.count} notes={me ? <Notes paperId={p.id} notes={notes} inPdf /> : null} noteCount={notes.length} summary={<SummaryBlock paper={p} />}
-          discussion={<Discussion paperId={p.id} thread={discussion} viewer={{ open: accountsOpen, signedIn: !!me, isAdmin: !!me?.isAdmin }} inPdf />} /></aside>
-      </div>
+      <Panels start={note ? "notes" : at.focus || at.page > 1 ? "discussion" : "summary"} front={from ? "pdf" : note ? "notes" : at.focus || at.page > 1 ? "discussion" : "pdf"} count={discussion.count} noteCount={notes.length}
+        pdf={<PdfReader src={`/api/pdf/${encodeURIComponent(p.id)}`} file={p.pdfUrl} name={`${citeKey(p)}.pdf`} start={from ? { page: from.page, quote: from.quote, nth: "nth" in from ? from.nth : 0 } : null} marks={marks} notes={notes} />}
+        summary={<SummaryBlock paper={p} />} notes={me ? <Notes paperId={p.id} notes={notes} inPdf /> : null}
+        discussion={<Discussion paperId={p.id} thread={discussion} viewer={{ open: accountsOpen, signedIn: !!me, isAdmin: !!me?.isAdmin }} inPdf />} />
       </div>
       {accountsOpen && <ReadingTools paperId={p.id} notes={notes} signedIn={!!me} />}
     </QuotingProvider>

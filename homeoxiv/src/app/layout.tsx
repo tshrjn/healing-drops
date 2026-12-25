@@ -9,8 +9,10 @@ import { Suspense } from "react";
 import { accountsOpen } from "@/auth/config";
 import { AccountButton } from "@/auth/ui";
 import { NavMenu, SignInLink } from "@/components/account";
-import { BellLink, HeaderSearch, PhoneSearch, SearchBox, Shortcuts, ThemeToggle } from "@/components/client";
+import { BellLink, ThemeToggle } from "@/components/client";
+import { Palette, Shortcuts } from "@/components/palette";
 import { Progress } from "@/components/progress";
+import { HeaderSearch, PhoneSearch, SearchBox } from "@/components/search";
 import { db } from "@/db";
 import { BRAND } from "@/lib/brand";
 import { unreadCount } from "@/lib/social";
@@ -71,6 +73,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2"><span>{BRAND.name} is part of <a className="link" href={BRAND.parentUrl}>{BRAND.parent}</a>.</span><Link className="link" href="/about">How this site works</Link><Shortcuts /></div>
           </div>
         </footer>
+        <Palette pages={[...more, ...(me ? [{ href: "/library/notes", label: "Your notes" }, { href: "/notifications", label: "Notifications" }] : [])]} />
       </body>
     </html>
   );

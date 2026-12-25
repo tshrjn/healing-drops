@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { localPath, param } from "../src/lib/format";
-import { feedHref, narrows, readFeed } from "../src/lib/params";
+import { feedHref, narrows, NO_FILTERS, readFeed } from "../src/lib/params";
 
 describe("feed address", () => {
   it("survives a round trip and drops defaults", () => {
@@ -16,6 +16,13 @@ describe("feed address", () => {
     expect([at({ sort: "trending" }), at({ sort: "starred" }), at({ sort: "following" })].map((s) => narrows(s))).toEqual([false, false, false]);
     expect(narrows(at({}), { author: "a" })).toBe(false);
     expect(feedHref("/", at({ mentions: "1", study: "rct" }), {}, "new")).toBe("/?study=rct&mentions=1");
+  });
+  it("takes several topics and study types, from one value or from many", () => {
+    const s = readFeed({ study: "rct,systematic-review,rct,nonsense", topic: ["skin", "sleep-nothing", "skin"], pdf: "1", discussed: "1" }, "new");
+    expect(s).toMatchObject({ study: ["systematic-review", "rct"], topic: ["skin"], pdf: true, discussed: true });
+    expect(feedHref("/", s, {}, "new")).toBe("/?topic=skin&study=systematic-review,rct&pdf=1&discussed=1");
+    expect(readFeed(Object.fromEntries(new URLSearchParams(feedHref("/", s, {}, "new").slice(2))), "new")).toEqual(s);
+    expect(feedHref("/", s, NO_FILTERS, "new")).toBe("/");
   });
   it("ignores values it does not know", () => {
     expect(readFeed({ sort: "hot", study: "__proto__", topic: "x", from: "9999", page: "-1", outcome: ["mixed", "x"] }, "new")).toMatchObject({ sort: "new", study: undefined, topic: undefined, from: undefined, page: 1, outcome: "mixed" });

@@ -5,20 +5,20 @@
   color-scheme: light;
   --paper: #fffaf0; --card: #fffdf8; --sunk: #f8efdd; --ink: #14213d; --soft: #3d485e; --muted: #5f6b7e;
   --rule: #e9dfcb; --rule-strong: #cfc0a4; --control: #948262; --green: #13773a; --green-soft: #e3f0e2; --royal: #193e8a;
-  --warn: #a3341f; --warn-soft: #fbe6df; --on-green: #ffffff; --mark: #ffe872; --mine: #fff1a8; --mine-line: #a87900;
+  --warn: #a3341f; --warn-soft: #fbe6df; --on-green: #ffffff; --bar: #13773a; --mark: #ffe872; --mine: #fff1a8; --mine-line: #a87900;
 }
 [data-theme="dark"] {
   color-scheme: dark;
   --paper: #0f1729; --card: #162036; --sunk: #1c2842; --ink: #f1ebdd; --soft: #c9cbd3; --muted: #98a3b8;
   --rule: #26334f; --rule-strong: #40507a; --control: #6478ab; --green: #74cf93; --green-soft: #1a3a31; --royal: #a3bdf7;
-  --warn: #ffab96; --warn-soft: #43221f; --on-green: #0f1729; --mark: #7a6a1c; --mine: #4d4620; --mine-line: #d9b844;
+  --warn: #ffab96; --warn-soft: #43221f; --on-green: #0f1729; --bar: #3f9f63; --mark: #7a6a1c; --mine: #4d4620; --mine-line: #d9b844;
 }
 /* A missing paper arrives without the script that sets the theme. Until the page has started, only its background shows. */
 @media (prefers-color-scheme: dark) { :root:not([data-theme]) { color-scheme: dark; --paper: #0f1729; --ink: #f1ebdd; } }
 @theme inline {
   --color-paper: var(--paper); --color-card: var(--card); --color-sunk: var(--sunk); --color-ink: var(--ink); --color-soft: var(--soft); --color-muted: var(--muted);
   --color-rule: var(--rule); --color-rule-strong: var(--rule-strong); --color-control: var(--control); --color-green: var(--green); --color-green-soft: var(--green-soft); --color-royal: var(--royal);
-  --color-warn: var(--warn); --color-warn-soft: var(--warn-soft); --color-on-green: var(--on-green); --color-mark: var(--mark);
+  --color-warn: var(--warn); --color-warn-soft: var(--warn-soft); --color-on-green: var(--on-green); --color-bar: var(--bar); --color-mark: var(--mark);
   --font-display: "Fraunces Variable", Georgia, serif;
   --font-read: "Newsreader Variable", Georgia, serif;
   --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
@@ -27,6 +27,9 @@
   html { background: var(--paper); color: var(--ink); font-family: var(--font-sans); scroll-padding-top: 5rem; -webkit-text-size-adjust: 100%; }
   /* This sans sets its words close together, which runs them into one another at these sizes. */
   html:has(.section-bar) { scroll-padding-top: 7rem; }
+  /* The PDF page has the bar of the reader too, and on a narrow screen the switch above it. */
+  html:has(.reader-bar) { scroll-padding-top: 6.75rem; }
+  @media (width < 64rem) { html:has(.reader-bar) { scroll-padding-top: 9.5rem; } }
   body { font-size: 0.9375rem; line-height: 1.55; word-spacing: 0.07em; }
   h1, h2, h3 { text-wrap: balance; }
   a, button, input, select, textarea, summary { outline-offset: 2px; }
@@ -93,4 +96,6 @@
 .textLayer ::highlight(noted) { background-color: rgb(19 119 58 / 0.18); color: transparent; }
 .textLayer ::highlight(mine) { background-color: rgb(255 214 60 / 0.35); color: transparent; }
 .textLayer ::highlight(mine-note) { text-decoration: underline 2px #a87900; }
+.textLayer ::highlight(found) { background-color: rgb(255 150 40 / 0.35); color: transparent; }
+.textLayer ::highlight(found-now) { background-color: rgb(240 100 0 / 0.6); color: transparent; }
 .textLayer ::highlight(quote) { background-color: rgb(255 214 60 / 0.45); color: transparent; }

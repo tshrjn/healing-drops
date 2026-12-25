@@ -8,10 +8,13 @@ import { Publisher } from "@/components/page-head";
 import { PaperActions } from "@/components/paper-actions";
 import { StudyTag } from "@/components/cover";
 import { Discussion } from "@/components/discussion";
+import { Figures } from "@/components/figures";
+import { FollowSheet } from "@/components/follow";
 import { NO_THREAD, threadAt } from "@/lib/params";
 import { AloneChip, Notices, PaperLine, ResultChip, SampleChip } from "@/components/paper-card";
 import { Notes, ReadingTools } from "@/components/notes";
-import { CommentOnFigure, Quotable, QuotingProvider } from "@/components/quoting";
+import { followState } from "@/components/people";
+import { Quotable, QuotingProvider } from "@/components/quoting";
 import { SectionBar, type Section } from "@/components/section-bar";
 import { SummaryBlock } from "@/components/summary";
 import { db } from "@/db";
@@ -19,7 +22,8 @@ import { description as describe } from "@/lib/blurb";
 import { catalog } from "@/lib/catalog";
 import { accountsOpen } from "@/auth/config";
 import { CHAT_DAILY_LIMIT, chatEnabled } from "@/lib/env";
-import { authorHref, day, institutionHref, num, paperHref, param } from "@/lib/format";
+import { figuresOf } from "@/lib/figures";
+import { authorHref, day, doiHref, institutionHref, num, paperHref, param } from "@/lib/format";
 import { notesOn } from "@/lib/notes";
 import { activityOf, NO_ACTIVITY, thread } from "@/lib/social";
 import { noComparison, resultOf, STUDY_TYPES, TOPIC_BY_ID } from "@/lib/taxonomy";
@@ -43,13 +47,14 @@ export default async function PaperPage({ params, searchParams }: Props) {
   const p = await load((await params).id);
   if (!p) notFound();
   const me = await getViewer();
-  const [report, related, discussion, activity, notes] = await Promise.all([p.retractedTrial ? catalog.get(p.retractedTrial.report) : null, catalog.related(p, 5), db ? thread(db, p.id, me?.id ?? null, threadAt(await searchParams)) : NO_THREAD, activityOf(db, me?.id, [p.id]), db && me ? notesOn(db, me.id, p) : []]);
+  const [report, related, discussion, activity, notes, { mine }] = await Promise.all([p.retractedTrial ? catalog.get(p.retractedTrial.report) : null, catalog.related(p, 5), db ? thread(db, p.id, me?.id ?? null, threadAt(await searchParams)) : NO_THREAD, activityOf(db, me?.id, [p.id]), db && me ? notesOn(db, me.id, p) : [], followState()]);
   const readers = activity.get(p.id) ?? NO_ACTIVITY;
   const institutions = new Map(p.institutions.map((i, n) => [i.id, n + 1]));
-  const source = p.doi ? `https://doi.org/${p.doi}` : p.sourceUrl;
+  const source = p.doi ? doiHref(p.doi) : p.sourceUrl;
   const Authors = ({ from, to }: { from: number; to?: number }) => <>{p.authors.slice(from, to).map((a, i) => <span key={a.id}>{from + i > 0 && ", "}<Link href={authorHref(a.id)} className="name pointer-coarse:py-2">{a.name}</Link>{p.institutions.length > 1 && a.institutionIds.some((x) => institutions.has(x)) && <sup className="ml-0.5 text-muted">{a.institutionIds.map((x) => institutions.get(x)).filter(Boolean).join(",")}</sup>}</span>)}</>;
   const places = p.institutions.length > 0 && <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-soft">{p.institutions.map((i, n) => <li key={i.id} className="pointer-coarse:py-1.5">{p.institutions.length > 1 && <sup className="mr-0.5 text-muted">{n + 1}</sup>}<Link href={institutionHref(i.id)} className="name pointer-coarse:py-2">{i.name}{i.country && !i.name.includes(i.country) && `, ${i.country}`}</Link></li>)}</ul>;
-  const sections: Section[] = [{ id: "summary", label: p.summary ? "Summary" : "At a glance" }, { id: "abstract", label: "Abstract", beside: true }, ...(p.figure ? [{ id: "figure", label: "Figure" }] : []), ...(me ? [{ id: "notes", label: notes.length ? `Your notes ${num(notes.length)}` : "Your notes" }] : []), { id: "discussion", label: discussion.count ? `Discussion ${num(discussion.count)}` : "Discussion" }, ...(related.length ? [{ id: "related", label: "Related" }] : [])];
+  const figures = figuresOf(p), followed = <FollowSheet authors={p.authors.map(({ id, name }) => ({ id, name }))} places={p.institutions.map(({ id, name }) => ({ id, name }))} mine={mine} signedIn={!!me} />;
+  const sections: Section[] = [{ id: "summary", label: p.summary ? "Summary" : "At a glance" }, { id: "abstract", label: "Abstract", beside: true }, ...(figures.length ? [{ id: "figure", label: figures.length > 1 ? "Figures" : "Figure" }] : []), ...(me ? [{ id: "notes", label: notes.length ? `Your notes ${num(notes.length)}` : "Your notes" }] : []), { id: "discussion", label: discussion.count ? `Discussion ${num(discussion.count)}` : "Discussion" }, ...(related.length ? [{ id: "related", label: "Related" }] : [])];
   const abstract = <Quotable anchor="abstract" className="max-w-[70ch] space-y-3 font-read text-[1.0625rem] leading-relaxed">{p.abstract.map((s, i) => <p key={i}>{s.label && <strong className="font-sans text-[0.9375rem] font-bold">{s.label}. </strong>}{s.text}</p>)}</Quotable>;
   const details: [string, React.ReactNode][] = [
     ["Journal", [p.journal, p.volume && `${p.volume}${p.issue ? `(${p.issue})` : ""}`, p.pages].filter(Boolean).join(", ")], ["Published", day(p.publishedAt)],
@@ -76,8 +81,9 @@ export default async function PaperPage({ params, searchParams }: Props) {
             {p.authors.length > 0 && <div className="max-w-[90ch] pointer-coarse:leading-9"><Authors from={0} to={10} />{p.authors.length > 10 && <details className="inline"><summary className="link ml-1 inline list-none">and {num(p.authors.length - 10)} more</summary><Authors from={10} /></details>}</div>}
             {places}
           </div>
+          <div className="mt-2">{followed}</div>
           <div className="mt-2.5 flex flex-wrap items-center gap-2 sm:mt-4">
-            {p.pdfUrl && <Link href={`${paperHref(p.id)}/pdf`} className="btn btn-main"><FileText size={15} aria-hidden />Read PDF</Link>}
+            {p.pdfUrl && <Link href={`${paperHref(p.id)}/pdf`} data-pdf className="btn btn-main"><FileText size={15} aria-hidden />Read PDF</Link>}
             <a href={p.fullTextUrl ?? source} className={`btn ${p.pdfUrl || p.isRetracted ? "" : "btn-main"}`}><ExternalLink size={15} aria-hidden />{p.fullTextUrl ? "Free full text" : "View at source"}</a>
             <PaperActions paper={p} activity={readers} signedIn={!!me} />
           </div>
@@ -92,12 +98,7 @@ export default async function PaperPage({ params, searchParams }: Props) {
               {!p.abstract.length ? <p className="text-soft">The source record has no abstract.</p> : p.isRetracted ? <details><summary className="btn list-none">Show the abstract of this retracted paper</summary><div className="mt-3">{abstract}</div></details> : abstract}
               {p.abstractIsExcerpt && <p className="mt-3 text-sm"><a className="link" href={p.sourceUrl}>Read the whole abstract at the source</a></p>}
             </section>
-            {p.figure && <figure id="figure" data-anchor="figure">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <a href={p.figure.url}><img src={p.figure.url} alt={p.figure.caption ? "Figure from the paper, described in the caption below" : "Figure from the paper"} loading="lazy" className="max-h-96 rounded-lg border border-rule bg-white object-contain" /></a>
-              <figcaption className="mt-2 max-w-[70ch] text-sm text-soft">{p.figure.caption} <span className="text-muted">{p.figure.attribution}. {p.figure.license}.</span></figcaption>
-              {accountsOpen && <CommentOnFigure caption={p.figure.caption.slice(0, 200)} />}
-            </figure>}
+            {figures.length > 0 && <Figures items={figures} canComment={accountsOpen} />}
           </div>
         </div>
         {chatEnabled && !p.isRetracted && <Chat paperId={p.id} signedIn={!!me} limit={CHAT_DAILY_LIMIT} />}

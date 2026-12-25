@@ -25,8 +25,13 @@ function contract(name: string, make: () => Promise<Catalog>) {
       expect((await ids({ sort: "cited" })).slice(0, 3)).toEqual(["9004", "9002", "9001"]);
     });
     it("filters", async () => {
-      expect(await ids({ sort: "new", topic: "skin" })).toEqual(["9003", "9005", "9004"]);
-      expect(await ids({ sort: "new", study: "rct" })).toEqual(["9001"]);
+      expect(await ids({ sort: "new", topic: ["skin"] })).toEqual(["9003", "9005", "9004"]);
+      expect(await ids({ sort: "new", study: ["rct"] })).toEqual(["9001"]);
+      expect(await ids({ sort: "new", study: ["rct", "case-report"] })).toEqual(["9001", "9003"]); // either of them
+      expect(await ids({ sort: "new", topic: ["skin", "respiratory-allergy"], study: ["rct", "case-report"] })).toEqual(["9001", "9003"]); // and both kinds of filter at once
+      expect(await ids({ sort: "new", study: [] })).toHaveLength(6);
+      expect(await ids({ sort: "new", pdf: true })).toEqual(["9006"]);
+      expect([await ids({ sort: "new", discussed: true }), await c.discussed({ sort: "new" })]).toEqual([[], 0]);
       expect(await ids({ sort: "new", from: 2024 })).toEqual(["9001", "9002"]);
       expect(await ids({ sort: "new", from: 2010, to: 2022 })).toEqual(["9005", "9006", "9004"]);
       expect(await ids({ sort: "new", openAccess: true })).toEqual(["9001"]);
@@ -95,15 +100,16 @@ function contract(name: string, make: () => Promise<Catalog>) {
     it("counts what each filter would show in the current list", async () => {
       const all = await c.facets({ sort: "new" });
       expect(all.study).toEqual({ rct: 1, "case-report": 1, "systematic-review": 1, observational: 1, other: 2 });
-      expect([all.openAccess, all.mentions, all.outcome]).toEqual([1, 2, { "no-difference": 1 }]);
-      const skin = await c.facets({ sort: "new", topic: "skin", study: "case-report" });
+      expect([all.openAccess, all.pdf, all.mentions, all.outcome]).toEqual([1, 1, 2, { "no-difference": 1 }]);
+      const skin = await c.facets({ sort: "new", topic: ["skin"], study: ["case-report"] });
       expect(skin.study).toEqual({ "case-report": 1, "systematic-review": 1, other: 1 }); // the other study types stay on offer
       expect(skin.topic.skin).toBe(1);
       expect(skin.institution).toEqual([{ id: "beta-hospital", name: "Beta Hospital", n: 1 }]);
-      for (const q of [{ q: "eczema" }, { about: true }, { from: 2020 }, { author: "cy-muster" }] as const) {
+      for (const q of [{ q: "eczema" }, { about: true }, { from: 2020 }, { author: "cy-muster-9003" }] as const) {
         const f = await c.facets({ sort: "relevance", ...q }), base = { sort: "relevance" as const, ...q };
-        for (const [k, n] of Object.entries(f.study)) expect((await c.list({ ...base, study: k as "rct" })).total, `${JSON.stringify(q)} ${k}`).toBe(n);
-        for (const [k, n] of Object.entries(f.topic)) expect((await c.list({ ...base, topic: k })).total, `${JSON.stringify(q)} ${k}`).toBe(n);
+        expect(Object.keys(f.study).length, JSON.stringify(q)).toBeGreaterThan(0);
+        for (const [k, n] of Object.entries(f.study)) expect((await c.list({ ...base, study: [k as "rct"] })).total, `${JSON.stringify(q)} ${k}`).toBe(n);
+        for (const [k, n] of Object.entries(f.topic)) expect((await c.list({ ...base, topic: [k] })).total, `${JSON.stringify(q)} ${k}`).toBe(n);
         for (const i of f.institution) expect((await c.list({ ...base, institution: i.id })).total, `${JSON.stringify(q)} ${i.id}`).toBe(i.n);
       }
     });
@@ -121,6 +127,15 @@ function contract(name: string, make: () => Promise<Catalog>) {
     it("says who shares papers", async () => {
       expect(await c.partners("author", "0000-0000-0000-0001", 5)).toEqual([{ id: "bo-sample-9001", name: "Bo Sample", shared: 1 }]);
       expect(await c.partners("institution", "alpha-university", 5)).toEqual([{ id: "beta-hospital", name: "Beta Hospital", shared: 1 }]);
+    });
+    it("counts the papers of each year, of a person and of a place", async () => {
+      expect(await c.years("institution", "beta-hospital")).toEqual({ 2010: 1, 2023: 1, 2025: 1 });
+      expect(await c.years("author", "cy-muster-9003")).toEqual({ 2023: 1 });
+      expect(await c.years("author", "x")).toEqual({});
+    });
+    it("gives whole papers in the order asked, and skips what it does not have", async () => {
+      expect((await c.full(["9004", "x", "9001"])).map((p) => [p.id, p.journal])).toEqual([["9004", "Fixture Journal"], ["9001", "Fixture Journal"]]);
+      expect(await c.full([])).toEqual([]);
     });
     it("knows the words it holds, for spelling", async () => {
       const known = await c.vocabulary();
@@ -173,5 +188,11 @@ if (url) {
     expect((await activityOf(db, null, ["9001"])).get("9001")).toEqual({ stars: 7, comments: 0, starred: false });
     expect((await db.select().from(loads)).length).toBe(2); // each load tells the site to drop what it kept
     await db.execute(sql`update papers set star_count = 0 where id = '9001'`);
+  });
+  it("finds papers with a discussion as soon as there is one", async () => {
+    const c = postgresCatalog(db);
+    await db.execute(sql`update papers set comment_count = 2 where id = '9003'`);
+    expect([(await c.list({ sort: "new", discussed: true })).items.map((p) => p.id), await c.discussed({ sort: "new" }), await c.discussed({ sort: "new", study: ["rct"] })]).toEqual([["9003"], 1, 0]);
+    await db.execute(sql`update papers set comment_count = 0 where id = '9003'`);
   });
 } else it.skip("postgres (set TEST_DATABASE_URL to run)", () => {});

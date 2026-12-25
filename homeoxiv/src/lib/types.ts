@@ -6,7 +6,7 @@ export type AbstractSection = { label: string | null; text: string };
 /** `family` is the surname as the source gives it, or null for a group. Files written before it was kept do not have it. */
 export type PaperAuthor = { id: string; name: string; family?: string | null; orcid: string | null; institutionIds: string[] };
 export type Institution = { id: string; name: string; country: string | null };
-export type Figure = { url: string; caption: string; license: string; attribution: string };
+export type Figure = { url: string; /** "Figure 2". Files from before it was kept do not have it. */ label?: string; caption: string; license: string; attribution: string };
 
 export type Summary = {
   tldr: string;
@@ -66,7 +66,10 @@ export type Paper = {
   pdfUrl: string | null;
   /** Free full text elsewhere, whatever the licence. */
   fullTextUrl: string | null;
+  /** The first one that may be shown, which also stands on the card. */
   figure: Figure | null;
+  /** The others, in the order of the paper. */
+  moreFigures?: Figure[];
   /** Copied from the source record. Null means the record we hold does not say. */
   funding: string | null;
   conflicts: string | null;

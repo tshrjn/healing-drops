@@ -4,8 +4,9 @@ import { notFound } from "next/navigation";
 import { Feed, Filters } from "@/components/feed";
 import { Follow, PageHead, Publisher } from "@/components/page-head";
 import { Initials, Partners, WithRail } from "@/components/people";
+import { PerYear } from "@/components/per-year";
 import { catalog } from "@/lib/catalog";
-import { authorHref, institutionHref, num, param, plural } from "@/lib/format";
+import { authorHref, feedOf, institutionHref, num, param, plural } from "@/lib/format";
 import { nameKey } from "@/lib/names";
 import { readFeed, type Search } from "@/lib/params";
 import { maybeSame } from "@/lib/people";
@@ -13,7 +14,7 @@ import { maybeSame } from "@/lib/people";
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Search> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const a = await catalog.author(param((await params).id));
-  return a ? { title: a.name, description: `Papers on homeopathy by ${a.name}.`, alternates: { canonical: authorHref(a.id) } } : { title: "Author not found" };
+  return a ? { title: a.name, description: `Papers on homeopathy by ${a.name}.`, alternates: { canonical: authorHref(a.id), ...feedOf(authorHref(a.id), `New papers by ${a.name}`) } } : { title: "Author not found" };
 }
 
 export default async function AuthorPage({ params, searchParams }: Props) {
@@ -30,6 +31,6 @@ export default async function AuthorPage({ params, searchParams }: Props) {
       <Publisher className="mt-1" />
     </PageHead>
     {others.length > 0 && <div className="mb-4 rounded-lg bg-sunk px-4 py-3 text-sm"><h2 className="font-bold">May be the same person</h2><p>The name fits, but the papers do not link {others.length === 1 ? "this author" : "these authors"} to {a.name} firmly enough, so we keep them apart.</p><ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">{others.slice(0, 8).map((o) => <li key={o.id}><Link className="link" href={authorHref(o.id)}>{o.name}, {plural(o.paperCount, "paper")}</Link></li>)}{others.length > 8 && <li className="text-muted">and {num(others.length - 8)} more</li>}</ul></div>}
-    <WithRail filters={<Filters {...list} />} feed={<Feed {...list} />}><Partners title="Writes with" items={partners} href={authorHref} /></WithRail>
+    <WithRail filters={<Filters {...list} />} feed={<Feed {...list} />}><PerYear kind="author" id={a.id} path={list.path} /><Partners title="Writes with" items={partners} href={authorHref} /></WithRail>
   </>;
 }

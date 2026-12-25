@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { Feed, Filters } from "@/components/feed";
-import { SearchBox } from "@/components/client";
+import { SearchBox } from "@/components/search";
 import { Publisher } from "@/components/page-head";
 import { BRAND } from "@/lib/brand";
+import { feedOf } from "@/lib/format";
 import { readFeed, type Search } from "@/lib/params";
 
-export const metadata: Metadata = { alternates: { canonical: "/" } };
+export const metadata: Metadata = { alternates: { canonical: "/", ...feedOf("/", "New papers") } };
 
 export default async function Home({ searchParams }: { searchParams: Promise<Search> }) {
   const state = readFeed(await searchParams, "new");

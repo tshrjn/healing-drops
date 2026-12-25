@@ -5,25 +5,31 @@ import type { StudyType } from "./types";
 
 export type Search = Record<string, string | string[] | undefined>;
 export type FeedState = {
-  sort: Sort | "following"; topic?: string; study?: StudyType; outcome?: Outcome; institution?: string; from?: number; to?: number; oa: boolean; mentions: boolean; page: number; q?: string;
+  sort: Sort | "following"; topic?: string[]; study?: StudyType[]; outcome?: Outcome; institution?: string; from?: number; to?: number; oa: boolean; pdf: boolean; discussed: boolean; mentions: boolean; page: number; q?: string;
 };
 
 export const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 const year = (v: string | undefined) => (v && /^(18|19|20)\d\d$/.test(v) ? Number(v) : undefined);
 
+/** Several choices of one kind stand in the address as "skin,asthma". In the order of `known`, so the same choice always has the same address. */
+const several = <T extends string>(v: string | string[] | undefined, known: readonly T[]): T[] | undefined => {
+  const asked = new Set([v ?? []].flat().join(",").split(",")), found = known.filter((k) => asked.has(k));
+  return found.length ? found : undefined;
+};
+const TOPIC_IDS = [...TOPIC_BY_ID.keys()], STUDY_IDS = Object.keys(STUDY_TYPES) as StudyType[];
+
 /** Reads the address bar. Anything unknown falls back to the default. */
 export function readFeed(s: Search, fallback: Sort): FeedState {
   const get = (k: string) => one(s[k]);
-  const topic = get("topic"), study = get("study"), outcome = get("outcome"), page = Number(get("page"));
+  const outcome = get("outcome"), page = Number(get("page"));
   let from = year(get("from")), to = year(get("to"));
   if (from && to && from > to) [from, to] = [to, from];
   return {
     sort: (["new", "trending", "starred", "cited", "following", "relevance"] as const).find((x) => x === get("sort")) ?? fallback,
-    topic: topic && TOPIC_BY_ID.has(topic) ? topic : undefined,
-    study: study && Object.hasOwn(STUDY_TYPES, study) ? (study as StudyType) : undefined,
+    topic: several(s.topic, TOPIC_IDS), study: several(s.study, STUDY_IDS),
     outcome: outcome && Object.hasOwn(OUTCOMES, outcome) ? (outcome as Outcome) : undefined,
     institution: get("institution")?.slice(0, 100) || undefined,
-    from, to, oa: get("oa") === "1", mentions: get("mentions") === "1",
+    from, to, oa: get("oa") === "1", pdf: get("pdf") === "1", discussed: get("discussed") === "1", mentions: get("mentions") === "1",
     page: Number.isInteger(page) && page > 0 && page < 10_000 ? page : 1,
     q: get("q")?.trim().slice(0, 200) || undefined,
   };
@@ -38,25 +44,27 @@ export function feedHref(path: string, state: FeedState, change: Partial<FeedSta
   if (n.sort !== fallback) p.set("sort", n.sort);
   for (const k of KEYS) if (n[k]) p.set(k, String(n[k]));
   if (n.oa) p.set("oa", "1");
+  if (n.pdf) p.set("pdf", "1");
+  if (n.discussed) p.set("discussed", "1");
   if (n.mentions) p.set("mentions", "1");
   if (n.page > 1) p.set("page", String(n.page));
-  return p.size ? `${path}?${p}` : path;
+  return p.size ? `${path}?${String(p).replaceAll("%2C", ",")}` : path;
 }
 
 /** Search and lists by date or citations leave out papers that only mention homeopathy, unless asked. Reader activity and one person's or place's papers show everything. */
 export const narrows = (f: FeedState, scope?: Partial<ListQuery>) => (f.sort === "new" || f.sort === "cited" || f.sort === "relevance") && !scope?.author && !scope?.institution;
 
 export const toQuery = (f: FeedState): ListQuery => ({
-  sort: f.sort === "following" ? "new" : f.sort, page: f.page, q: f.q, topic: f.topic, study: f.study, outcome: f.outcome, institution: f.institution, openAccess: f.oa || undefined, from: f.from, to: f.to,
+  sort: f.sort === "following" ? "new" : f.sort, page: f.page, q: f.q, topic: f.topic, study: f.study, outcome: f.outcome, institution: f.institution, openAccess: f.oa || undefined, pdf: f.pdf || undefined, discussed: f.discussed || undefined, from: f.from, to: f.to,
 });
 /** Everything a list shows, from the address bar, the page it is on and who the reader follows. */
 export const listQuery = (f: FeedState, scope?: Partial<ListQuery>, follows?: Follows): ListQuery => ({ ...toQuery(f), ...scope, follows, about: (narrows(f, scope) && !f.mentions) || undefined });
-export const NO_FILTERS = { topic: undefined, study: undefined, outcome: undefined, institution: undefined, from: undefined, to: undefined, oa: false, mentions: false } satisfies Partial<FeedState>;
+export const NO_FILTERS = { topic: undefined, study: undefined, outcome: undefined, institution: undefined, from: undefined, to: undefined, oa: false, pdf: false, discussed: false, mentions: false } satisfies Partial<FeedState>;
 
 export type PeopleState = { q?: string; topic?: string; sort: NonNullable<PeopleQuery["sort"]>; page: number };
 export function readPeople(s: Search): PeopleState {
   const { q, topic, page } = readFeed(s, "new"), sort = one(s.sort);
-  return { q, topic, page, sort: sort === "recent" || sort === "name" ? sort : "papers" };
+  return { q, topic: topic?.[0], page, sort: sort === "recent" || sort === "name" ? sort : "papers" };
 }
 export type PlacesState = { q?: string; country?: string; sort: NonNullable<PlaceQuery["sort"]>; page: number };
 export function readPlaces(s: Search): PlacesState {

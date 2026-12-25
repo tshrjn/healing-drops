@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/components/link";
-import { SearchBox } from "@/components/client";
+import { SearchBox } from "@/components/search";
 import { Feed, Filters } from "@/components/feed";
 import { Marked } from "@/components/marked";
 import { PageHead, Publisher } from "@/components/page-head";

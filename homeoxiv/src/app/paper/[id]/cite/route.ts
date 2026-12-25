@@ -1,13 +1,11 @@
 import { catalog } from "@/lib/catalog";
-import { bibtex, ris } from "@/lib/cite";
+import { citations, referenceFile, referenceFormat } from "@/lib/cite";
 import { param } from "@/lib/format";
 
-const FILES = { bib: { type: "application/x-bibtex", make: bibtex }, ris: { type: "application/x-research-info-systems", make: ris } };
-
-/** The citation as a file, for a reference manager. */
+/** The citation as a file for a reference manager, or every form of it for the dialog on a card. */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const as = new URL(req.url).searchParams.get("as"), file = as === "bib" || as === "ris" ? FILES[as] : null;
-  const p = file && await catalog.get(param((await params).id));
-  if (!file || !p) return new Response("Not found", { status: 404 });
-  return new Response(`${file.make(p).trimEnd()}\r\n`, { headers: { "content-type": `${file.type}; charset=utf-8`, "content-disposition": `attachment; filename="${p.id.replace(/[^\w.-]/g, "_")}.${as}"`, "x-robots-tag": "noindex" } });
+  const as = new URL(req.url).searchParams.get("as"), file = referenceFormat(as);
+  const p = (file || as === "json") && await catalog.get(param((await params).id));
+  if (!p) return new Response("Not found", { status: 404 });
+  return file ? referenceFile([p], file, p.id) : Response.json(citations(p), { headers: { "x-robots-tag": "noindex" } });
 }

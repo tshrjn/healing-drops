@@ -1,10 +1,11 @@
 import { BRAND } from "./brand";
+import { doiHref } from "./format";
 import { splitName } from "./names";
 import type { Paper } from "./types";
 
 /** Initials of the given names. "RK" is already two of them, and a particle in the middle is not one. */
 const letters = (given: string) => given.split(/\s+/).filter((w) => w && !/^\p{Ll}/u.test(w)).flatMap((w) => (/^\p{Lu}{2,3}$/u.test(w) ? [...w].map((x) => [x]) : [w.split("-").filter(Boolean).map((x) => x[0])]));
-const link = (p: Paper) => (p.doi ? `https://doi.org/${p.doi}` : p.sourceUrl);
+const link = (p: Paper) => (p.doi ? doiHref(p.doi) : p.sourceUrl);
 const volume = (p: Paper) => p.volume && `${p.volume}${p.issue ? `(${p.issue})` : ""}`;
 /** No full stop after a title that already ends with a mark. */
 const stop = (s: string) => (/[.?!]["”’)]?$/.test(s) ? s : `${s}.`);
@@ -28,15 +29,20 @@ export function apa(p: Paper): string {
 
 const tex = (s: string) => s.replace(/[\\&%$#_{}~^]/g, (c) => ({ "\\": "\\textbackslash{}", "~": "\\textasciitilde{}", "^": "\\textasciicircum{}" })[c] ?? `\\${c}`);
 
-export function bibtex(p: Paper): string {
+/** Surname, year and our number, such as "mathie2014_25480654". It names a reference, and a downloaded PDF. */
+export function citeKey(p: Paper): string {
   const first = p.authors[0] && splitName(p.authors[0]);
-  const key = (first ? (first.group ? first.family.split(/\s+/)[0] : first.family) : "").normalize("NFKD").replace(/[^A-Za-z]/g, "").toLowerCase() || "anon";
+  const name = (first ? (first.group ? first.family.split(/\s+/)[0] : first.family) : "").normalize("NFKD").replace(/[^A-Za-z]/g, "").toLowerCase() || "anon";
+  return `${name}${p.publishedAt.slice(0, 4)}_${p.id}`;
+}
+
+export function bibtex(p: Paper): string {
   const f: [string, string | null][] = [
     ["title", `{${tex(marked(p))}}`], ["author", p.authors.map((a) => { const { given, family } = splitName(a); return given ? tex(`${family}, ${given}`) : `{${tex(family)}}`; }).join(" and ") || null],
     ["journal", tex(p.journal)], ["year", p.publishedAt.slice(0, 4)], ["volume", p.volume], ["number", p.issue],
     ["pages", p.pages?.replace(/-+/g, "--") ?? null], ["doi", p.doi], ["pmid", p.pmid], ["url", link(p)], ["note", p.isRetracted ? "Retracted" : null],
   ];
-  return `@article{${key}${p.publishedAt.slice(0, 4)}_${p.id},\n${f.filter(([, v]) => v).map(([k, v]) => `  ${k} = {${v}}`).join(",\n")}\n}`;
+  return `@article{${citeKey(p)},\n${f.filter(([, v]) => v).map(([k, v]) => `  ${k} = {${v}}`).join(",\n")}\n}`;
 }
 
 /** "123-30" is pages 123 to 130. Anything but one plain range stays whole in the first field. */
@@ -54,4 +60,15 @@ export function ris(p: Paper): string {
     ["JO", p.journal], ["PY", p.publishedAt.slice(0, 4)], ["DA", p.publishedAt.replaceAll("-", "/")], ["VL", p.volume], ["IS", p.issue], ["SP", from], ["EP", to], ["DO", p.doi], ["AN", p.pmid], ["UR", link(p)], ["DP", BRAND.name], ["N1", p.isRetracted ? "Retracted" : null],
   ];
   return [...f.filter(([, v]) => v).map(([k, v]) => `${k}  - ${v}`), "ER  - ", ""].join("\r\n");
+}
+
+export type Citations = Record<"apa" | "ama" | "bibtex" | "ris", string>;
+export const citations = (p: Paper): Citations => ({ apa: apa(p), ama: ama(p), bibtex: bibtex(p), ris: ris(p) });
+
+/** Files for a reference manager, of one paper or of many. */
+export const REFERENCE_FILES = { bib: { type: "application/x-bibtex", make: bibtex }, ris: { type: "application/x-research-info-systems", make: ris } };
+export const referenceFormat = (as: string | null) => (as === "bib" || as === "ris" ? as : null);
+export function referenceFile(papers: Paper[], as: keyof typeof REFERENCE_FILES, name: string): Response {
+  const { type, make } = REFERENCE_FILES[as];
+  return new Response(papers.map((p) => `${make(p).trimEnd()}\r\n`).join("\r\n"), { headers: { "content-type": `${type}; charset=utf-8`, "content-disposition": `attachment; filename="${name.replace(/[^\w.-]/g, "_")}.${as}"`, "x-robots-tag": "noindex" } });
 }

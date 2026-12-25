@@ -3,14 +3,14 @@ import { notFound } from "next/navigation";
 import { Feed, Filters } from "@/components/feed";
 import { Follow, PageHead, Publisher } from "@/components/page-head";
 import { PeopleToFollow } from "@/components/people";
-import { param } from "@/lib/format";
+import { feedOf, param } from "@/lib/format";
 import { readFeed, type Search } from "@/lib/params";
 import { TOPIC_BY_ID } from "@/lib/taxonomy";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Search> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const t = TOPIC_BY_ID.get(param((await params).id));
-  return t ? { title: t.name, description: `Published research on homeopathy: ${t.blurb}`, alternates: { canonical: `/topic/${t.id}` } } : { title: "Topic not found" };
+  return t ? { title: t.name, description: `Published research on homeopathy: ${t.blurb}`, alternates: { canonical: `/topic/${t.id}`, ...feedOf(`/topic/${t.id}`, `New papers: ${t.name}`) } } : { title: "Topic not found" };
 }
 
 export default async function TopicPage({ params, searchParams }: Props) {
@@ -20,8 +20,8 @@ export default async function TopicPage({ params, searchParams }: Props) {
   return <>
     <PageHead title={t.name} action={<Follow kind="topic" id={t.id} name={t.name} />}><p>{t.blurb}</p><Publisher className="mt-1" /></PageHead>
     <div className="relative lg:grid lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-10">
-      <div className="lg:order-2 lg:pt-3"><Filters path={path} state={state} fallback="new" scope={{ topic: t.id }} /></div>
-      <div><Feed path={path} state={state} fallback="new" scope={{ topic: t.id }} />{state.page === 1 && <PeopleToFollow topic={t.id} className="mt-8 max-w-xl" />}</div>
+      <div className="lg:order-2 lg:pt-3"><Filters path={path} state={state} fallback="new" scope={{ topic: [t.id] }} /></div>
+      <div><Feed path={path} state={state} fallback="new" scope={{ topic: [t.id] }} />{state.page === 1 && <PeopleToFollow topic={t.id} className="mt-8 max-w-xl" />}</div>
     </div>
   </>;
 }

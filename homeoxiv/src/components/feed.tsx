@@ -1,9 +1,9 @@
-import { ArrowLeft, ArrowRight, SlidersHorizontal, X } from "lucide-react";
+import { Check, Rss, SlidersHorizontal, X } from "lucide-react";
 import Link from "@/components/link";
 import { db } from "@/db";
 import { catalog, PAGE_SIZE, type Catalog, type ListQuery, type Sort } from "@/lib/catalog";
 import { accountsOpen } from "@/auth/config";
-import { num, plural, signInPath } from "@/lib/format";
+import { feedPath, num, plural, signInPath } from "@/lib/format";
 import { terms } from "@/lib/find";
 import { feedHref, listQuery, narrows, NO_FILTERS, type FeedState } from "@/lib/params";
 import { activityOf, followsOf } from "@/lib/social";
@@ -23,6 +23,12 @@ const TABS: { sort: FeedState["sort"]; label: string; note?: string }[] = [
   { sort: "cited", label: "Most cited", note: "By citation count in Europe PMC. Retracted papers are left out. Papers are cited to criticise as well as to support." },
   { sort: "following", label: "Following" },
 ];
+
+/** The list with this one taken out, or put in when it was not there. */
+function toggled<T>(list: T[] | undefined, one: T): T[] | undefined {
+  const next = list?.includes(one) ? list.filter((x) => x !== one) : [...(list ?? []), one];
+  return next.length ? next : undefined;
+}
 
 /** Only needed on the Following tab. */
 async function followed(state: FeedState) {
@@ -44,18 +50,21 @@ export async function Feed({ path, state, fallback, scope, empty, listed }: Prop
   ];
   const years = state.from && state.to ? (state.from === state.to ? `${state.from}` : `${state.from} to ${state.to}`) : state.from ? `Since ${state.from}` : state.to ? `Up to ${state.to}` : null;
   const active = [
-    state.topic && { label: TOPIC_BY_ID.get(state.topic)!.name, href: href({ topic: undefined }) }, state.study && { label: STUDY_TYPES[state.study].label, href: href({ study: undefined }) },
+    ...(state.study ?? []).map((s) => ({ label: STUDY_TYPES[s].label, href: href({ study: toggled(state.study, s) }) })), ...(state.topic ?? []).map((t) => ({ label: TOPIC_BY_ID.get(t)!.name, href: href({ topic: toggled(state.topic, t) }) })),
     state.outcome && { label: OUTCOMES[state.outcome].label, href: href({ outcome: undefined }) }, state.institution && { label: place?.name ?? "Unknown institution", href: href({ institution: undefined }) },
-    years && { label: years, href: href({ from: undefined, to: undefined }) }, state.oa && { label: "Open access", href: href({ oa: false }) },
+    years && { label: years, href: href({ from: undefined, to: undefined }) }, state.oa && { label: "Open access", href: href({ oa: false }) }, state.pdf && { label: "Has PDF", href: href({ pdf: false }) }, state.discussed && { label: "Has discussion", href: href({ discussed: false }) },
     narrow && state.mentions && { label: "With passing mentions", href: href({ mentions: false }) },
   ].filter((x) => !!x);
   const tab = tabs.find((t) => t.sort === state.sort) ?? tabs[0], from = (state.page - 1) * PAGE_SIZE;
+
+  // The feed always has the newest papers of this page, whatever the filters, so it is offered only beside that list.
+  const rss = path !== "/search" && state.sort === "new" && !active.length && <a href={feedPath(path)} type="application/rss+xml" className="name font-medium whitespace-nowrap pointer-coarse:py-2"><Rss size={14} aria-hidden className="mr-1 inline align-[-0.125rem]" />RSS<span className="sr-only"> feed of new papers</span></a>;
 
   return (
     <section aria-label="Papers">
       <div className="hidden items-center justify-between gap-5 border-b border-rule sm:flex"><nav aria-label="Sort papers" className="flex flex-wrap gap-x-5">
         {tabs.map((t) => <Link key={t.sort} href={href({ sort: t.sort })} aria-current={state.sort === t.sort ? "page" : undefined} scroll={false} className="-mb-px border-b-2 border-transparent py-2 font-semibold whitespace-nowrap text-muted hover:text-ink aria-[current]:border-green aria-[current]:text-ink pointer-coarse:py-3">{t.label}</Link>)}
-      </nav>{total > 0 && <p className="shrink-0 text-sm text-muted tabular-nums">{pages > 1 && items.length ? <>{num(from + 1)} to {num(from + items.length)} of {plural(total, "paper")}</> : plural(total, "paper")}</p>}</div>
+      </nav>{total > 0 && <p className="shrink-0 text-sm text-muted tabular-nums">{pages > 1 && items.length ? <>{num(from + 1)} to {num(from + items.length)} of {plural(total, "paper")}</> : plural(total, "paper")}{rss && <><span aria-hidden className="mx-2 text-rule-strong">/</span>{rss}</>}</p>}</div>
       {/* All the choices do not fit across a phone, so there they open from one button, on the row that starts with Filters. */}
       <div className="absolute top-0 right-0 flex h-11 items-center gap-3 sm:hidden">
         {total > 0 && <span className="text-sm text-muted tabular-nums max-[22.5rem]:hidden">{plural(total, "paper")}</span>}
@@ -78,31 +87,37 @@ export async function Feed({ path, state, fallback, scope, empty, listed }: Prop
       }</div>}
       {state.sort === "following" && accountsOpen && !scope && <PeopleToFollow className="mt-8 max-w-xl" />}
       <Pager page={state.page} pages={pages} to={(page) => href({ page })} />
+      {rss && <p className="py-4 text-sm sm:hidden">{rss}</p>}
     </section>
   );
 }
 
 type Option = { key: string; label: string; count?: number; href: string; on: boolean };
-function Options({ title, note, items }: { title: string; note?: string; items: Option[] }) {
+/** A box beside each choice says that several can be on at once. */
+function Options({ title, note, items, several }: { title: string; note?: string; items: Option[]; several?: boolean }) {
   if (!items.length) return null;
   return <div><h2 className="rail-title">{title}</h2>{note && <p className="-mt-1 mb-1.5 text-sm text-muted">{note}</p>}<ul className="-mx-2">{items.map((i) => (
-    <li key={i.key}><Link href={i.href} scroll={false} aria-current={i.on ? "true" : undefined} className="flex min-h-7.5 items-center justify-between gap-3 rounded-md px-2 text-sm text-soft hover:bg-sunk hover:text-ink aria-[current]:bg-green-soft aria-[current]:font-semibold aria-[current]:text-green pointer-coarse:min-h-11"><span>{i.label}</span>{i.count !== undefined && <span className="text-muted tabular-nums">{num(i.count)}</span>}</Link></li>
+    <li key={i.key}><Link href={i.href} scroll={false} aria-current={i.on ? "true" : undefined} className="flex min-h-7.5 items-center justify-between gap-3 rounded-md px-2 text-sm text-soft hover:bg-sunk hover:text-ink aria-[current]:bg-green-soft aria-[current]:font-semibold aria-[current]:text-green pointer-coarse:min-h-11"><span className="flex items-center gap-2">{several && <span aria-hidden className={`grid size-4 shrink-0 place-items-center rounded-sm border ${i.on ? "border-green bg-green text-on-green" : "border-control"}`}>{i.on && <Check size={12} strokeWidth={3} />}</span>}{i.label}</span>{i.count !== undefined && <span className="text-muted tabular-nums">{num(i.count)}</span>}</Link></li>
   ))}</ul></div>;
 }
 
 /** Each count is what the list beside it would hold with that choice, and the other filters as they are. */
 export async function Filters({ path, state, fallback, scope }: Omit<Props, "empty">) {
-  const [facets, place] = await Promise.all([catalog.facets(listQuery(state, scope, await followed(state))), state.institution && !scope?.institution ? catalog.institution(state.institution) : null]);
+  const query = listQuery(state, scope, await followed(state));
+  const [facets, discussed, place] = await Promise.all([catalog.facets(query), accountsOpen ? catalog.discussed(query) : 0, state.institution && !scope?.institution ? catalog.institution(state.institution) : null]);
   const href = (c: Partial<FeedState>) => feedHref(path, state, c, fallback), narrow = narrows(state, scope);
-  const pick = <K extends "study" | "topic" | "outcome">(k: K, value: NonNullable<FeedState[K]>, label: string, n = 0): Option[] =>
-    (n || state[k] === value ? [{ key: value, label, count: n, on: state[k] === value, href: href({ [k]: state[k] === value ? undefined : value }) }] : []);
+  const pick = <K extends "study" | "topic">(k: K, value: NonNullable<FeedState[K]>[number], label: string, n = 0): Option[] => {
+    const chosen = state[k] as string[] | undefined, on = !!chosen?.includes(value);
+    return n || on ? [{ key: value, label, count: n, on, href: href({ [k]: toggled(chosen, value) }) }] : [];
+  };
+  const only = (k: "oa" | "pdf" | "discussed", label: string, n: number): Option[] => (n || state[k] ? [{ key: k, label, count: n, on: state[k], href: href({ [k]: !state[k] }) }] : []);
   const topics = (group: string) => TOPICS.filter((t) => t.group === group).sort((a, b) => (facets.topic[b.id] ?? 0) - (facets.topic[a.id] ?? 0)).flatMap((t) => pick("topic", t.id, t.name, facets.topic[t.id]));
   const now = new Date().getUTCFullYear();
-  const keep = Object.entries({ q: state.q, sort: state.sort === fallback ? undefined : state.sort, topic: state.topic, study: state.study, outcome: state.outcome, oa: state.oa ? "1" : undefined, mentions: state.mentions ? "1" : undefined }).filter(([, v]) => v);
+  const keep = Object.entries({ q: state.q, sort: state.sort === fallback ? undefined : state.sort, topic: state.topic?.join(","), study: state.study?.join(","), outcome: state.outcome, oa: state.oa ? "1" : undefined, pdf: state.pdf ? "1" : undefined, discussed: state.discussed ? "1" : undefined, mentions: state.mentions ? "1" : undefined }).filter(([, v]) => v);
   const places = [...(place && !facets.institution.some((p) => p.id === place.id) ? [{ id: place.id, name: place.name, n: 0 }] : []), ...facets.institution];
-  const set = [state.topic, state.study, state.outcome, state.institution, state.from ?? state.to, state.oa, narrow && state.mentions].filter(Boolean).length;
+  const set = [...(state.topic ?? []), ...(state.study ?? []), state.outcome, state.institution, state.from ?? state.to, state.oa, state.pdf, state.discussed, narrow && state.mentions].filter(Boolean).length;
   const body = <div className="space-y-6">
-    <Options title="Study type" items={(Object.keys(STUDY_TYPES) as StudyType[]).flatMap((k) => pick("study", k, STUDY_TYPES[k].label, facets.study[k]))} />
+    <Options several title="Study type" items={(Object.keys(STUDY_TYPES) as StudyType[]).flatMap((k) => pick("study", k, STUDY_TYPES[k].label, facets.study[k]))} />
     <form action={path}>
       {keep.map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <fieldset><legend className="rail-title">Year</legend><div className="flex items-center gap-2 text-sm">
@@ -112,10 +127,10 @@ export async function Filters({ path, state, fallback, scope }: Omit<Props, "emp
       {!scope?.institution && places.length > 0 && <label className="mt-4 block"><span className="rail-title block">Institution</span><select name="institution" defaultValue={state.institution ?? ""} className="field px-2 py-1.5 text-sm"><option value="">Any</option>{places.map((p) => <option key={p.id} value={p.id}>{p.name} ({num(p.n)})</option>)}</select></label>}
       <button className="btn mt-3 w-full">Apply</button>
     </form>
-    <Options title="Outcome reported by the authors" note="Randomised trials and systematic reviews only. Not whether the treatment works." items={(Object.keys(OUTCOMES) as Outcome[]).flatMap((k) => pick("outcome", k, OUTCOMES[k].short, facets.outcome[k]))} />
-    {(facets.openAccess > 0 || state.oa) && <Options title="Access" items={[{ key: "oa", label: "Open access only", count: facets.openAccess, on: state.oa, href: href({ oa: !state.oa }) }]} />}
-    {narrow && (facets.mentions > 0 || state.mentions) && <Options title="Relevance" items={[{ key: "mentions", label: "Include papers that only mention homeopathy", count: facets.mentions, on: state.mentions, href: href({ mentions: !state.mentions }) }]} />}
-    {!scope?.topic && <><Options title="Conditions" items={topics("Condition")} /><Options title="Fields" items={topics("Field")} /></>}
+    <Options title="Outcome reported by the authors" note="Randomised trials and systematic reviews only. Not whether the treatment works." items={(Object.keys(OUTCOMES) as Outcome[]).flatMap((k) => (facets.outcome[k] || state.outcome === k ? [{ key: k, label: OUTCOMES[k].short, count: facets.outcome[k] ?? 0, on: state.outcome === k, href: href({ outcome: state.outcome === k ? undefined : k }) }] : []))} />
+    <Options several title="Show only" items={[...only("oa", "Open access", facets.openAccess), ...only("pdf", "Has PDF", facets.pdf), ...only("discussed", "Has discussion", discussed)]} />
+    {narrow && (facets.mentions > 0 || state.mentions) && <Options several title="Relevance" items={[{ key: "mentions", label: "Include papers that only mention homeopathy", count: facets.mentions, on: state.mentions, href: href({ mentions: !state.mentions }) }]} />}
+    {!scope?.topic && <><Options several title="Conditions" items={topics("Condition")} /><Options several title="Fields" items={topics("Field")} /></>}
   </div>;
   return <>
     <details className="border-b border-rule pb-2 lg:hidden"><summary className="btn list-none"><SlidersHorizontal size={16} aria-hidden />Filters{set > 0 && <span className="font-normal text-muted">{num(set)} on</span>}</summary><div className="mt-2 rounded-xl border border-rule bg-card p-4">{body}</div></details>

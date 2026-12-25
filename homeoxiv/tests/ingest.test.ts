@@ -11,7 +11,8 @@ import { canSummarize, canUseFullText, checkSummary, countsPeople, peopleOnly } 
 import CHECKED from "../src/lib/study-types.json";
 import { aboutHomeopathy, classifyStudy, classifyTopics, recheckStudy, STUDY_TYPES } from "../src/lib/taxonomy";
 import { journalName, plain, sentenceCase } from "../src/lib/text";
-import { canUseFigure } from "../src/lib/figures";
+import { canUseFigure, figuresOf } from "../src/lib/figures";
+import { passages } from "../src/lib/quotes";
 import { onlyInterests } from "../src/lib/statements";
 import { readPapers } from "../src/lib/store";
 import { fixturePapers } from "./fixtures/papers";
@@ -203,6 +204,23 @@ describe("open access", () => {
     expect(shown(`<article><body><fig><caption><p>Photograph of a rash</p></caption><graphic xlink:href="f0"/></fig><fig><caption><p>CONSORT flow diagram</p></caption><graphic xlink:href="f1"/></fig></body></article>`)?.caption).toBe("CONSORT flow diagram");
     const nc = applyOa(paper, { ...meta, license_code: "CC BY-NC" }, readJats(xml("Flow")));
     expect([nc.figure, nc.pdfUrl]).toEqual([null, null]);
+  });
+});
+
+describe("several figures", () => {
+  const fig = (n: number, caption: string, label = `<label>Fig. ${n}.</label>`) => `<fig>${label}<caption><p>${caption}</p></caption><graphic xlink:href="f${n}"/></fig>`;
+  const meta = { pmcid: "PMC1", version: 1, license_code: "CC BY", pdf_url: null, media_urls: [1, 2, 3, 4].map((n) => `s3://pmc-oa-opendata/PMC1.1/f${n}.jpg?md5=2`) };
+  const paper = normalizeRecord(record)!, three = readJats(`<article><body>${fig(1, "Flow diagram")}${fig(2, "Photograph of a rash")}${fig(3, "Forest plot of the trials")}${fig(4, "Bar chart of scores", "")}</body></article>`);
+  it("are all kept that may be shown, with the numbers they have in the paper", () => {
+    const p = applyOa(paper, meta, three);
+    expect(figuresOf(p).map((f) => [f.label, f.caption])).toEqual([["Fig. 1", "Flow diagram"], ["Fig. 3", "Forest plot of the trials"], [undefined, "Bar chart of scores"]]);
+    expect(passages(p, "figure")).toEqual(["Flow diagram", "Forest plot of the trials", "Bar chart of scores"]);
+  });
+  it("are none on a retracted paper, a case report, or under a NonCommercial licence", () => {
+    for (const p of [applyOa({ ...paper, isRetracted: true }, meta, three), applyOa({ ...paper, studyType: "case-report" }, meta, three), applyOa(paper, { ...meta, license_code: "CC BY-NC" }, three)]) expect([figuresOf(p), p.moreFigures]).toEqual([[], undefined]);
+  });
+  it("leave out scans of tumours, also when the caption names a chart", () => {
+    expect(canUseFigure("Three-dimensional CT reconstruction and graph of metastatic burden", paper)).toBe(false);
   });
 });
 

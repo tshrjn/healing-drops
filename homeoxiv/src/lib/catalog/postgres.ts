@@ -33,7 +33,7 @@ function wanted(q: string): SQL {
 }
 
 export function postgresCatalog(db: Db): Catalog {
-  const about = eq(papers.aboutHomeopathy, true), listed = eq(papers.listed, true);
+  const about = eq(papers.aboutHomeopathy, true), listed = eq(papers.listed, true), readable = sql`(${papers.card}->>'hasPdf')::boolean`;
   /** The page with this id, or the one it became part of. */
   const at = (kind: "paper" | "institution", col: typeof papers.id | typeof institutions.id, id: string) => or(eq(col, id), eq(col, sql`(select ${pageAliases.targetId} from ${pageAliases} where ${pageAliases.kind} = ${kind} and ${pageAliases.id} = ${id})`));
 
@@ -47,13 +47,15 @@ export function postgresCatalog(db: Db): Catalog {
       q.follows.topic.length ? and(arrayOverlaps(papers.topics, q.follows.topic), about) : undefined, // a topic page leaves out passing mentions too
     ].filter((x) => x !== undefined);
     const parts = {
-      topic: q.topic ? arrayContains(papers.topics, [q.topic]) : undefined,
-      study: q.study ? eq(papers.studyType, q.study) : undefined,
+      topic: q.topic?.length ? arrayOverlaps(papers.topics, q.topic) : undefined,
+      study: q.study?.length ? inArray(papers.studyType, q.study) : undefined,
       about: q.about ? or(about, byNumber) : undefined,
       author: q.author ? arrayContains(papers.authorIds, [q.author]) : undefined,
       institution: q.institution ? arrayContains(papers.institutionIds, [q.institution]) : undefined,
       outcome: q.outcome ? eq(papers.reportedResult, q.outcome) : undefined,
       openAccess: q.openAccess ? eq(papers.isOpenAccess, true) : undefined,
+      pdf: q.pdf ? readable : undefined,
+      discussed: q.discussed ? gt(papers.commentCount, 0) : undefined,
       years: and(q.from ? gte(papers.publishedAt, `${q.from}-01-01`) : undefined, q.to ? lte(papers.publishedAt, `${q.to}-12-31`) : undefined),
       stands: POPULAR.includes(q.sort) ? eq(papers.isRetracted, false) : undefined,
       sort: q.sort === "starred" ? gt(papers.starCount, 0) : q.sort === "trending" ? sql`${papers.id} in (select paper_id from ${recent} r)` : undefined,
@@ -75,6 +77,10 @@ export function postgresCatalog(db: Db): Catalog {
 
   return {
     cards,
+    full: async (ids) => {
+      const byId = new Map((ids.length ? await db.select({ id: papers.id, data: papers.data }).from(papers).where(and(listed, inArray(papers.id, ids))) : []).map((r) => [r.id, withheld(r.data)]));
+      return ids.flatMap((id) => byId.get(id) ?? []);
+    },
     list: async (q) => {
       const { where, match, last } = conditions(q), size = q.pageSize ?? PAGE_SIZE;
       const best = q.sort === "relevance" ? match : null;
@@ -94,13 +100,15 @@ export function postgresCatalog(db: Db): Catalog {
         each("topic", sql`t`, sql`${papers}, unnest(${papers.topics}) t`, where("topic")),
         each("institution", sql`i`, sql`${papers}, unnest(${papers.institutionIds}) i`, where("institution")),
         each("openAccess", sql`'1'`, sql`${papers}`, and(where("openAccess"), papers.isOpenAccess)!),
+        each("pdf", sql`'1'`, sql`${papers}`, and(where("pdf"), readable)!),
         each("mentions", sql`'1'`, sql`${papers}`, and(where("about"), sql`not ${papers.aboutHomeopathy}`)!),
       ], sql` union all `));
       const of = (kind: keyof Facets) => Object.fromEntries(rows.filter((r) => r.kind === kind).map((r) => [r.key, r.n]));
       const places = rows.filter((r) => r.kind === "institution").sort((a, b) => b.n - a.n || a.key.localeCompare(b.key)).slice(0, 40);
       const names = new Map(places.length ? (await db.select({ id: institutions.id, name: institutions.name }).from(institutions).where(inArray(institutions.id, places.map((p) => p.key)))).map((i) => [i.id, i.name]) : []);
-      return { study: of("study"), outcome: of("outcome"), topic: of("topic"), openAccess: of("openAccess")["1"] ?? 0, mentions: of("mentions")["1"] ?? 0, institution: places.map((p) => ({ id: p.key, name: names.get(p.key) ?? p.key, n: p.n })) };
+      return { study: of("study"), outcome: of("outcome"), topic: of("topic"), openAccess: of("openAccess")["1"] ?? 0, pdf: of("pdf")["1"] ?? 0, mentions: of("mentions")["1"] ?? 0, institution: places.map((p) => ({ id: p.key, name: names.get(p.key) ?? p.key, n: p.n })) };
     },
+    discussed: async (q) => (await db.select({ n: count() }).from(papers).where(and(conditions(q).where("discussed"), gt(papers.commentCount, 0))))[0].n,
     get: async (id) => { const [r] = await db.select({ data: papers.data }).from(papers).where(and(listed, at("paper", papers.id, id))); return r ? withheld(r.data) : null; },
     related: async (p, n) => {
       const mine = p.authors.map((a) => a.id);
@@ -129,6 +137,10 @@ export function postgresCatalog(db: Db): Catalog {
       select a.id, a.name, count(distinct p.id)::int as n from ${papers} p, jsonb_array_elements(p.data->'authors') x join ${authors} a on a.id = x->>'id'
       where p.listed and p.institution_ids @> array[${id}]::text[] and x->'institutionIds' ? ${id} group by a.id, a.name order by 3 desc, a.name, a.id limit ${limit}`)).rows,
     countries: async () => (await db.select({ name: institutions.country, n: count() }).from(institutions).where(isNotNull(institutions.country)).groupBy(institutions.country)).map((c) => ({ name: c.name!, n: c.n })).sort((a, b) => a.name.localeCompare(b.name)),
+    years: async (kind, id) => {
+      const year = sql<string>`extract(year from ${papers.publishedAt})::text`;
+      return Object.fromEntries((await db.select({ year, n: count() }).from(papers).where(and(listed, arrayContains(kind === "author" ? papers.authorIds : papers.institutionIds, [id]))).groupBy(sql`1`).orderBy(sql`1`)).map((r) => [r.year, r.n]));
+    },
     partners: async (kind, id, limit) => {
       const [col, table] = kind === "author" ? [papers.authorIds, authors] as const : [papers.institutionIds, institutions] as const;
       return (await db.execute<{ id: string; name: string; shared: number }>(sql`select t.id, t.name, count(*)::int as shared from ${papers}, unnest(${col}) x join ${table} t on t.id = x where ${listed} and ${arrayContains(col, [id])} and x <> ${id} group by t.id, t.name order by 3 desc, t.name limit ${limit}`)).rows;

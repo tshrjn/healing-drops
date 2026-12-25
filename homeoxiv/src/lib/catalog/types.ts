@@ -9,15 +9,15 @@ export type Sort = "new" | "trending" | "starred" | "cited" | "relevance";
 export type Follows = { author: string[]; institution: string[]; topic: string[] };
 export type ListQuery = {
   sort: Sort; page?: number; pageSize?: number;
-  q?: string; topic?: string; study?: StudyType; author?: string; institution?: string;
+  q?: string; /** Any of these topics, */ topic?: string[]; /** and any of these kinds of study. */ study?: StudyType[]; author?: string; institution?: string;
   outcome?: Outcome;
   /** Years, inclusive. */
-  from?: number; to?: number; openAccess?: boolean; follows?: Follows;
+  from?: number; to?: number; openAccess?: boolean; /** Can be read here. */ pdf?: boolean; /** Has a comment. */ discussed?: boolean; follows?: Follows;
   /** Leaves out papers that only mention homeopathy, unless the search is for the paper's own number. */
   about?: boolean;
 };
 /** For each filter, how many papers of the current list each choice would show. The filter's own setting is left out, so the other choices keep their counts. */
-export type Facets = { study: Record<string, number>; outcome: Record<string, number>; topic: Record<string, number>; institution: { id: string; name: string; n: number }[]; openAccess: number; mentions: number };
+export type Facets = { study: Record<string, number>; outcome: Record<string, number>; topic: Record<string, number>; institution: { id: string; name: string; n: number }[]; openAccess: number; pdf: number; mentions: number };
 export type Stats = {
   /** Papers about homeopathy, and papers that only mention it. The catalogue holds both, so add them for a total. */
   about: number; mentions: number; authors: number; institutions: number; newest: string | null;
@@ -31,10 +31,14 @@ export interface Catalog {
   /** `last` is how many retracted papers and passing mentions come after everything else, which only the best match order does. What a study found never matters. */
   list(q: ListQuery): Promise<{ items: Card[]; total: number; last: number }>;
   facets(q: ListQuery): Promise<Facets>;
+  /** How many papers of the list have a comment. Apart from the other counts, because it changes at any moment. */
+  discussed(q: ListQuery): Promise<number>;
   /** Also finds a paper by the id of another record of it. */
   get(id: string): Promise<Paper | null>;
   /** In the order asked for. Unknown ids are left out. */
   cards(ids: string[]): Promise<Card[]>;
+  /** The same, with everything we hold of each. */
+  full(ids: string[]): Promise<Paper[]>;
   /** Never a retracted paper. */
   related(p: Paper, n: number): Promise<Card[]>;
   /** Also finds an author by an id their page used to have. */
@@ -48,6 +52,8 @@ export interface Catalog {
   /** Every country with an institution here, by name, and how many institutions it has. */
   countries(): Promise<{ name: string; n: number }[]>;
   /** Who, or which institutions, share the most papers with this one. */
+  /** How many papers of this person or place each year has. Years without one are left out. */
+  years(kind: "author" | "institution", id: string): Promise<Record<string, number>>;
   partners(kind: "author" | "institution", id: string, limit: number): Promise<{ id: string; name: string; shared: number }[]>;
   stats(): Promise<Stats>;
   /** Every word of titles and names with its count, for "Did you mean". */

@@ -27,11 +27,11 @@ function kept(c: Catalog, on: Db): Catalog {
     // The build is part of the key too, because a new version may want other fields.
     return n === null ? run(...a) : unstable_cache(() => run(...a), ["catalogue", process.env.BUILD_STAMP ?? "", String(n), name, JSON.stringify(key(...a))], { revalidate: 86_400 })();
   };
-  const live = (q: Parameters<Catalog["list"]>[0]) => q.q || q.follows || q.sort === "starred" || q.sort === "trending";
+  const live = (q: Parameters<Catalog["list"]>[0]) => q.q || q.follows || q.discussed || q.sort === "starred" || q.sort === "trending";
   return {
     ...c,
     list: keep("list", c.list, live), facets: keep("facets", c.facets, live), get: keep("get", c.get), related: keep("related", c.related, undefined, (p, n) => [p.id, n]),
-    author: keep("author", c.author), institution: keep("institution", c.institution), partners: keep("partners", c.partners), authorsAt: keep("authorsAt", c.authorsAt),
+    author: keep("author", c.author), institution: keep("institution", c.institution), partners: keep("partners", c.partners), years: keep("years", c.years), authorsAt: keep("authorsAt", c.authorsAt),
     authors: keep("authors", c.authors, (o) => o.q || o.ids), institutions: keep("institutions", c.institutions, (o) => o.q || o.ids),
     stats: keep("stats", c.stats), vocabulary: keep("vocabulary", c.vocabulary), ids: keep("ids", c.ids),
   };

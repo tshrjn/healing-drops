@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { canUseFigure } from "./figures";
+import { canUseFigure, figuresOf } from "./figures";
 import { joinRecords } from "./ingest/carry";
 import { isOpen } from "./license";
 import REMOVED from "./removed.json";
@@ -34,7 +34,7 @@ function current(p: Paper): Paper {
 }
 
 /** A retracted paper keeps its notice and its record. This site has no summary, figure or PDF of it. */
-export const withheld = <T extends Paper>(p: T): T => (p.isRetracted && (p.summary || p.figure || p.pdfUrl) ? { ...p, summary: null, figure: null, pdfUrl: null } : p);
+export const withheld = <T extends Paper>(p: T): T => (p.isRetracted && (p.summary || p.figure || p.pdfUrl) ? { ...p, summary: null, figure: null, moreFigures: undefined, pdfUrl: null } : p);
 
 /**
  * Study types settled by reading the title and abstract, for papers the rules in taxonomy.ts get wrong or leave as "Other". Each
@@ -70,7 +70,10 @@ export function readPapers(file: string): Paper[] {
     if (otherMeaning(p.title) || OFF_SUBJECT.has(p.id)) p.aboutHomeopathy = false;
     if (p.summary) p.summary = countsPeople(p.summary, p.studyType);
     // The rules for these get stricter over time, and the file may have been written before the latest ones.
-    if (p.figure && !canUseFigure(p.figure.caption, p)) p.figure = null;
+    if (p.figure) {
+      const [first = null, ...others] = figuresOf(p).filter((f) => canUseFigure(f.caption, p));
+      p.figure = first; p.moreFigures = others.length ? others : undefined;
+    }
     p.conflicts = onlyInterests(p.conflicts);
     p.isOpenAccess ||= isOpen(p.license);
     return withheld(tidied(current(p)));

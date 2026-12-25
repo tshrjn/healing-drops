@@ -10,18 +10,20 @@ P0 = needed for launch, P1 = next, P2 = later. ✅ built and checked, 🟡 built
 |---|---|---|---|
 | **Feed** | | | |
 | Tabs | P0 | New (default), Trending, Most starred, Most cited, Following. Trending and Most starred use real reader activity only, say that popularity is not evidence, and leave out accounts under a day old. Retracted papers are in New only. No rank badges | ✅ |
-| Cards | P0 | Title, one-line summary, institution, up to 3 authors, study type with a small mark for its design, sample size, date, and a figure where one may be shown. Star, copy link and comment work from the card | ✅ |
+| Cards | P0 | Title, one-line summary, institution, up to 3 authors, study type with a small mark for its design, sample size, journal, date, topics, and a figure where one may be shown. Star, comment, cite, copy link and the PDF work from the card | ✅ |
 | Topics | P0 | 16 topics (10 conditions, 6 fields) with paper counts | ✅ |
-| Filters | P0 | Study type, year, institution, outcome, open access, topic. Each count is for the list on screen. Kept in the address, so a filtered view can be shared | ✅ |
+| Filters | P0 | Study type, year, institution, outcome, open access, has PDF, has discussion, topic. Several study types and topics can be on at once. Each count is for the list on screen. Kept in the address, so a filtered view can be shared | ✅ |
 | Passing mentions | P0 | Papers that only mention homeopathy in the abstract are left out of New, Most cited, followed topics and search, with a filter to include them. A search by a paper's own number finds it all the same. Author and institution pages show them with a label. Decided from title, journal, keywords and subject headings, never from the result | ✅ |
 | Following feed | P1 | Papers from the authors, institutions and topics you follow | ✅ |
+| RSS | P1 | *Ours.* The newest papers on the front page, a topic, an author or an institution. Each entry names the study type, marks an AI summary as one, and says that it is not medical advice. It takes the place of email alerts | ✅ |
 | **Paper page** | | | |
 | One-line summary with image | P0 | Marked “AI summary” or “From the abstract”, and never cut before the result. Charts and diagrams with an open licence and credit. A paper without one gets the full width and no stand-in picture. No photographs of patients, nothing from case reports, nothing credited to someone else | ✅ |
-| AI summary | P0 | Study type, sample size, blinding, comparison, primary outcome, result, limits, question, methods, findings. Precomputed, labelled as AI, beside the abstract. A second model compares every statement with the paper, and a summary that fails twice is left out. Dropped when the source changes | ✅ on 1,241 papers, 174 of them from the full text. 3 were left out by the check |
-| Result label | P0 | *Ours.* “Authors report no difference”, “a benefit” or “mixed results” on cards, pages and share images. One neutral colour, always beside the study type. Only for randomised trials and systematic reviews about homeopathy that have a comparison group, from a summary a second model has checked. The filter says that it is what the authors reported, and not whether the treatment works | ✅ on 148 papers, and 15 more are marked as unclear in the filter |
-| Section bar | P1 | Summary, Abstract, Figure, Discussion and Related, with the current one marked. It stays under the header | ✅ |
+| AI summary | P0 | Study type, sample size, blinding, comparison, primary outcome, result, limits, question, methods, findings. Precomputed, labelled as AI, beside the abstract. A second model compares every statement with the paper, and a summary that fails twice is left out. Dropped when the source changes. The top of the card says whether it was written from the full paper or from the abstract only | ✅ on 1,245 papers, 174 of them from the full text |
+| Result label | P0 | *Ours.* “Authors report no difference”, “a benefit” or “mixed results” on cards, pages and share images. One neutral colour, always beside the study type. Only for randomised trials and systematic reviews about homeopathy that have a comparison group, from a summary a second model has checked. The filter says that it is what the authors reported, and not whether the treatment works | ✅ on 168 papers, and 26 more are marked as unclear in the filter |
+| Section bar | P1 | Summary, Abstract, Figures, Discussion and Related, with the current one marked. It stays under the header | ✅ |
 | Original abstract | P0 | With its section headings | ✅ |
-| PDF reader | P1 | In the site where the licence allows it, otherwise a link out. Loads only the parts a page needs. Page box, zoom, star, cite, share, and the summary or the discussion beside it | ✅ |
+| Figures | P1 | Every chart and diagram that may be shown, with its number, caption, credit and licence. They open larger, with the arrow keys for the next one, and can be commented on | ✅ on 81 papers, 38 of them with more than one |
+| PDF reader | P1 | In the site where the licence allows it, otherwise a link out. Loads only the parts a page needs. Page box, next and previous, fit width, zoom, search in the document, download, keyboard, star, cite and share. The summary or the discussion stands beside it, and on a phone one switch changes between PDF, summary and discussion | ✅ |
 | Marks in the PDF | P1 | A button in the margin and a shaded passage wherever a reader commented | ✅ |
 | Comments on a passage | P0 | Select text in the summary, abstract or PDF, or pick the figure. The quote leads back to its place. It is kept only if those words are there, and PDF quotes are marked “Quoted by the reader” | ✅ |
 | Questions about a paper | P1 | Signed-in readers, open full text or abstract, daily limit, no medical advice. Off until there is an API key | 🟡 never run against the live model |
@@ -32,18 +34,21 @@ P0 = needed for launch, P1 = next, P2 = later. ✅ built and checked, 🟡 built
 | Funding and conflicts | P1 | *Ours.* In the summary card, whole and without a tap, in the authors’ own words, without the ethics and consent text that journals run together with them | ✅ |
 | No comparison group | P0 | *Ours.* Marked in the colour of a warning on cards, pages, search suggestions, share images and descriptions when nobody was treated differently. This includes a randomised trial whose groups all got the same. The green mark is for randomised trials only | ✅ |
 | Who publishes this | P0 | *Ours.* “Not medical advice” and the clinic’s name under the heading of every page that shows research, and in the footer | ✅ |
-| Citations | P1 | APA, AMA, BibTeX, RIS | ✅ |
+| Citations | P1 | APA, AMA, BibTeX and RIS to copy, .bib and .ris files, from the paper or from its card. The whole Library downloads as one file | ✅ |
+| Share | P1 | Copy the link, the DOI, or the title with the summary line and link, or send it by email. The copied text says that the summary is by AI and warns of a retraction. No buttons or scripts of social networks | ✅ |
 | **People and institutions** | | | |
 | Author pages | P0 | Papers, institutions, co-authors, ORCID. Pages without ORCID say they are name matches. An ORCID printed beside the wrong person is ignored. People the rules cannot join are joined by hand, with a written reason. No page implies the person joined | ✅ |
 | Institution pages | P0 | From author addresses only. Each author is listed with the papers they wrote from there. Spellings, translations and old names of one place are joined, and an address that names no institution is left out. Old addresses lead to the new page. Monograms, because we hold no rights to logos | ✅ |
 | People | P1 | Every author by name, topic, or number of papers, with a Follow button. The count is labelled as a count, not a ranking | ✅ |
 | Institutions | P1 | Every institution by name, country or number of papers, with a Follow button | ✅ |
 | People to follow | P1 | Authors with the most papers here in the last two years | ✅ |
+| Papers per year | P2 | A strip of bars on author and institution pages with papers from three years or more. Each bar opens its year | ✅ |
 | Works with | P1 | Co-authors on author pages, partner institutions on institution pages | ✅ |
-| Follow | P0 | Authors, institutions, topics, also from lists | ✅ |
+| Follow | P0 | Authors, institutions, topics, also from lists and from the paper itself | ✅ |
 | Claim an author page | P2 | Needs ORCID sign-in | ⬜ |
 | **Search** | | | |
-| Papers, people and institutions | P0 | One box, `/` or Ctrl K. Suggestions while typing, marked matches, “Did you mean”, half-typed last word, PubMed, PMC and DOI numbers, initials such as CCRH. Retracted papers and passing mentions come lower | ✅ |
+| Papers, people and institutions | P0 | One box, or `/`. Suggestions while typing, marked matches, “Did you mean”, half-typed last word, PubMed, PMC and DOI numbers, initials such as CCRH. Retracted papers and passing mentions come lower | ✅ |
+| Commands | P2 | Ctrl K or ⌘K, also a button in the search box. It opens pages, stars, cites or discusses the paper on screen, changes the theme and searches | ✅ |
 | By meaning | P2 | Needs an embedding provider to be chosen | ⬜ |
 | **Community** | | | |
 | Accounts | P0 | Neon Auth: email with a confirmation code, password reset. Google is off until it has its own credentials | 🟡 sign-up, sign-in, sign-out and password reset worked on the real service. “Delete my data” too: it signs the reader out, and the old email and password are refused. Not tried on the Vercel address itself |
@@ -57,7 +62,7 @@ P0 = needed for launch, P1 = next, P2 = later. ✅ built and checked, 🟡 built
 | Names that mislead | P0 | *Ours.* Nobody can be called by the doctor’s name, the site’s names, or as an editor, moderator or other staff, in any spelling or look-alike letters we know of. It is checked when a profile is made, so it covers Google names too. Only accounts in `ADMIN_USER_IDS` can use them, and only those carry a staff label | ✅ |
 | Moderation | P0 | *Ours.* Reports with a reason, hide and show again. “Unsafe medical advice” is one of the reasons, and those reports come first | ✅ |
 | **Everywhere** | | | |
-| Dark mode, phones, keyboard | P0 | No flash on load, 44px touch targets, `?` lists the shortcuts. On a phone, search stays in the header, and Star, Cite, Copy link, Share and Discussion stay at the bottom of a paper | ✅ |
+| Dark mode, phones, keyboard | P0 | No flash on load, 44px touch targets, `?` lists the shortcuts, among them `s`, `c`, `p` and `d` for star, cite, PDF and discussion. On a phone, search stays in the header, and Star, Cite, Copy link, Share and Discussion stay at the bottom of a paper | ✅ |
 | Safety | P0 | *Ours.* Scripts run only with a one-time key per page, writes only from this site, daily limits per reader | ✅ |
 | Refresh | P1 | `ingest`, `summarize` and `db:load`, by hand. The steps are in the README. No schedule yet | 🟡 |
 | Checks on pull requests | P1 | *Ours.* Type check, tests with an empty Postgres and a build, without secrets | ✅ |
@@ -66,7 +71,7 @@ P0 = needed for launch, P1 = next, P2 = later. ✅ built and checked, 🟡 built
 
 | Source | Use | Status |
 |---|---|---|
-| Europe PMC | Main catalogue: metadata, abstracts, affiliations, citations, preprints | ✅ 1,507 papers collected |
+| Europe PMC | Main catalogue: metadata, abstracts, affiliations, citations, preprints | ✅ 1,508 papers collected |
 | PubMed | Newest papers not yet in Europe PMC | ✅ part of the same run |
 | PMC open-access bucket | Licence, figures, PDF, full text | ✅ checked on real articles |
 | CORE | Theses and repository copies | ⬜ P2, needs an API key |

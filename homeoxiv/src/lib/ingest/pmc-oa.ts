@@ -42,7 +42,7 @@ function textOf(n: Node): string {
   return ["p", "title", "sec", "list-item"].includes(tag(n)) ? `${inner.trim()}\n` : inner;
 }
 
-type FoundFigure = { file: string; caption: string; license: string | null };
+type FoundFigure = { file: string; /** "Figure 2" */ label: string; caption: string; license: string | null };
 /** `figures` holds every figure this site could show, in the paper's order. Whether it does also depends on the paper. */
 export type Jats = { body: string; figures: FoundFigure[]; funding: string | null; conflicts: string | null };
 
@@ -80,24 +80,20 @@ function readFigure(fig: Node): FoundFigure | null {
   const own = findAll(kids(fig), ["permissions", "license", "copyright-statement", "copyright-holder"]);
   const license = own.length ? normalizeLicense([...findAll(own, ["license", "ext-link"]).map((n) => attr(n, "xlink:href")), own.map(textOf).join(" ")].filter(Boolean).join(" ")) : null;
   if (own.length && !canShowFigure(license)) return null;
-  return { file: href.split("/").pop()!, caption: plain(caption.map((c) => kids(c).map(textOf).join(" ")).join(" ")), license };
+  return { file: href.split("/").pop()!, label: plain(kids(fig).filter((k) => tag(k) === "label").map(textOf).join(" ")).replace(/[.:]$/, ""), caption: plain(caption.map((c) => kids(c).map(textOf).join(" ")).join(" ")), license };
 }
 
 export function applyOa(paper: Paper, meta: OaMeta, jats: Jats | null): Paper {
   const license = normalizeLicense(meta.license_code) ?? paper.license, isRetracted = paper.isRetracted || meta.is_retracted === true;
-  const found = canShowFigure(license) ? jats?.figures.find((f) => canUseFigure(f.caption, { ...paper, isRetracted })) : undefined;
-  let figure: Figure | null = null;
-  if (found && license) {
-    const stem = found.file.replace(/\.(jpe?g|png|gif|tiff?)$/i, "");
-    const url = (meta.media_urls ?? []).map(s3ToHttps).find((u) => {
-      const f = u.split("/").pop()!;
-      return /\.(jpe?g|png|gif)$/i.test(f) && f.replace(/\.[^.]+$/, "") === stem;
-    });
-    const lead = paper.authors[0]?.name;
-    if (url) figure = { url, caption: clip(found.caption, 600), license: found.license ?? license, attribution: `${lead ? `${lead}${paper.authors.length > 1 ? " et al." : ""}, ` : ""}${paper.journal}, ${paper.publishedAt.slice(0, 4)}` };
-  }
+  const lead = paper.authors[0]?.name, attribution = `${lead ? `${lead}${paper.authors.length > 1 ? " et al." : ""}, ` : ""}${paper.journal}, ${paper.publishedAt.slice(0, 4)}`;
+  const files = new Map((meta.media_urls ?? []).map(s3ToHttps).filter((u) => /\.(jpe?g|png|gif)$/i.test(u)).reverse().map((u) => [u.split("/").pop()!.replace(/\.[^.]+$/, ""), u]));
+  const usable = license && canShowFigure(license) ? (jats?.figures ?? []).filter((f) => canUseFigure(f.caption, { ...paper, isRetracted })) : [];
+  const [figure = null, ...moreFigures] = usable.flatMap((f): Figure[] => {
+    const url = files.get(f.file.replace(/\.(jpe?g|png|gif|tiff?)$/i, ""));
+    return url ? [{ url, ...(f.label ? { label: f.label } : {}), caption: clip(f.caption, 600), license: f.license ?? license!, attribution }] : [];
+  });
   return {
-    ...paper, license, figure, isOpenAccess: true, isRetracted,
+    ...paper, license, figure, moreFigures: moreFigures.length ? moreFigures : undefined, isOpenAccess: true, isRetracted,
     funding: jats?.funding ?? paper.funding, conflicts: jats?.conflicts ?? paper.conflicts,
     pdfUrl: meta.pdf_url && canShowPdf(license) ? s3ToHttps(meta.pdf_url) : null,
   };

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ama, apa, bibtex, ris } from "../src/lib/cite";
+import { shareText } from "../src/lib/blurb";
+import { ama, apa, bibtex, referenceFile, referenceFormat, ris } from "../src/lib/cite";
 import type { PaperAuthor } from "../src/lib/types";
 import { fixturePapers } from "./fixtures/papers";
 
@@ -46,5 +47,27 @@ describe("citations", () => {
     expect(pages("e101")).toEqual(["e101"]);
     expect(pages("12-5, 19")).toEqual(["12-5, 19"]);
     expect(pages(null)).toEqual([]);
+  });
+  it("make one file of many papers", async () => {
+    expect(["bib", "ris", "exe", null].map(referenceFormat)).toEqual(["bib", "ris", null, null]);
+    const r = referenceFile([p, ok], "ris", 'a "name"/x'), text = await r.text();
+    expect(r.headers.get("content-disposition")).toBe('attachment; filename="a__name__x.ris"');
+    expect(text.match(/^TY  - JOUR\r$/gm)).toHaveLength(2);
+    expect(text.match(/^ER {2}-/gm)).toHaveLength(2);
+    expect((await referenceFile([p, ok], "bib", "x").text()).match(/^@article\{/gm)).toHaveLength(2);
+    expect(await referenceFile([], "bib", "x").text()).toBe("");
+  });
+});
+
+describe("the text people copy", () => {
+  it("says what kind of study it is, who wrote the summary, and that it is not medical advice", () => {
+    expect(shareText(fixturePapers[1])).toMatch(/^Asthma and allergy survey\n.*Fixture Journal, 2024\.\n\nAI-generated summary, not medical advice: FIXTURE/);
+    expect(shareText(fixturePapers[0])).not.toMatch(/AI-generated/);
+  });
+  it("warns first of a retraction, and never repeats what the paper reported", () => {
+    const text = shareText({ ...p, summary: fixturePapers[1].summary });
+    expect(text).toMatch(/^\[Retracted\] /);
+    expect(text).not.toMatch(/FIXTURE/);
+    expect(shareText({ ...ok, retractedTrial: { id: "1" } as never })).toContain("Another report of this trial was retracted.");
   });
 });

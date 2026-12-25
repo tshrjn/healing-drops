@@ -3,13 +3,16 @@
 Pull request: https://github.com/tshrjn/healing-drops/pull/19 (not merged)
 Preview: https://homeoxiv-git-claude-adoring-ptolemy-yi27rp-ironlabs-ai.vercel.app
 
-The site is built and runs on the full catalogue: 1,507 real papers from 1980 to 2026, of which 1,400 are about homeopathy and 107 only mention it. They come from 1,099 institutions and 4,292 authors. 1,241 have an AI summary. The first versions had a problem: 40 of the 174 written from full papers were read against the papers, and 13 had something important wrong. All were then written again and checked by a second AI model, statement by statement. 3 failed that check twice and are left out.
+The site is built and runs on the full catalogue: 1,508 real papers from 1980 to 2026, of which 1,401 are about homeopathy and 107 only mention it. They come from 1,101 institutions and 4,295 authors. 1,245 have an AI summary. The first versions had a problem: 40 of the 174 written from full papers were read against the papers, and 13 had something important wrong. All were then written again and checked by a second AI model, statement by statement. Later readings led to 79 more being written again, and all 79 passed the check.
 
 ## Done
 
-- Feed with New, Trending, Most starred, Most cited and Following. Filters for study type, year, institution, outcome, open access and topic. Papers that only mention homeopathy are left out of New, Most cited and search unless included with a filter
+- Feed with New, Trending, Most starred, Most cited and Following. Filters for study type, year, institution, outcome, open access, PDF, discussion and topic, several at a time. Papers that only mention homeopathy are left out of New, Most cited and search unless included with a filter
 - Paper page with the AI summary beside the abstract, study facts with the main result first, limits, citations and related papers
-- PDF reader where the licence allows it, with the summary beside it and marks where readers commented
+- PDF reader where the licence allows it, with search, page keys, fit width and download, the summary or discussion beside it, and marks where readers commented
+- All charts and diagrams of a paper that the licence lets us show, with a larger view
+- Cite and share from cards and papers, reference files for one paper or the whole library, and RSS for the front page, topics, authors and institutions
+- Command box on Ctrl K or ⌘K, and a strip of papers per year on author and institution pages
 - Search over papers, people, institutions and topics, with suggestions while typing. Pages for each author, institution and topic, and lists of all people and institutions
 - Accounts by email, stars, follows, threaded comments on a chosen passage, drafts that survive sign-in, notifications, reports, daily limits and moderation
 - Names that could pass for the doctor, the site or its staff are refused, and only accounts named in the settings carry a staff label
@@ -24,13 +27,13 @@ The site is built and runs on the full catalogue: 1,507 real papers from 1980 to
 
 | What | How |
 |---|---|
-| Rules, catalogue, community, sign-in | 349 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
-| Sign-up, code, reset, star, comment, reply, report, hide, delete my data | 39 steps driven through Chromium against that stand-in, plus 34 for private highlights and notes, 11 for drafts and PDF marks, 27 for names, the phone header, the section bar and the citation sheet, 10 for PDF pages that fail, and 44 for the safety rules |
+| Rules, catalogue, community, sign-in | 378 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
+| Sign-up, code, reset, star, comment, reply, report, hide, delete my data | 39 steps driven through Chromium against that stand-in, plus 34 for private highlights and notes, 11 for drafts and PDF marks, 27 for names, the phone header, the section bar and the citation sheet, 10 for PDF pages that fail, 44 for the safety rules, and 32 for citing, sharing, filters, figures, commands and keys |
 | “Delete my data” on the real sign-in service | The account was signed out, and the old email and password were refused |
 | Accessibility | Automated WCAG A and AA rules on 18 pages, in light and dark, wide and phone: no reports |
 | Real pages | 287 pages of the full catalogue opened in Chromium, with and without the database: no page errors. This includes all 113 papers with more than 10 authors |
-| Figures | All 81 that pass the rules were looked at. They are charts, diagrams and flow charts. The rules drop 48 of the 115 shown before, among them photographs of patients, a portrait and a map by someone else |
-| New summaries | 25 of the 174 were drawn at random, leaving out the 40 read before, and read against the full papers. None had anything important wrong and 10 had small gaps. The 13 that were wrong before were read again: none is now, and 6 have small gaps. A sample of 25 still allows for up to about 1 in 10. The readers were AI models of the same family as the checker, and every objection was then looked up in the paper |
+| Figures | All 170 that pass the rules, on 81 papers, were looked at. They are charts, diagrams and flow charts. For the first figure of each paper, the rules drop 48 of the 115 shown before, among them photographs of patients, a portrait and a map by someone else |
+| New summaries | 25 of the 174 were drawn at random, leaving out the 40 read before, and read against the full papers. None had anything important wrong and 10 had small gaps. The 13 that were wrong before were read again: none is now, and 6 have small gaps. A sample of 25 still allows for up to about 1 in 10. The 79 written again last were all read: no wrong number and no overstated result. One result label was wrong and is corrected: a review of herbal and homeopathic arnica together, which gives no result for homeopathy alone. The readers were AI models of the same family as the checker, and every objection was then looked up in the paper |
 | Result labels and retractions | Opened in Chromium with the real catalogue: result labels stand only on randomised trials and systematic reviews about homeopathy with a comparison group. The 5 retracted papers show the notice and no summary, and 3 link to the journal's own notice. None was found for the other 2 |
 | Conflict statements | 215 of 682 changed when ethics, consent and key messages were taken out. A search of the result found none left |
 | Speed | The home page went from 10 database queries to 1 on a repeat view, and a load clears the copy within half a minute. On a slowed line, the first PDF page of the largest file tried went from 7.4 to 2.8 seconds, and others take about 2 |
@@ -50,7 +53,7 @@ The site is built and runs on the full catalogue: 1,507 real papers from 1980 to
 ## Not checked yet
 
 - Sign-in on the Vercel address itself
-- The summaries written from abstracts, by anyone but the checker. 30 of them are being read
+- Most of the 1,071 summaries written from abstracts, by anyone but the checker
 - Questions about a paper against the live model
 - Google sign-in, which is switched off
 
@@ -62,9 +65,8 @@ The site is built and runs on the full catalogue: 1,507 real papers from 1980 to
 
 ## Next
 
-1. Read 30 of the summaries written from abstracts
-2. Write 36 of the 174 again. 27 speak of our copy of the paper, for example of a table it lacks, as if that were a fault of the paper. The others have small gaps found in the reading
-3. Work through review findings
+1. Load the catalogue again, so that cards show their topics and papers show all their figures
+2. Work through review findings
 
 ## To decide
 
@@ -84,7 +86,7 @@ Can wait:
 
 ## Screens
 
-Real papers, read-only mode. Taken before the last round of changes to the look. New ones follow with the rewritten summaries.
+Real papers, read-only mode.
 
 ![Feed](docs/feed.jpg)
 ![Paper page](docs/paper.jpg)

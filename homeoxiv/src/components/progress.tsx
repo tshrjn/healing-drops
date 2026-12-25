@@ -8,7 +8,7 @@ export function Progress() {
   const [from, setFrom] = useState<string | null>(null);
   const busy = from === here;
   useEffect(() => {
-    const go = (to: string) => { const u = new URL(to, location.href); if (u.origin === location.origin && u.pathname + u.search !== location.pathname + location.search && !/^\/api\/|\/cite$/.test(u.pathname)) setFrom(here); };
+    const go = (to: string) => { const u = new URL(to, location.href); if (u.origin === location.origin && u.pathname + u.search !== location.pathname + location.search && !/^\/api\/|\/(cite|feed\.xml)$/.test(u.pathname)) setFrom(here); };
     const click = (e: MouseEvent) => {
       const a = (e.target as Element).closest?.("a");
       if (a?.href && !a.target && !a.hasAttribute("download") && e.button === 0 && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) go(a.href);

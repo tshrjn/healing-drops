@@ -1,0 +1,98 @@
+"use client";
+import { Search } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { begins, terms, words as spaced } from "@/lib/find";
+import { switchTheme, typing } from "./client";
+import { GroupName, Kbd, OPTION, searchHref, Suggested, useCtrl, useGo, useSuggestions } from "./search";
+
+/** What can be done with a paper from the keyboard. Each presses the button that the page already has. */
+const ON_PAPER = [["s", "[data-star]", "Star"], ["c", "[data-cite]", "Cite"], ["p", "[data-pdf]", "PDF"], ["d", "[data-discuss]", "Discussion"]] as const;
+/** The paper of the focused card, or else of the page. */
+const paperHere = () => document.activeElement?.closest<HTMLElement>("[data-paper]") ?? document.querySelector<HTMLElement>("[data-paper-page]");
+
+const LISTS = (ctrl: string) => [
+  { title: "Everywhere", keys: [["/", "Search box"], [`${ctrl}K`, "Commands, pages and papers"], ["j / k", "Next or previous paper"], ["Enter", "Open the selected paper"], ["s", "Star the paper"], ["c", "Cite the paper"], ["p", "Open its PDF"], ["d", "Go to its discussion"], ["?", "Show this list"]] },
+  { title: "In a PDF", keys: [["\u2190 / \u2192", "Previous or next page"], ["+ / \u2212", "Larger or smaller"], ["0", "Fit to the width"], [`${ctrl}F`, "Search in the document"]] },
+];
+
+/** j and k move real focus between paper titles, so Enter and screen readers work as usual. */
+export function Shortcuts() {
+  const dialog = useRef<HTMLDialogElement>(null), ctrl = useCtrl();
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || document.querySelector("dialog[open]")) return;
+      if (e.key === "?") { e.preventDefault(); dialog.current?.showModal(); return; }
+      if (e.key === "j" || e.key === "k") {
+        const cards = [...document.querySelectorAll<HTMLElement>("[data-paper]")], at = cards.findIndex((c) => c.contains(document.activeElement));
+        const next = cards[at < 0 ? 0 : Math.min(cards.length - 1, Math.max(0, at + (e.key === "j" ? 1 : -1)))];
+        next?.querySelector<HTMLElement>("h2 a")?.focus({ preventScroll: true });
+        next?.scrollIntoView({ block: "center" });
+        return;
+      }
+      const button = ON_PAPER.find(([k]) => k === e.key);
+      if (button) paperHere()?.querySelector<HTMLElement>(button[1])?.click();
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, []);
+  return <>
+    <button type="button" data-keys className="link hidden lg:inline" onClick={() => dialog.current?.showModal()}>Keyboard shortcuts</button>
+    <dialog ref={dialog} aria-labelledby="keys" onClick={(e) => { if (e.target === dialog.current) dialog.current.close(); }} className="m-auto w-[min(26rem,92vw)] rounded-2xl border border-rule bg-card p-6 text-ink backdrop:bg-black/50">
+      <h2 id="keys" className="font-display text-xl font-semibold">Keyboard shortcuts</h2>
+      {LISTS(ctrl).map((l) => <div key={l.title}><h3 className="rail-title mt-4 mb-2">{l.title}</h3><dl className="grid grid-cols-[5rem_1fr] items-center gap-y-2">{l.keys.map(([k, v]) => <div key={k} className="contents"><dt><Kbd>{k}</Kbd></dt><dd className="text-soft">{v}</dd></div>)}</dl></div>)}
+      <form method="dialog" className="mt-6 text-right"><button className="btn">Close</button></form>
+    </dialog>
+  </>;
+}
+
+type Command = { label: string; key?: string; run: () => void };
+
+/** Ctrl K, or the keys on a Mac: what can be done here, the pages of the site, and what a search would suggest. */
+export function Palette({ pages }: { pages: { href: string; label: string }[] }) {
+  const box = useRef<HTMLDialogElement>(null), id = useId(), go = useGo(), ctrl = useCtrl();
+  const [q, setQ] = useState(""), [at, setAt] = useState(0), [open, setOpen] = useState(false), [here, setHere] = useState<{ title: string; items: Command[] } | null>(null);
+  useEffect(() => {
+    const show = () => {
+      if (box.current?.open) return box.current.close();
+      if (document.querySelector("dialog[open]")) return;
+      const paper = paperHere(), title = paper?.querySelector("h1, h2")?.textContent;
+      setHere(paper ? { title: title ? `Paper: ${title}` : "This paper", items: ON_PAPER.flatMap(([key, find, label]) => { const el = paper.querySelector<HTMLElement>(find); return el ? [{ key, label: key === "s" && el.ariaPressed === "true" ? "Take back the star" : label, run: () => el.click() }] : []; }) } : null);
+      setQ(""); setAt(0); setOpen(true); box.current?.showModal();
+    };
+    const key = (e: KeyboardEvent) => { if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) { e.preventDefault(); show(); } };
+    document.addEventListener("keydown", key); addEventListener("palette:open", show);
+    return () => { document.removeEventListener("keydown", key); removeEventListener("palette:open", show); };
+  }, []);
+  useEffect(() => { if (open) document.getElementById(`${id}-${at}`)?.scrollIntoView({ block: "nearest" }); }, [open, at, id]);
+  const words = q.trim(), suggested = useSuggestions(open ? words : ""), mark = terms(words);
+  const commands: { title: string; items: Command[] }[] = [
+    ...(here?.items.length ? [here] : []),
+    { title: "Go to", items: pages.map((p) => ({ label: p.label, run: () => go(p.href) })) },
+    { title: "This site", items: [{ label: "Switch between light and dark", run: switchTheme }, { label: "Keyboard shortcuts", key: "?", run: () => document.querySelector<HTMLElement>("[data-keys]")?.click() }] },
+  ].map((g) => ({ ...g, items: words ? g.items.filter((c) => begins(spaced(c.label), words)) : g.items })).filter((g) => g.items.length);
+  // The search comes before what it would suggest, so the place of a chosen line does not move when the suggestions arrive.
+  const groups: { title: string; items: { key: string; run: () => void; show: React.ReactNode }[] }[] = [
+    ...commands.map((g) => ({ title: g.title, items: g.items.map((c) => ({ key: c.label, run: c.run, show: <><span>{c.label}</span>{c.key && <Kbd>{c.key}</Kbd>}</> })) })),
+    ...(words ? [{ title: "Search", items: [{ key: "search", run: () => go(searchHref(words)), show: <span>Search all papers for “{words}”</span> }] }] : []),
+    ...suggested.map((g) => ({ title: g.title, items: g.items.map((s) => ({ key: s.href, run: () => go(s.href), show: <Suggested item={s} mark={mark} /> })) })),
+  ];
+  const flat = groups.flatMap((g) => g.items);
+  const run = (n: number) => { const c = flat[n]; if (c) { box.current?.close(); c.run(); } };
+  return <dialog ref={box} aria-label="Commands" onClose={() => setOpen(false)} onClick={(e) => { if (e.target === box.current) box.current.close(); }} className="mx-auto mt-[10dvh] mb-auto w-[min(38rem,94vw)] rounded-2xl border border-rule bg-card text-ink backdrop:bg-black/50">
+    {open && <div className="flex max-h-[76dvh] flex-col text-sm">
+      <label className="flex items-center gap-3 border-b border-rule px-4 has-focus-visible:border-green"><Search size={17} aria-hidden className="shrink-0 text-muted" /><span className="sr-only">Type a command, or words to search for</span>
+        <input autoFocus value={q} maxLength={200} autoComplete="off" spellCheck={false} role="combobox" aria-expanded aria-controls={`${id}-list`} aria-autocomplete="list" aria-activedescendant={flat[at] ? `${id}-${at}` : undefined} placeholder="Type a command, or words to search for" className="h-13 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted"
+          onChange={(e) => { setQ(e.target.value); setAt(0); }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (flat.length) setAt((a) => (a + (e.key === "ArrowDown" ? 1 : flat.length - 1)) % flat.length); }
+            else if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); run(at); }
+          }} /></label>
+      <div id={`${id}-list`} role="listbox" aria-label="Commands" className="overflow-y-auto pb-2">
+        {groups.map((g, i) => { const before = groups.slice(0, i).reduce((n, x) => n + x.items.length, 0); return <div key={g.title} role="group" aria-label={g.title}><GroupName><span className="line-clamp-1">{g.title}</span></GroupName>
+          {g.items.map((c, n) => <div key={c.key} id={`${id}-${before + n}`} role="option" aria-selected={at === before + n} onMouseMove={() => setAt(before + n)} onMouseDown={(e) => e.preventDefault()} onClick={() => run(before + n)} className={OPTION}>{c.show}</div>)}
+        </div>; })}
+      </div>
+      <p className="flex flex-wrap gap-x-4 gap-y-1 border-t border-rule px-4 py-2 text-[0.8125rem] text-muted max-sm:hidden"><span><Kbd>{"\u2191 \u2193"}</Kbd> choose</span><span><Kbd>Enter</Kbd> open</span><span><Kbd>Esc</Kbd> close</span><span className="ml-auto"><Kbd>{ctrl}K</Kbd></span></p>
+    </div>}
+  </dialog>;
+}

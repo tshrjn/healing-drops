@@ -1,3 +1,4 @@
+import { figuresOf } from "./figures";
 import { num } from "./format";
 import { OUTCOMES, resultOf, STUDY_TYPES } from "./taxonomy";
 import type { Paper } from "./types";
@@ -20,7 +21,7 @@ export const silent = (p: Paper) => `Not stated in the ${p.summary?.basis === "f
 /** Every passage a reader can select in one part of the page, in the order the page shows it. A test holds the page to this. */
 export function passages(p: Paper, anchor: Exclude<Anchor, "pdf">): string[] {
   if (anchor === "abstract") return [p.abstract.map((s) => `${s.label ? `${s.label}. ` : ""}${s.text}`).join("\n")];
-  if (anchor === "figure") return p.figure ? [p.figure.caption] : [];
+  if (anchor === "figure") return figuresOf(p).map((f) => f.caption);
   const s = p.summary;
   if (!s) return [];
   return [

@@ -14,8 +14,8 @@ export function QuotingProvider({ children }: { children: React.ReactNode }) {
   return <Quoting value={useMemo(() => ({ target, setTarget }), [target])}>{children}</Quoting>;
 }
 
-/** On a page where the summary and the discussion share one column, brings the named one to the front. */
-export type PanelName = "summary" | "discussion" | "notes";
+/** On the PDF page, brings the named part to the front. On a wide screen the PDF is always there. */
+export type PanelName = "pdf" | "summary" | "discussion" | "notes";
 export const openPanel = (name: PanelName) => dispatchEvent(new CustomEvent("panel:open", { detail: name }));
 
 export function startComment() {
@@ -35,21 +35,23 @@ export function CommentOnFigure({ caption }: { caption: string }) {
   return <button type="button" className="quiet -ml-2" onClick={() => { setTarget({ anchor: "figure", quote: caption || "The figure", page: null }); startComment(); }}><MessageSquareQuote size={15} aria-hidden />Comment on this figure</button>;
 }
 
-/** Every place in these parts of the page that holds the words. Spacing is ignored, because PDF text breaks lines differently. */
-function places(roots: Element[], quote: string, enough = Infinity): Range[] {
-  const want = quote.replace(/\s+/g, ""), out: Range[] = [];
+const spaceless = (c: string) => (/\s/.test(c) ? "" : c);
+/** Every place in these parts of the page that holds the words. Spacing is ignored, because PDF text breaks lines differently. `as` says how a letter counts. */
+export function places(roots: Element[], quote: string, enough = Infinity, as = spaceless): Range[] {
+  const want = Array.from(quote, (c) => as(c)).join(""), out: Range[] = [];
   if (want) for (const root of roots) {
-    const nodes: Text[] = [], map: [number, number][] = [];
+    const nodes: Text[] = [], map: [node: number, from: number, to: number][] = [];
     let text = "";
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
       const i = nodes.push(n) - 1;
-      for (let c = 0; c < n.data.length; c++) if (!/\s/.test(n.data[c])) { text += n.data[c]; map.push([i, c]); }
+      let c = 0;
+      for (const letter of n.data) { const x = as(letter); text += x; for (let k = 0; k < x.length; k++) map.push([i, c, c + letter.length]); c += letter.length; }
     }
     for (let at = text.indexOf(want); at >= 0 && out.length < enough; at = text.indexOf(want, at + want.length)) {
       const [a, b] = [map[at], map[at + want.length - 1]], range = document.createRange();
       range.setStart(nodes[a[0]], a[1]);
-      range.setEnd(nodes[b[0]], b[1] + 1);
+      range.setEnd(nodes[b[0]], b[2]);
       out.push(range);
     }
   }
