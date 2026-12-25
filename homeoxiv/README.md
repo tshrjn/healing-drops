@@ -44,7 +44,18 @@ ANTHROPIC_API_KEY=... npm run summarize     # AI summaries, each checked by a se
 Both write `data/papers.ndjson`. Both can be stopped and run again: fetched pages and the running batch are remembered in `.cache/`.
 Run them on the same machine, because `summarize` reads the full texts that `ingest` saves in `.cache/fulltext/`.
 Try `npm run summarize -- --limit 20` first and read the results. `--writer` and `--checker` choose the models, and `--command` calls them through a program of your own instead of the API (see `scripts/ask.ts`).
-Then `npm run db:load` copies the file into the database. A summary is dropped if its paper's title, abstract or retraction status has changed since it was written.
+Then `npm run db:load` copies the file into the database.
+
+## Refresh it
+
+Nothing runs on a schedule yet. To bring in new papers, corrections and retractions:
+
+1. `npm run ingest`. Papers already in the file stay and are updated. A summary is dropped when its paper's title, abstract or retraction status has changed.
+2. `npm run summarize -- --dry-run` says how many papers have no checked summary, and the same without `--dry-run` writes them. Papers that have one are left alone.
+3. Look at the change in `data/papers.ndjson`, which holds one paper per line, and at `data/summary-checks.json`, which says what the checker objected to. Commit both.
+4. `npm run db:load`. Readers see the new list within half a minute, and the site needs no new build.
+
+### What a load changes
 
 The file decides what the site shows. A paper that has left it is hidden everywhere at the next load, and its stars and comments are kept in case it comes back. If more than 10 papers or 2% would be hidden, the load stops and changes nothing, because that usually means a broken file. `npm run db:load -- --allow-removals` does it anyway.
 

@@ -19,8 +19,8 @@ export type ListQuery = {
 /** For each filter, how many papers of the current list each choice would show. The filter's own setting is left out, so the other choices keep their counts. */
 export type Facets = { study: Record<string, number>; outcome: Record<string, number>; topic: Record<string, number>; institution: { id: string; name: string; n: number }[]; openAccess: number; mentions: number };
 export type Stats = {
-  /** Papers about homeopathy, and papers that only mention it. */
-  papers: number; mentions: number; authors: number; institutions: number; newest: string | null;
+  /** Papers about homeopathy, and papers that only mention it. The catalogue holds both, so add them for a total. */
+  about: number; mentions: number; authors: number; institutions: number; newest: string | null;
   /** Papers about homeopathy under each topic. */
   topics: Record<string, number>;
 };

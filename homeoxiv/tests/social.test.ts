@@ -328,9 +328,9 @@ describe.skipIf(!base)("community (postgres)", () => {
   it("hides a paper that has left the file everywhere, and brings it back whole", async () => {
     const without = fixturePapers.filter((p) => !["9004", "9005"].includes(p.id)).map((p) => (p.id === "9003" ? { ...p, also: ["9005"] } : p)), all = [...without, fixturePapers.find((p) => p.id === "9004")!];
     await s.setStar(db, "eli", "9004", true);
-    const [talk, about, mine] = [await commentsOn("9004"), (await cat.stats()).papers, (await s.library(db, "eli", 1, 10)).total];
+    const [talk, about, mine] = [await commentsOn("9004"), (await cat.stats()).about, (await s.library(db, "eli", 1, 10)).total];
     expect(await loadCatalogue(db, without)).toMatchObject({ hidden: 1 });
-    expect([await cat.get("9004"), await cat.cards(["9004"]), (await cat.ids()).some((p) => p.id === "9004"), (await cat.stats()).papers]).toEqual([null, [], false, about - 1]);
+    expect([await cat.get("9004"), await cat.cards(["9004"]), (await cat.ids()).some((p) => p.id === "9004"), (await cat.stats()).about]).toEqual([null, [], false, about - 1]);
     expect((await cat.list({ sort: "new", pageSize: 50 })).items.some((p) => p.id === "9004")).toBe(false);
     expect((await s.library(db, "eli", 1, 10)).total).toBe(mine - 1);
     await expect(s.setStar(db, "dee", "9004", true)).rejects.toThrow(/not in the catalogue/);

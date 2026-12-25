@@ -113,7 +113,7 @@ export function memoryCatalog(input: Paper[]): Catalog {
     stats: async () => {
       const about = papers.filter((p) => p.aboutHomeopathy);
       return {
-        papers: about.length, mentions: papers.length - about.length, authors: dir.authors.size, institutions: dir.institutions.size,
+        about: about.length, mentions: papers.length - about.length, authors: dir.authors.size, institutions: dir.institutions.size,
         newest: papers.reduce<string | null>((m, p) => (!m || p.publishedAt > m ? p.publishedAt : m), null), topics: tally(about.flatMap((p) => p.topics)),
       };
     },

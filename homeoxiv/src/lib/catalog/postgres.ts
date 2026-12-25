@@ -135,7 +135,7 @@ export function postgresCatalog(db: Db): Catalog {
         db.select({ n: count() }).from(authors), db.select({ n: count() }).from(institutions),
         db.execute<{ k: string; n: number }>(sql`select t as k, count(*)::int as n from ${papers}, unnest(${papers.topics}) t where ${listed} and ${about} group by t`),
       ]);
-      return { papers: p.about, mentions: p.n - p.about, newest: p.newest, authors: a.n, institutions: i.n, topics: Object.fromEntries(topics.rows.map((r) => [r.k, r.n])) };
+      return { about: p.about, mentions: p.n - p.about, newest: p.newest, authors: a.n, institutions: i.n, topics: Object.fromEntries(topics.rows.map((r) => [r.k, r.n])) };
     },
     vocabulary: async () => {
       const [t, a, i] = await Promise.all([db.select({ s: sql<string>`${papers.data}->>'title'` }).from(papers).where(listed), db.select({ s: authors.name }).from(authors), db.select({ s: institutions.name }).from(institutions)]);

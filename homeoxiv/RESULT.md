@@ -3,7 +3,7 @@
 Pull request: https://github.com/tshrjn/healing-drops/pull/19 (not merged)
 Preview: https://homeoxiv-git-claude-adoring-ptolemy-yi27rp-ironlabs-ai.vercel.app
 
-The site is built and runs on the full catalogue: 1,507 real papers from 1980 to 2026, of which 1,400 are about homeopathy and 107 only mention it. They come from 1,099 institutions and 4,292 authors. 1,071 have an AI summary written from the abstract. The 174 written from full papers are hidden: 40 of them were read against the papers, and 13 had something important wrong. A second AI model now checks every new summary, and those will come back once they have passed.
+The site is built and runs on the full catalogue: 1,507 real papers from 1980 to 2026, of which 1,400 are about homeopathy and 107 only mention it. They come from 1,099 institutions and 4,292 authors. 1,244 have an AI summary. The first versions had a problem: 40 of the 174 written from full papers were read against the papers, and 13 had something important wrong. All 174 were then written again and checked by a second AI model, and they are on the site. The 1,070 written from abstracts are being replaced the same way, and the old ones stay up until then.
 
 ## Done
 
@@ -27,6 +27,8 @@ The site is built and runs on the full catalogue: 1,507 real papers from 1980 to
 | Accessibility | Automated WCAG A and AA rules on 18 pages, in light and dark, wide and phone: no reports |
 | Real pages | 287 pages of the full catalogue opened in Chromium, with and without the database: no page errors. This includes all 113 papers with more than 10 authors |
 | Figures | All 81 that pass the rules were looked at. They are charts, diagrams and flow charts. The rules drop 48 of the 115 shown before, among them photographs of patients, a portrait and a map by someone else |
+| New summaries | 25 of the 174 were drawn at random, leaving out the 40 read before, and read against the full papers. None had anything important wrong and 10 had small gaps. The 13 that were wrong before were read again: none is now, and 6 have small gaps. A sample of 25 still allows for up to about 1 in 10. The readers were AI models of the same family as the checker, and every objection was then looked up in the paper |
+| Result labels and retractions | Opened in Chromium with the real catalogue: all 18 result labels match their summaries. The 5 retracted papers show the notice and no summary, and 3 link to the journal's own notice. None was found for the other 2 |
 | Conflict statements | 215 of 682 changed when ethics, consent and key messages were taken out. A search of the result found none left |
 | Speed | The home page went from 10 database queries to 1 on a repeat view, and a load clears the copy within half a minute. On a slowed line, the first PDF page of the largest file tried went from 7.4 to 2.8 seconds, and others take about 2 |
 | Loading the catalogue | From a database 200 ms away, a load takes 10 seconds when 236 institutions have moved and 6 when little has changed. The version before took minutes, one round trip for each page that moved. A reader who stars a changing paper meanwhile waited 2.2 seconds at most, and before for the whole load. Both versions leave the same data in every table |
@@ -45,8 +47,7 @@ The site is built and runs on the full catalogue: 1,507 real papers from 1980 to
 ## Not checked yet
 
 - Real Neon Auth: account deletion since the fix. Sign-up, sign-in, sign-out and password reset worked
-- The result label on real data. No summary in the catalogue has been checked yet. The checker itself caught 12 of the 13 summaries known to be seriously wrong
-- Links to retraction notices, which need the next `ingest`. The code is tested with invented records only
+- The summaries written from abstracts. 30 of them will be read the same way once they are loaded
 - Questions about a paper against the live model
 - Google sign-in, which is switched off
 
@@ -58,18 +59,29 @@ The site is built and runs on the full catalogue: 1,507 real papers from 1980 to
 
 ## Next
 
-1. Run `ingest` for the retraction notices, then `summarize` with the models the tests favour
-2. Try "Delete my data" on the preview
-3. Work through review findings
+1. Load the checked summaries of the abstracts, and read 30 of them
+2. Write 36 of the 174 again. 27 speak of our copy of the paper, for example of a table it lacks, as if that were a fault of the paper. The others have small gaps found in the reading
+3. Try "Delete my data" on the preview
+4. Work through review findings
 
 ## To decide
 
-- The public name and address. The name is set once, in `src/lib/brand.ts`
-- Whether to run these tests automatically on each pull request. Nothing does at present
+Before the site opens to readers:
+
+- The public name and address. The name is set once, in `src/lib/brand.ts`, and the address in `NEXT_PUBLIC_SITE_URL`
+- Who moderates. Comments appear at once and are not read beforehand, so somebody has to look at reports at `/moderation`. That person's account goes into `ADMIN_USER_IDS`
+- Which email provider sends the confirmation codes. The shared one that comes with Neon Auth is limited in number
+- Whether the few lines about privacy on the About page are enough. There is no separate privacy policy and there are no terms of use, and the site keeps names, email addresses and comments
+- How often to refresh the catalogue, on which machine, and who pays for the summaries of new papers
+
+Can wait:
+
+- Questions to an AI about a paper. This needs an API key and costs money for every question. It is off
+- Sign-in with Google, which needs credentials of its own. It is off
 
 ## Screens
 
-Real papers, read-only mode. Taken before the current round of changes to the look. New ones follow with the rewritten summaries.
+Real papers, read-only mode. Taken before the last round of changes to the look. New ones follow with the rewritten summaries.
 
 ![Feed](docs/feed.jpg)
 ![Paper page](docs/paper.jpg)

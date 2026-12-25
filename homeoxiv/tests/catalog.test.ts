@@ -38,7 +38,7 @@ function contract(name: string, make: () => Promise<Catalog>) {
     it("can leave out papers that only mention homeopathy, whatever they found", async () => {
       expect(await ids({ sort: "new", about: true })).toEqual(["9001", "9005", "9006", "9004"]); // title, keyword, subject heading
       expect(await ids({ sort: "cited", about: true })).toEqual(["9004", "9001", "9005", "9006"]);
-      expect(await c.stats()).toMatchObject({ papers: 4, mentions: 2, topics: { skin: 2 } });
+      expect(await c.stats()).toMatchObject({ about: 4, mentions: 2, topics: { skin: 2 } });
     });
     it("pages", async () => {
       const r = await c.list({ sort: "new", page: 2, pageSize: 2 });
