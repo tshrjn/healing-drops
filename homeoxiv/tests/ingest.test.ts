@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseAffiliation } from "../src/lib/affiliations";
+import { REMEDY_COMPANIES } from "../src/lib/remedy-companies";
 import { normalizeRecord, parseAbstract, type EpmcRecord } from "../src/lib/ingest/europepmc";
 import { applyOa, readJats } from "../src/lib/ingest/pmc-oa";
 import { parsePubmed } from "../src/lib/ingest/pubmed";
@@ -97,6 +98,21 @@ describe("affiliations", () => {
     ["Institute of Complementary Medicine, University of Bern, Bern, Switzerland", "University of Bern", "Switzerland"],
   ])("%s", (raw, name, country) => expect(parseAffiliation(raw)).toMatchObject({ name, country }));
   it("leaves out what it cannot recognise", () => expect(parseAffiliation("Private practice, 12 High Street, Leeds, UK")).toBeNull());
+  // These name no university, hospital or "GmbH", and were dropped. So a paper by people at a maker of remedies did not say so.
+  it.each([
+    ["Laboratoires Boiron, Messimy, France", "boiron", "France"], ["Boiron, 20 Rue de la Liberation, 69110 Sainte Foy-lès-Lyon, France", "boiron", "France"],
+    ["SIGO Homeopathy, Campo Grande, Mato Grosso do Sul, Brazil.", "sigo-homeopatia", "Brazil"], ["Department of Research, Biosimilia Private Limited, Mumbai, India", "biosimilia", "India"],
+    ["DHU-Arzneimittel, Karlsruhe, Germany", "deutsche-homoopathie-union", "Germany"], ["Deutsche Homöopathie-Union, Karlsruhe, Germany", "deutsche-homoopathie-union", "Germany"], ["Dr. Willmar Schwabe, Karlsruhe, Germany", "willmar-schwabe-gmbh", "Germany"],
+    ["Heel GmbH, Baden-Baden, Germany", "biologische-heilmittel-heel-gmbh", "Germany"], ["Hevert-Arzneimittel, Nussbaum, Germany", "hevert-arzneimittel-gmbh", "Germany"], ["Weleda AG, Arlesheim, Switzerland", "weleda", "Switzerland"],
+  ])("knows a maker of remedies by its name alone: %s", (raw, id, country) => {
+    expect(parseAffiliation(raw)).toMatchObject({ id, country });
+    expect(REMEDY_COMPANIES).toHaveProperty(id);
+  });
+  it.each([["Heel Pain Centre, Leeds, UK", "Heel Pain Centre"], ["Boiron Chair, Example University, Lyon, France", "Example University"], ["Boiron Foundation, Lyon, France", "Boiron Foundation"], ["World Health Organization (WHO), Geneva, Switzerland", "World Health Organization (WHO)"], ["Karl und Veronica Carstens-Stiftung, Essen, Germany", "Karl und Veronica Carstens-Stiftung"]])("takes no other place for a company: %s", (raw, name) => {
+    const place = parseAffiliation(raw)!;
+    expect(place.name).toBe(name);
+    expect(REMEDY_COMPANIES).not.toHaveProperty(place.id);
+  });
 });
 
 describe("classification", () => {

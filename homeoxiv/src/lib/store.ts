@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { parseAffiliation } from "./affiliations";
 import { canUseFigure, figuresOf } from "./figures";
 import { joinRecords } from "./ingest/carry";
 import { canShowFigure, canShowPdf, isOpen } from "./license";
+import ADDRESSES from "./printed-addresses.json";
 import REMOVED from "./removed.json";
 import { onlyFunding, onlyInterests } from "./statements";
 import CHECKED from "./study-types.json";
@@ -59,11 +61,30 @@ function tidied(p: Paper): Paper {
  * others name it once or twice as background and say nothing of it: plant compounds against a virus, essential oils, the regulation of yoga and
  * naturopathy, court cases on vaccination, and medicinal plants. A paper is never put here for what it found.
  */
-const OFF_SUBJECT = new Set(["34264330", "11451790", "39896883", "32163451", "36694394", "29978637", "34132429"]);
+const OFF_SUBJECT = new Set(["34264330", "11451790", "39896883", "32163451", "36694394", "29978637", "34132429",
+  // Herbs, home remedies, one other system of medicine, or traditional medicine at large, with homeopathy only in a list.
+  "31937731", "36610811", "26423465", "20189002", "27657370", "28867936", "31752655", "34178413", "16960457", "16408522"]);
 /** The index names a funder that cannot be right: a space laboratory, for a review of side effects from Norway. */
 const WRONG_FUNDER = new Set(["33303386"]);
 /** A part of the paper on what patients disclosed, once read as the authors' own disclosure, and what stands under "Competing interests". `readJats` gets it right now, so this can go once the paper has been fetched again. */
 const MISREAD: Record<string, { was: RegExp; is: string }> = { "17101037": { was: /^(?:Disclosure )?theory sets out/, is: "TT is employed as a homeopathic practitioner by the UK NHS." } };
+
+/**
+ * Addresses that the rules once dropped, because they name a company and none of the words by which an institution is known, copied from
+ * the paper as printed. One paper had lost all of its addresses. `parseAffiliation` reads them now, so this can go after a full `ingest`.
+ */
+function addressed(p: Paper): Paper {
+  const printed = new Map(Object.entries((ADDRESSES as Record<string, Record<string, string>>)[p.id] ?? {}));
+  if (!printed.size) return p;
+  const institutions = [...p.institutions];
+  const authors = p.authors.map((a) => {
+    const place = parseAffiliation(printed.get(a.name) ?? "");
+    if (!place || a.institutionIds.includes(place.id)) return a;
+    if (!institutions.some((i) => i.id === place.id)) institutions.push(place);
+    return { ...a, institutionIds: [...a.institutionIds, place.id] };
+  });
+  return { ...p, authors, institutions };
+}
 
 /** Papers taken out by hand, each with the reason. Neither the site nor the next `ingest` brings them back. A retracted paper stays, with its notice. */
 export const isRemoved = (id: string) => Object.hasOwn(REMOVED, id);
@@ -94,7 +115,7 @@ export function settle(papers: Paper[]): Paper[] {
     p.funding = WRONG_FUNDER.has(p.id) ? null : onlyFunding(p.funding);
     p.isOpenAccess ||= isOpen(p.license);
     p.retractionNotice ??= null; // older files leave it out
-    return withheld(tidied(current(p)));
+    return withheld(tidied(current(addressed(p))));
   });
 }
 

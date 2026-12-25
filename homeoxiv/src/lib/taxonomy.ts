@@ -310,6 +310,8 @@ const ALIKE = /^\s*no (?:[\w-]+ ){0,4}(?:comparison|control) (?:group|arm)s?\b[^
 const EACH_OTHER = /\bcompared\b|\bversus\b|\bvs\b|\beach other\b/i;
 /** Everybody was given homeopathy, and earlier or later cases do not change that. */
 const ALL_TREATED = /^\s*no (non-homeopath(y|ic)|placebo or untreated) (comparison|comparator|control)/i;
+/** Everybody had homeopathy, in groups that differ in who was in them and not in what they were given. */
+const NOBODY_WITHOUT = /^\s*no group without homeopathy\b/i, DIFFER = /each other|regimen|remed|potenc|dose/i;
 /** "No clear untreated comparison group is described, so ...", among the limits of a study whose comparison is not stated. */
 const UNCLEAR = /^\s*(?:no|without an?y?) (?:clear |separate |concurrent |untreated |described )*(?:comparison|control) group\b/i;
 /** Asks, counts or describes, or works on a method. A warning that it compares nobody would say nothing about it, and would weaken the warning where a treatment was tried. */
@@ -325,10 +327,10 @@ export function noComparison(p: Paper): boolean {
   if (p.studyType === "case-report") return true;
   if (p.studyType === "rct") {
     const c = p.summary?.control ?? "";
-    return /^\s*no group without homeopathy\b/i.test(c) ? !/each other|regimen|remed|potenc|dose/i.test(c) : (NONE.test(c) || ALIKE.test(c)) && !EACH_OTHER.test(c);
+    return NOBODY_WITHOUT.test(c) ? !DIFFER.test(c) : (NONE.test(c) || ALIKE.test(c)) && !EACH_OTHER.test(c);
   }
   if (!["clinical-trial", "observational", "other"].includes(p.studyType)) return false;
   if (p.studyType !== "clinical-trial" && !triesTreatment(p)) return false;
-  if (p.summary?.control) return NONE.test(p.summary.control) || ALL_TREATED.test(p.summary.control);
+  if (p.summary?.control) return NONE.test(p.summary.control) || ALL_TREATED.test(p.summary.control) || (NOBODY_WITHOUT.test(p.summary.control) && !DIFFER.test(p.summary.control));
   return p.studyType !== "other" && (!!p.summary?.limitations.some((l) => UNCLEAR.test(l)) || ALONE.test([p.title, ...p.abstract.map((s) => s.text)].join(" ")));
 }

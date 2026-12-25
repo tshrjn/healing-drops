@@ -177,7 +177,9 @@ describe("the papers in the catalogue", () => {
     for (const id of ["35768003", "37952513", "34666409"]) expect(facts(by.get(id)!).find((f) => f.label === "Study type")!.note, id).toMatch(/without putting them into groups at random, even where a treatment was given/);
   });
   it("are not on homeopathy when they name it once in passing", () => {
-    expect(["39896883", "32163451", "36694394", "29978637", "34132429"].map((id) => by.get(id)!.aboutHomeopathy)).toEqual([false, false, false, false, false]);
+    for (const id of ["39896883", "32163451", "36694394", "29978637", "34132429", "31937731", "36610811", "26423465", "20189002", "27657370", "28867936", "31752655", "34178413", "16960457", "16408522"]) expect(by.get(id)!.aboutHomeopathy, id).toBe(false);
+    // On policy or evidence that covers it, with a homeopath as one of two subjects, or on harm at a homeopathic centre. A safety report never drops out of view.
+    for (const id of ["29699954", "37222411", "42060370", "29249723", "34394797"]) expect(by.get(id)!.aboutHomeopathy, id).toBe(true);
   });
   it("have no section twice, and no declaration that is about something else or begins in the middle of a word", () => {
     expect(papers.filter((p) => new Set(p.abstract.map((s) => `${s.label}|${s.text}`)).size < p.abstract.length).map((p) => p.id)).toEqual([]);

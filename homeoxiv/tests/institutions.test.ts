@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseAffiliation } from "../src/lib/affiliations";
 import NAMES from "../src/lib/institution-names.json";
+import ADDRESSES from "../src/lib/printed-addresses.json";
 import COUNTRIES from "../src/lib/institution-countries.json";
 import PAIRS from "../src/lib/institution-pairs.json";
 import { institution, institutionsIn, joinInstitutions } from "../src/lib/institutions";
@@ -113,7 +114,11 @@ describe("one institution, one page", () => {
 
   it("calls a company a remedy company only with the words of its name or of a paper here", () => {
     const papers = new Map(readPapers("data/papers.ndjson").map((p) => [p.id, p])), places = new Set(joinInstitutions([...papers.values()]).flatMap((p) => p.institutions.map((i) => i.id)));
-    for (const place of Object.keys(REMEDY_COMPANIES)) expect(places.has(place), place).toBe(true);
+    for (const { id, name } of MAKERS) {
+      if (id) expect(places.has(id), id).toBe(true);
+      // An address with this name leads to the page that carries the mark.
+      expect(REMEDY_COMPANIES[parseAffiliation(`${name}, Lyon, France`)!.id]?.name, name).toBe(name);
+    }
     for (const { name, id, why, says, paper, inText, site } of MAKERS) {
       expect(why).not.toMatch(/\b(biased|vested|unreliable|profit|unfortunately)\b/i);
       // Words of the company itself stand on its own pages, which the page of the company links to.
@@ -137,6 +142,11 @@ describe("one institution, one page", () => {
     expect(of("39251200")).toBe("SIGO Homeopatia is named as the source of the samples. This is a company that makes homeopathic products for animals.");
     expect(of("33621979")).toBe("Spenglersan is the address that an author gave. This is a company that makes homeopathic medicines.");
     expect(remedyMakers({ funding: null, conflicts: "The samples were not provided by SIGO Homeopatia.", institutions: [] })).toBeNull();
+    // Their addresses had been lost. The first paper declares "no competing interests".
+    expect(of("22510227")).toBe("Boiron is the address that an author gave. This is a company that makes homeopathic medicines.");
+    expect(of("39529320")).toBe("SIGO Homeopatia is the address that an author gave. This is a company that makes homeopathic products for animals.");
+    for (const id of ["34177397", "34336416"]) expect(of(id), id).toBe("Homeopathic Educational Services is the address that an author gave. This is a company that sells homeopathic medicines.");
+    for (const [id, printed] of Object.entries(ADDRESSES)) for (const [name, place] of Object.entries(printed)) expect(papers.get(id)!.authors.find((a) => a.name === name)?.institutionIds, `${id} ${name}`).toContain(parseAffiliation(place)!.id);
     expect(["21241504", "19370613", "42843797"].map((id) => /^(?:Heel|Weleda) is /.test(of(id)!))).toEqual([true, true, true]);
     // "Employer" is never said from an address, or of a company that is only in the same sentence.
     for (const [id, p] of papers) if (/employer/.test(remedyMakers(p) ?? "")) expect(`${p.funding} ${p.conflicts}`, id).toMatch(/employ|Director of Research for/);

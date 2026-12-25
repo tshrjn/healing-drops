@@ -1,3 +1,4 @@
+import { slug } from "./text";
 import type { Paper } from "./types";
 
 /**
@@ -35,8 +36,14 @@ export const MAKERS: Maker[] = [
   { name: "Alpen Pharma", named: /\bAlpen Pharma\b/, is: "a company that sells homeopathic medicines", why: "Its own website offers homeopathic medicines.", site: "https://alpenpharma.bg/en/products/single-remedy" },
   { name: "SIGO Homeopatia", named: /\bSIGO Homeopat(?:ia|hy)\b/i, is: "a company that makes homeopathic products for animals", why: "Its own website says that it makes homeopathic products for animals.", site: "https://sigohomeopatia.com.br/quem-somos" },
 ];
+const pageOf = (m: Maker) => m.id ?? slug(m.name);
 /** By the id of the page of an institution. */
-export const REMEDY_COMPANIES: Record<string, Maker> = Object.fromEntries(MAKERS.flatMap((m) => (m.id ? [[m.id, m]] : [])));
+export const REMEDY_COMPANIES: Record<string, Maker> = Object.fromEntries(MAKERS.map((m) => [pageOf(m), m]));
+
+/** What can stand around the name of a company and says nothing more: "Laboratoires Boiron", "DHU-Arzneimittel GmbH & Co. KG". */
+const FORM = /(?<!\p{L})(?:dr|willmar|deutsche|laboratoires?|laborat[oó]rios?|laborator(?:y|ies)|labs?|biologische|heilmittel|arzneimittel|geneesmiddelen|gmbh|co|kg|ag|s\.?a\.?s?|s\.?p\.?a|inc|llc|ltda?|limited|pvt|private|b\.?v|group|company|usa|france|italia)(?!\p{L})|[^\p{L}]+/giu;
+/** The company that a part of an address names, when it names nothing else: "Heel GmbH" does, "Heel Pain Centre" does not. */
+export const makerIn = (s: string) => MAKERS.find((m) => slug(s) === slug(m.name) || (m.named.test(s) && !s.replace(new RegExp(m.named.source, `${m.named.flags}g`), " ").replace(FORM, "")));
 
 /** "Boiron and Heel" */
 const list = (m: Maker[]) => new Intl.ListFormat("en", { type: "conjunction" }).format(m.map((x) => x.name));
@@ -126,7 +133,7 @@ export function remedyMakers(p: Pick<Paper, "funding" | "conflicts" | "instituti
     const tie = `${words.join(", ")}${found.every((x) => x.outside) ? "; declared as outside this work" : ""}${unpaid(m) ? "; the record says that it did not fund this paper" : ""}`, key = unpaid(m) ? m.name : tie;
     ties.set(key, [[...(ties.get(key)?.[0] ?? []), m], tie]);
   }
-  const tied = [...ties.values()].flatMap(([m]) => m), address = MAKERS.filter((m) => m.id && where.has(m.id) && !staff.includes(m));
+  const tied = [...ties.values()].flatMap(([m]) => m), address = MAKERS.filter((m) => where.has(pageOf(m)) && !staff.includes(m));
   const roles = ([[paid, "is named as a funder", "are named as funders"], [giver, "is named as the giver of the medicine", "are named as givers of the medicine"], [lender, "is named as the source of the samples", "are named as sources of the samples"], [staff, "is named as the employer of an author", "are named as employers of authors"],
     ...[...ties.values()].map(([m, words]) => [m, `is named in what an author declares (${words})`, `are named in what an author declares (${words})`] as const),
     [address, "is the address that an author gave", "are the addresses that authors gave"]] as [Maker[], string, string][]).filter(([m]) => m.length);
