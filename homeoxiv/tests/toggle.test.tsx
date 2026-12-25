@@ -146,6 +146,40 @@ describe("Star and Follow", async () => {
   });
 });
 
+describe("What a reader pressed before signing in", async () => {
+  const { FollowButton, pending, signInHref, StarButton } = await import("../src/components/client"), { Shortcuts } = await import("../src/components/palette");
+  const LOST = "You are signed in, but what you did before could not be kept. Please do it again.", said = () => [...box.querySelectorAll("[role=status]")].at(-1)?.textContent;
+  const at = (path: string) => (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(`https://x.example${path}`);
+  const full = () => vi.stubGlobal("sessionStorage", { getItem: () => null, setItem() { throw new DOMException("no room", "QuotaExceededError"); }, removeItem() {}, clear() {} });
+  const next = (href: string | null | undefined) => new URL(new URL(href!, "https://x.example").searchParams.get("redirect_url")!, "https://x.example");
+  beforeEach(() => { document.body.dataset.accounts = "1"; at("/paper/1?page=2"); vi.stubGlobal("fetch", async () => new Response("{}")); });
+  afterEach(() => { delete document.body.dataset.accounts; vi.useRealTimers(); });
+  it("is kept by the browser, and the way back is the page as it was", async () => {
+    expect(pending.put("author:a")).toBe(true);
+    expect([next(signInHref()).search, next(signInHref("#discussion")).hash]).toEqual(["?page=2", "#discussion"]);
+  });
+  it("is told of as lost on return, when the browser keeps nothing", async () => {
+    full(); expect(pending.put("author:a")).toBe(false);
+    mount(<FollowButton kind="author" id="a" name="Ana" initial={false} signedIn={false} />); await press(/Follow Ana/);
+    await sees(() => !!box.querySelector("a[href^='/sign-in']"), true);
+    const back = next(box.querySelector("a[href^='/sign-in']")!.getAttribute("href")); expect(back.search).toBe("?page=2&again=1");
+    // Back again, signed in. The mark leaves the address at once, so that a reload or a shared link does not say it again.
+    at(back.pathname + back.search);
+    const { BellLink } = await import("../src/components/client"); mount(<div key="back"><BellLink unread={0} /><FollowButton kind="author" id="a" name="Ana" initial={false} signedIn /><Shortcuts /></div>);
+    await sees(() => location.search, "?page=2"); await sees(said, LOST);
+    expect([asked, pressed()]).toEqual([[], "false"]); // nothing was followed on a guess
+  });
+  it("is told of as lost when it was too long ago to be done now", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] }); pending.put("star:1"); vi.setSystemTime(Date.now() + 16 * 60_000);
+    mount(<><StarButton id="1" count={0} initial={false} signedIn /><Shortcuts /></>); await sees(said, LOST); expect(asked).toEqual([]);
+  });
+  it("has its answer at the bottom of the screen when a key pressed the star, also over a PDF in full screen", async () => {
+    mount(<StarButton id="1" count={0} initial={false} signedIn={false} big />); await press(/Star/); // as the key does: a press that no finger made
+    await sees(() => box.querySelector("a[href^='/sign-in']")?.closest(".by-key") !== null && !!box.querySelector("a[href^='/sign-in']"), true);
+    sessionStorage.clear(); mount(<div key="in"><StarButton id="1" count={0} initial={false} signedIn big /><Shortcuts /></div>); await sees(said, ""); await new Promise((r) => setTimeout(r, 50)); /* until it listens */ await press(/Star/); await sees(said, "Starred");
+  });
+});
+
 describe("a comment that its writer changes", async () => {
   const { Discussion } = await import("../src/components/discussion"), { QuotingProvider } = await import("../src/components/quoting");
   const c: ThreadComment = { id: "c1", depth: 0, body: "First words", anchor: null, quote: null, quoteChecked: false, page: null, votes: 0, createdAt: new Date().toISOString(), editedAt: null, removed: null, author: { name: "Ana", handle: "ana", imageUrl: null, staff: false, namesake: false }, mine: true, voted: false };

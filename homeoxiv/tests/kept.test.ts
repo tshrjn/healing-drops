@@ -32,7 +32,7 @@ describe("what the site keeps between visits", () => {
   it("keeps the lists that many people open, and not every mix of filters", () => {
     const keep = (q: Partial<ListQuery>) => keepList({ sort: "new", about: true, page: 2, ...q });
     for (const q of [{}, { topic: ["skin"] }, { topic: ["skin"], study: ["rct" as const] }, { institution: "x" }, { pdf: true, sort: "cited" as const }]) expect(keep(q), JSON.stringify(q)).toBe("load");
-    for (const q of [{ from: 1900 }, { to: 1999 }, { topic: ["a", "b", "c"] }, { topic: ["a"], pdf: true, fullText: true }, { institution: "x", topic: ["skin"] }, { sort: "starred" as const }, { sort: "trending" as const }, { discussed: true }]) expect(keep(q), JSON.stringify(q)).toBe("no");
+    for (const q of [{ from: 1900 }, { to: 1999 }, { topic: ["a", "b", "c"] }, { topic: ["a"], pdf: true, fullText: true }, { institution: "x", topic: ["skin"] }, { sort: "starred" as const }, { sort: "trending" as const }, { sort: "discussed" as const }, { discussed: true }, { journal: "x", company: "yes" as const, with: "y" }]) expect(keep(q), JSON.stringify(q)).toBe("no");
     expect(keep({ q: "asthma", topic: ["a", "b", "c"] })).toBe("minute");
   });
   it("keeps the file of a list when it keeps the list, and never that of a search or of someone's library", async () => {

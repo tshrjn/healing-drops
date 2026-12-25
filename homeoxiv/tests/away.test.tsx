@@ -32,9 +32,8 @@ describe("the site while its database does not answer", () => {
     expect(await home({ sort: "starred" })).toContain("Stars cannot be counted right now");
     expect(await home({ sort: "trending" })).toContain("Stars and comments cannot be counted right now");
     expect(await home({ sort: "following" })).toContain("Whom you follow cannot be looked up right now");
-    const talked = await home({ discussed: "1" });
-    expect(talked).toContain("Discussions cannot be read right now");
-    for (const s of [{ sort: "starred" }, { sort: "trending" }, { sort: "following" }, { discussed: "1" }] as Record<string, string>[]) expect(await home(s)).not.toMatch(/No stars yet|Nothing is trending|not open yet|No papers match|Has discussion 0/);
+    for (const s of [{ discussed: "1" }, { sort: "discussed" }] as Record<string, string>[]) expect(await home(s)).toContain("Discussions cannot be read right now");
+    for (const s of [{ sort: "starred" }, { sort: "trending" }, { sort: "following" }, { sort: "discussed" }, { discussed: "1" }] as Record<string, string>[]) expect(await home(s)).not.toMatch(/No stars yet|No discussions yet|Nothing is trending|not open yet|No papers match|Has discussion 0/);
   });
   it("sends nobody to sign in, and says that a profile cannot be shown, not that it does not exist", async () => {
     const closed = [

@@ -41,7 +41,8 @@ export default async function SearchPage({ searchParams }: Props) {
   const near = none ? await catalog.list(listQuery(state, { any: true })) : null, scope = near ? { any: true } : undefined;
   const others = !exact && total > 0 && total < FEW && state.page === 1 ? await Promise.all([listed, catalog.list({ ...listQuery(state, { any: true }), pageSize: FEW + total })]).then(([own, all]) => all.items.filter((p) => !own.items.some((o) => o.id === p.id)).slice(0, FEW)) : [];
   const better = filtered ? null : await didYouMean(catalog, state.q, { found: total + names, few: total + passing + names < 4, about: !wide });
-  const mark = terms(state.q);
+  // Only the order by best match puts the closest first.
+  const mark = terms(state.q), best = state.sort === "relevance";
   return <>
     <div className="pt-2 md:hidden"><HeaderSearch hint={false} /></div>
     <PageHead title={`Results for “${state.q}”`}><Publisher /></PageHead>
@@ -51,12 +52,12 @@ export default async function SearchPage({ searchParams }: Props) {
       <Group title="People" terms={mark} more={people.total > 6 ? { href: `/people?q=${encodeURIComponent(state.q)}`, label: `All ${num(people.total)} people` } : undefined} items={people.items.map((a) => ({ id: a.id, href: authorHref(a.id), name: a.name, n: a.paperCount }))} />
       <Group title="Institutions" terms={mark} more={places.total > 6 ? { href: `/institutions?q=${encodeURIComponent(state.q)}`, label: `All ${num(places.total)} institutions` } : undefined} items={places.items.map((i) => ({ id: i.id, href: institutionHref(i.id), name: i.name, n: i.paperCount }))} />
     </div>}
-    {near && near.total > 0 && <p role="status" className="mb-3 rounded-lg bg-sunk px-4 py-3"><strong>No paper has every word.</strong> These are the closest.</p>}
+    {near && near.total > 0 && <p role="status" className="mb-3 rounded-lg bg-sunk px-4 py-3"><strong>No paper has every word.</strong> {best ? "These are the closest." : "These are partial matches, which have some of them."}</p>}
     <ToPapers />
     <div className="with-filters relative">
       <div className="lg:order-2 lg:pt-3"><Filters path="/search" state={state} fallback="relevance" scope={scope} listed={near ? Promise.resolve(near) : listed} /></div>
       <div><Feed path="/search" state={state} fallback="relevance" scope={scope} listed={near ? Promise.resolve(near) : listed} empty={passing ? <p>No paper about homeopathy has {/\s/.test(state.q) ? "every word of" : "the word"} “{state.q}”. {plural(passing, "paper")} that only {passing === 1 ? "mentions" : "mention"} homeopathy {passing === 1 ? "does" : "do"}. <Link className="link" href={feedHref("/search", state, { mentions: true }, "relevance")}>Show {passing === 1 ? "it" : "them"}</Link>.</p> : <><p>No papers mention {/\s/.test(state.q) && "every word of "}“{state.q}”{names > 0 && `, but ${plural(names, "name")} above ${names === 1 ? "matches" : "match"}`}.</p><p className="mt-1">Try fewer words, or the Latin name of a remedy. You can also start from a topic.</p><Topics /></>} />
-        {others.length > 0 && <div className="mt-6"><Shelf id="closest" title="Closest to your words" note="These have some of the words you typed, and not all of them." papers={others} terms={mark} /></div>}
+        {others.length > 0 && <div className="mt-6"><Shelf id="closest" title={best ? "Closest to your words" : "Partial matches"} note="These have some of the words you typed, and not all of them." papers={others} terms={mark} /></div>}
       </div>
     </div>
   </>;

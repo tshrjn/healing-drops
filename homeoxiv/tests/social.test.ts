@@ -162,6 +162,23 @@ describe.skipIf(!base)("community (postgres)", () => {
     await db.execute(sql`update papers set comment_count = 0`);
   });
 
+  it("orders the most discussed papers by how many readers wrote, and shows the newest discussions", async () => {
+    const order = async () => (await cat.list({ sort: "discussed" })).items.map((p) => p.id), recent = async () => (await s.recentDiscussions(db, 9)).map((d) => [d.id, d.comments]);
+    const say = async (who: string, paperId: string) => { const id = await s.addComment(db, who, { paperId, body: `By ${who}` }); await db.execute(sql`update comments set created_at = clock_timestamp() where id = ${id}`); return id; };
+    expect([await order(), await recent()]).toEqual([[], []]);
+    for (let i = 0; i < 3; i++) await say("cy", "9003");
+    const gone = await say("ana", "9004"), hidden = await say("bo", "9004"), last = await say("ana", "9006"); await say("cy", "9004");
+    expect(await order()).toEqual(["9004", "9003", "9006"]); // three readers come before one who wrote three times
+    expect(await recent()).toEqual([["9004", 3], ["9006", 1], ["9003", 3]]);
+    await user("new"); await say("new", "9002"); await say("new", "9006"); // an account of today brings nothing up
+    expect([await order(), (await recent()).map(([id]) => id)]).toEqual([["9004", "9003", "9006"], ["9004", "9006", "9003"]]);
+    await say("ana", "9005"); expect(await order()).not.toContain("9005"); // retracted: it keeps its discussion and is not popular
+    await s.deleteComment(db, "ana", gone); await db.execute(sql`update comments set hidden_at = now() where id = ${hidden}`);
+    expect((await order())[0]).toBe("9003"); // one reader each now, and more comments here
+    await s.deleteComment(db, "ana", last); expect(await order()).not.toContain("9006");
+    await db.execute(sql`update users set suspended_at = now() where id = 'cy'`); expect(await order()).toEqual([]);
+    await db.execute(sql`update users set suspended_at = null`); await s.eraseUser(db, "new"); await db.execute(sql`delete from comments`); await db.execute(sql`update papers set comment_count = 0`);
+  });
   it("stops one account from flooding the site", async () => {
     await user("busy");
     const used = (action: string, n: number) => db.execute(sql`insert into action_usage values ('busy', ${action}, current_date, ${n}) on conflict (user_id, action, day) do update set count = ${n}`);

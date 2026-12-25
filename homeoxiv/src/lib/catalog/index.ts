@@ -22,9 +22,9 @@ type Keep = "load" | "minute" | "no";
  * with two choices at most, one person's or one place's papers with none, and never a range of years, which people type by hand.
  */
 export function keepList(q: ListQuery): Keep {
-  if (q.follows || q.discussed || q.sort === "starred" || q.sort === "trending" || (q.pageSize ?? 0) > 50) return "no";
+  if (q.follows || q.discussed || q.sort === "starred" || q.sort === "discussed" || q.sort === "trending" || (q.pageSize ?? 0) > 50) return "no";
   if (q.q) return "minute";
-  const choices = [...(q.topic ?? []), ...(q.study ?? []), q.outcome, q.openAccess, q.pdf, q.figures, q.fullText].filter(Boolean).length;
+  const choices = [...(q.topic ?? []), ...(q.study ?? []), q.outcome, q.journal, q.company, q.with, q.partner, q.by, q.openAccess, q.pdf, q.figures, q.fullText].filter(Boolean).length;
   return q.from || q.to || choices > (q.author || q.institution ? 0 : 2) ? "no" : "load";
 }
 /** What people type into a search box is held for a minute, so that a second page or a step back is quick. It is written nowhere. */
@@ -76,7 +76,7 @@ export function kept(c: Catalog, on: Db): Catalog {
       return words!.list;
     },
     list: keep("list", c.list, list), facets: keep("facets", c.facets, list), get: keep("get", c.get), related: keep("related", c.related, undefined, (p, n) => [p.id, n]),
-    partners: keep("partners", c.partners), years: keep("years", c.years, list), counts: keep("counts", c.counts), authorsAt: keep("authorsAt", c.authorsAt),
+    partners: keep("partners", c.partners), years: keep("years", c.years, list), counts: keep("counts", c.counts), journals: keep("journals", c.journals), authorsAt: keep("authorsAt", c.authorsAt),
     authors: keep("authors", c.authors, keepSearch), institutions: keep("institutions", c.institutions, keepSearch),
     stats: keep("stats", c.stats), ids: keep("ids", c.ids),
   };

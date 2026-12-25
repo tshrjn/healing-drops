@@ -26,6 +26,9 @@ vi.mock("../src/lib/catalog", async (original) => {
   return { ...(await original<object>()), catalog: memoryCatalog([full, gone, again, doubted, ...fixturePapers]) };
 });
 
+const LISTED = [{ text: "Invented A. A withdrawn fixture. 1999.", pmid: "9101", here: "9101" }, { text: "Invented B <b>. Elsewhere. 1998.", doi: "10.9999/else" }, { text: "Invented C. In no index. 1890." }];
+vi.mock("../src/lib/references", () => ({ referencesOf: (id: string) => (id === "9100" ? LISTED : []), citedHereBy: (id: string) => (id === "9100" ? ["9102"] : []), citingOf: (id: string) => (id === "9100" ? { by: 1, references: 3 } : { by: 0, references: 0 }), listsHeld: () => 2 }));
+
 const VOID = /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/;
 /** Opening any of these ends an open paragraph, whatever the source says. */
 const ENDS_P = /^(address|article|aside|blockquote|details|dialog|dd|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|li|main|menu|nav|ol|p|pre|search|section|summary|table|ul)$/;
@@ -71,6 +74,7 @@ describe("page markup", () => {
     ["explore", async () => (await import("../src/app/explore/page")).default(), /Institutions/],
     ["the library, signed out", async () => (await import("../src/app/library/page")).default(search() as never), /library/i],
     ["about", async () => (await import("../src/app/about/page")).default(), /study type/i],
+    ["the citations of a paper", async () => (await import("../src/app/paper/[id]/citations/page")).default(params("9100")), /Second report fixture/],
   ])("%s has nothing a browser would move", async (_, page, shows) => {
     const text = await html(await page());
     expect(text).toMatch(shows);
@@ -119,19 +123,58 @@ describe("page markup", () => {
     const { default: Search } = await import("../src/app/search/page");
     const few = await html(await Search(search({ q: "fixture survey asthma", mentions: "1" }))), exact = await html(await Search(search({ q: "\"no such words\"" })));
     expect(few).toMatch(/<h2 id="closest"[^>]*>Closest to your words<\/h2>/); expect(exact).not.toContain("Closest to your words");
+    // By date the first of them is only the newest.
+    const dated = await html(await Search(search({ q: "fixture survey asthma", mentions: "1", sort: "new" }))), none = async (sort: string) => html(await Search(search({ q: "homeopathy asthma dentists", sort })));
+    expect(dated).toMatch(/<h2 id="closest"[^>]*>Partial matches<\/h2>/); expect(dated).not.toMatch(/closest to|the closest/i);
+    expect(await none("relevance")).toContain("These are the closest."); for (const sort of ["new", "cited"]) { expect(await none(sort)).toContain("These are partial matches, which have some of them."); expect(await none(sort)).not.toContain("the closest"); }
+  });
+  it("links to what cites a paper and what it cites, with a warning beside a retracted one, and says so when it has no list", async () => {
+    const page = await paperPage("9100"), { default: Citations } = await import("../src/app/paper/[id]/citations/page"), all = await html(await Citations(params("9100"))), bare = await html(await Citations(params("9001")));
+    expect(page).toContain('href="https://europepmc.org/search?query=CITES%3A9100_MED"'); expect(page).toMatch(/href="\/paper\/9100\/citations#cited-by">1 on this site<\/a>/); expect(page).toMatch(/href="\/paper\/9100\/citations#references">3 listed<\/a>/);
+    expect(all).toMatch(/<a class="link" href="\/paper\/9101">Invented A\. A withdrawn fixture\. 1999\.<\/a>.*?Retracted/s); expect(all).toContain("Invented B &lt;b&gt;. Elsewhere. 1998."); for (const x of [all, bare]) expect(x).toMatch(/Not medical advice\. <\/strong>This site is published by .*>Cited by<\/h2>/s);
+    expect(all).toContain('href="https://doi.org/10.9999/else"'); expect(all.match(/<ol[^>]*>.*<\/ol>/s)![0].match(/<li/g)).toHaveLength(3); expect(all).toContain("A report of this trial was retracted");
+    expect(bare).toContain("Our sources have no reference list of this paper that we can show."); expect(await paperPage("9001")).not.toMatch(/\/citations#references/);
+  });
+  it("marks on a card every paper that the filter for figures finds, and no other", async () => {
+    const home = async (s: Record<string, string>) => (await html(await (await import("../src/app/(home)/page")).default(search({ mentions: "1", ...s })))).split("<article").slice(1);
+    const marked = (cards: string[]) => cards.filter((c) => c.includes("data-figures")).map((c) => c.match(/data-paper="(\w+)"/)![1]), found = await home({ figures: "1" });
+    expect(found.length).toBeGreaterThan(0); expect(marked(found)).toHaveLength(found.length); expect(marked(await home({}))).toEqual(marked(found));
+  });
+  it("tells what the labels of a paper mean behind a button, with the words that come up over each", async () => {
+    const { labelNotes } = await import("../src/lib/labels");
+    for (const p of [full, doubted, again, fixturePapers[2], { ...doubted, summary: { ...doubted.summary!, blinding: "Open label", control: "Usual care", check: fixturePapers[1].summary!.check } }]) {
+      const notes = labelNotes(p);
+      expect(notes.length, p.id).toBeGreaterThan(0); for (const [label, note] of notes) { expect(label).not.toBe(""); expect(note, label).toMatch(/\.$/); }
+    }
+    const page = await paperPage("9103"), list = page.match(/aria-label="What these labels mean".*?<dl hidden[^>]*>(.*?)<\/dl>/s)![1], header = page.slice(0, page.indexOf('id="summary"'));
+    expect(header).toMatch(/<button[^>]*aria-expanded="false"[^>]*aria-label="What these labels mean"/);
+    for (const [label, note] of labelNotes(doubted)) { expect(list).toContain(`${label}: `); expect(list).toContain(note.replaceAll("'", "&#x27;")); }
+    for (const [, title] of header.matchAll(/<span class="chip[^"]*" title="([^"]*)"/g)) expect(list, title).toContain(title); // nothing that only a mouse can read
+  });
+  it("says that there are no discussions, and invents none", async () => {
+    const explore = await html(await (await import("../src/app/explore/page")).default()), tab = await html(await (await import("../src/app/(home)/page")).default(search({ sort: "discussed" })));
+    expect(explore).toMatch(/Recent discussions<\/h2><p[^>]*>There are no comments yet, because accounts are not open\.<\/p>/); expect(explore).not.toContain("See the most discussed papers");
+    expect(tab).toContain("No discussions yet"); expect(tab).toMatch(/aria-current="page"[^>]*>Most discussed<\/a>/);
+  });
+  it("offers a list as a file at its top as well as below it, with the filters of the list", async () => {
+    const page = await html(await (await import("../src/app/(home)/page")).default(search({ study: "other", mentions: "1" }))), files = [...page.matchAll(/href="([^"]*as=bib[^"]*)"/g)].map((m) => m[1].replaceAll("&amp;", "&"));
+    expect(files).toHaveLength(2); expect(files[0]).toBe(files[1]); expect(files[0]).toContain("study=other"); expect(page.indexOf("as=bib")).toBeLessThan(page.indexOf("<article"));
+  });
+  it("names the account button for what it is", async () => {
+    const { AccountButton } = await import("../src/auth/ui"); expect(await html(<AccountButton name="Ana Exemplo" handle="ana" />)).toMatch(/<a aria-label="Your account, signed in as Ana Exemplo" title="Your account: Ana Exemplo"[^>]*>AE<\/a>/);
   });
   it("draws the filters once, for a phone and a wide screen alike", async () => {
     const page = await html(await (await import("../src/app/(home)/page")).default(search({ study: "rct" })));
     expect(page.match(/>Study type<\/h2>/g)).toHaveLength(1); expect(page.match(/<h1/g)).toHaveLength(1);
   });
   it("says who publishes the site and that it is not medical advice, on every page that shows research", async () => {
-    // On the page of a paper the two stand apart: the advice in the first card, with what follows from it.
-    for (const id of ["9100", "9101", "9005"]) expect(await paperPage(id)).toMatch(/<p[^>]*>This site is published by Dr Sheetal Jain(&#x27;|')s homeopathy clinic\.<\/p>.*Not medical advice\.<\/strong> Do not stop or delay treatment/s);
+    // On the page of a paper the two stand apart on a wide screen: the advice in the first card, with what follows from it. A phone has it in the header.
+    for (const id of ["9100", "9101", "9005"]) expect(await paperPage(id)).toMatch(/<strong class="[^"]*\bsm:hidden[^"]*">Not medical advice\. <\/strong><span class="sm:hidden">Run by a homeopathy clinic\.<\/span><span class="max-sm:hidden">This site is published by Dr Sheetal Jain(&#x27;|')s homeopathy clinic\.<\/span>.*<strong class="[^"]*\bmax-sm:hidden[^"]*">Not medical advice\. <\/strong>Do not stop or delay treatment/s);
     for (const page of [(await import("../src/app/paper/[id]/pdf/page")).default({ ...params("9100"), ...search() }),
       (await import("../src/app/author/[id]/page")).default({ ...params("0000-0000-0000-0001"), ...search() }), (await import("../src/app/institution/[id]/page")).default({ ...params("beta-hospital"), ...search() }),
       (await import("../src/app/people/page")).default(search()), (await import("../src/app/institutions/page")).default(search()), (await import("../src/app/explore/page")).default(),
       (await import("../src/app/(home)/page")).default(search()), (await import("../src/app/search/page")).default(search({ q: "fixture" })), (await import("../src/app/topic/[id]/page")).default({ ...params("skin"), ...search() })])
-      expect(await html(await page)).toMatch(/Not medical advice\.<\/strong> (?:<span class="sm:hidden">Run by a homeopathy clinic\.<\/span><span class="max-sm:hidden">)?This site is published by Dr Sheetal Jain(&#x27;|')s homeopathy clinic\./);
+      expect(await html(await page)).toMatch(/Not medical advice\. <\/strong>(?:<span class="sm:hidden">Run by a homeopathy clinic\.<\/span><span class="max-sm:hidden">)?This site is published by Dr Sheetal Jain(&#x27;|')s homeopathy clinic\./);
   });
 
   it("keeps a retracted paper from being read, starred or cited as a sound one", async () => {
@@ -196,9 +239,10 @@ describe("page markup", () => {
   });
 
   it("prints \"Not medical advice\" in red once on a page", async () => {
-    for (const id of ["9100", "9101", "9103", "9005"]) expect((await paperPage(id)).match(/Not medical advice/g)).toHaveLength(1); // and at all, above the foot of the page
-    const red = /<strong class="[^"]*text-warn[^"]*">Not medical advice/g;
-    for (const page of [await paperPage("9100"), await pdfPage("9100")]) expect(page.match(red)).toHaveLength(1);
+    // In the header of a phone or in the card of a wider screen, and never in both.
+    const said = (page: string) => [...page.matchAll(/<strong class="([^"]*)">Not medical advice/g)].map((m) => m[1].split(" ")), on = (all: string[][], hides: string) => all.filter((c) => !c.includes(hides) && c.includes("text-warn")).length;
+    for (const id of ["9100", "9101", "9103", "9005"]) { const page = await paperPage(id), all = said(page); expect([all.length, page.match(/Not medical advice/g)!.length, on(all, "max-sm:hidden"), on(all, "sm:hidden")], id).toEqual([2, 2, 1, 1]); }
+    expect(on(said(await pdfPage("9100")), "none")).toBe(1);
   });
 
   it("gives every card a picture: a figure with a licence, or a drawing that says it is one", async () => {
@@ -426,5 +470,7 @@ describe("page markup", () => {
     const { GET } = await import("../src/app/api/institutions/route"), get = async (q: string) => (await GET(new Request(`https://x.example/api/institutions?q=${q}`))).json();
     expect(await get("hosp")).toEqual([{ id: "beta-hospital", name: "Beta Hospital", n: 4 }]);
     expect([await get("h"), await get(""), await get("%25%25")]).toEqual([[], [], []]);
+    const { GET: journals } = await import("../src/app/api/journals/route"), named = async (q: string) => (await journals(new Request(`https://x.example/api/journals?q=${q}`))).json();
+    expect(await named("sec")).toEqual([{ id: "Second Journal", name: "Second Journal", n: 1 }]); expect([await named("econd"), await named("")]).toEqual([[], []]);
   });
 });

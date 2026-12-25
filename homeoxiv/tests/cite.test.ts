@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { shareText, summaryText } from "../src/lib/blurb";
-import { ama, apa, bibtex, citations, referenceFile, referenceFormat, ris, vancouver } from "../src/lib/cite";
+import { ama, apa, bibtex, citations, referenceFile, referenceFormat, ris, vancouver, quotation, textForms } from "../src/lib/cite";
 import type { PaperAuthor } from "../src/lib/types";
 import { fixturePapers } from "./fixtures/papers";
 
@@ -85,6 +85,18 @@ describe("citations", () => {
   });
 });
 
+describe("a quotation", () => {
+  const forms = textForms(ok), said = (at: Parameters<typeof quotation>[1]) => quotation("Invented words", at, forms.apa);
+  it("says where the words stand, with the page of the PDF, and has the reference below", () => {
+    expect(said({ anchor: "pdf", page: 5, to: 5 })).toBe(`“Invented words” (page 5 of the PDF)\n\n${forms.apa}`);
+    expect([said({ anchor: "pdf", page: 5, to: 6 }), said({ anchor: "pdf", page: null }), said({ anchor: "abstract", page: null }), said({ anchor: "figure", page: null })].map((t) => t.match(/\((.*?)\)\n/)![1])).toEqual(["pages 5 to 6 of the PDF", "PDF", "abstract", "caption of a figure"]);
+  });
+  it("never passes the words of our summary off as the authors' own", () => {
+    expect(said({ anchor: "summary", page: null })).toMatch(/^“Invented words” \(AI-generated summary on .*, not the authors’ words\)\n\nIt is about: /);
+  });
+  it("carries the warning of a retracted paper in every form", () => { for (const t of Object.values(textForms(p))) expect(t).toMatch(/retracted/i); });
+});
+
 describe("the text people copy", () => {
   it("says what kind of study it is, who wrote the summary, and that it is not medical advice", () => {
     expect(shareText(fixturePapers[1])).toMatch(/^Asthma and allergy survey\n.*Fixture Journal, 2024\.\n\nAI-generated summary, not medical advice: FIXTURE/);
@@ -101,7 +113,7 @@ describe("the text people copy", () => {
     const q = fixturePapers[1], text = summaryText(q)!;
     expect(text).toMatch(/^Asthma and allergy survey\n/);
     expect(text).toContain("AI-generated summary, made from the abstract only. It can contain mistakes. Not medical advice. Do not stop or delay treatment because of a paper here. Talk to a doctor.\nFIXTURE:");
-    for (const part of ["Findings: Invented findings.", "Limits:\n- Invented limit.", `Reference: ${vancouver(q)}`, "/paper/9002"]) expect(text).toContain(part);
+    for (const part of ["Study type: Survey.", "Sample size: 40 participants.", "Compared with: Placebo.", "Blinding: Not stated in the abstract.", "Question: Invented question.", "Methods: Invented methods.", "Findings: Invented findings.", "Limits:\n- Invented limit.", `Reference: ${vancouver(q)}`, "/paper/9002"]) expect(text).toContain(part);
     expect(text).not.toMatch(/open point/);
     const open = summaryText({ ...q, retractedTrial: { number: "NCT09999991", report: "9005" }, summary: { ...q.summary!, basis: "full-text", check: { ...q.summary!.check!, notes: ["Findings: One detail is missing."] } } })!;
     expect(open).toContain("One open point in this summary, from a second AI model that compared it with the paper:\n- Findings: One detail is missing.");

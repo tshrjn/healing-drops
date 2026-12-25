@@ -1,6 +1,6 @@
 import { acronym, words } from "./find";
 import { institutionsIn, joinInstitutions } from "./institutions";
-import { compatible, fold, nameKey, type NameKey } from "./names";
+import { compatible, fold, nameKey, nearly, type NameKey } from "./names";
 import SAME from "./same-authors.json";
 import { isCorrection, underRetraction } from "./taxonomy";
 import { slug } from "./text";
@@ -160,10 +160,10 @@ function joinBlock(list: Rec[]): Group[] {
   return groups;
 }
 
-/** Others whose name fits but whom nothing else links, so a reader can judge. */
+/** Others whose name fits, or is one letter apart at the same institution, but whom nothing else links, so a reader can judge. */
 export const maybeSame = (a: AuthorEntry, among: AuthorEntry[]): AuthorEntry[] => {
   const key = nameKey(a);
-  return among.filter((x) => { const k = nameKey(x); return x.id !== a.id && compatible(key, k) && (!(x.orcid && a.orcid) || (k.full && spelled(k) === spelled(key))); });
+  return among.filter((x) => { const k = nameKey(x); return x.id !== a.id && (compatible(key, k) ? !(x.orcid && a.orcid) || (k.full && spelled(k) === spelled(key)) : !(x.orcid && a.orcid) && x.institutionIds.some((i) => a.institutionIds.includes(i)) && nearly(key, k)); });
 };
 
 /** What is read back of a stored paper to see which ids have changed. */

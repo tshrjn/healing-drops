@@ -1,5 +1,6 @@
 import { cardOf, type Card } from "../card";
 import { begins, citation, CLOSE, excerpt, identifier, liftOf, loose, marks, parse, telling, vocabulary, weigh, words, type Asked } from "../find";
+import { shortJournal } from "../format";
 import { directory, idsOf, nameSearch, placeSearch, resolveAuthors } from "../people";
 import { searchText } from "../search-text";
 import { withheld } from "../store";
@@ -53,7 +54,7 @@ export function memoryCatalog(input: Paper[], sources: Sources | null = null): C
 
   /** The papers that pass every filter but one. */
   const pick = (q: ListQuery, but?: keyof ListQuery) => {
-    if (q.sort === "starred" || q.sort === "trending" || q.follows || q.discussed) return []; // these need accounts, which need a database
+    if (q.sort === "starred" || q.sort === "discussed" || q.sort === "trending" || q.follows || q.discussed) return []; // these need accounts, which need a database
     const on = (k: keyof ListQuery) => k !== but && q[k], number = identifier(q.q ?? "");
     return papers.filter((p) => {
       if (on("topic") && q.topic!.length && !p.topics.some((t) => q.topic!.includes(t))) return false;
@@ -63,6 +64,11 @@ export function memoryCatalog(input: Paper[], sources: Sources | null = null): C
       if (q.sound && noComparison(p)) return false;
       if (on("author") && !p.authors.some((a) => a.id === q.author)) return false;
       if (on("institution") && !p.institutions.some((i) => i.id === q.institution)) return false;
+      if (on("journal") && shortJournal(p.journal) !== q.journal) return false;
+      if (on("company") && !!card(p).company !== (q.company === "yes")) return false;
+      if (on("with") && !p.authors.some((a) => a.id === q.with)) return false;
+      if (on("partner") && !p.institutions.some((i) => i.id === q.partner)) return false;
+      if (on("by") && !p.authors.some((a) => a.id === q.by && (!q.institution || a.institutionIds.includes(q.institution)))) return false;
       if (on("outcome") && resultOf(p) !== q.outcome) return false;
       const year = Number(p.publishedAt.slice(0, 4));
       if ((q.from && year < q.from) || (q.to && year > q.to)) return false;
@@ -116,10 +122,11 @@ export function memoryCatalog(input: Paper[], sources: Sources | null = null): C
         return Object.fromEntries([...has].map(([k, own]): [string, number] => [k, close([...new Set([...own, ...too])]).filter(([p]) => own.includes(p)).length]).filter(([, n]) => n));
       };
       const on = (but: keyof ListQuery, test: (p: Paper) => boolean) => of(but, (p) => (test(p) ? ["1"] : []))["1"] ?? 0;
-      const places = of("institution", (p) => p.institutions.map((i) => i.id));
+      const places = of("institution", (p) => p.institutions.map((i) => i.id)), made = of("company", (p) => [card(p).company ? "yes" : "no"]);
+      const most = (n: Record<string, number>, name: (id: string) => string) => Object.entries(n).map(([id, k]) => ({ id, name: name(id), n: k })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).slice(0, 40);
       return {
         study: of("study", (p) => [p.studyType], q.study), outcome: of("outcome", (p) => [resultOf(p) ?? []].flat()), topic: of("topic", (p) => p.topics, q.topic),
-        institution: Object.entries(places).map(([id, n]) => ({ id, name: names(id), n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).slice(0, 40),
+        institution: most(places, names), journal: most(of("journal", (p) => [shortJournal(p.journal)]), (id) => id), company: { yes: made.yes ?? 0, no: made.no ?? 0 },
         openAccess: on("openAccess", (p) => p.isOpenAccess), pdf: on("pdf", (p) => !!p.pdfUrl), figures: on("figures", (p) => !!card(p).pictured), fullText: on("fullText", (p) => !!card(p).fullText),
         // This choice adds the mentions to the papers about homeopathy.
         mentions: of("about", (p) => [p.aboutHomeopathy ? "0" : "1"], ["0", "1"])["1"] ?? 0,
@@ -150,6 +157,7 @@ export function memoryCatalog(input: Paper[], sources: Sources | null = null): C
       const n = tally(papers.flatMap((p) => p.authors.filter((a) => a.institutionIds.includes(id)).map((a) => a.id)));
       return Object.entries(n).map(([x, k]) => ({ id: x, name: dir.authors.get(x)!.name, n: k })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)).slice(0, limit);
     },
+    journals: async () => Object.entries(tally(papers.map((p) => shortJournal(p.journal)))).map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)),
     countries: async () => Object.entries(tally([...dir.institutions.values()].flatMap((i) => i.country ?? []))).map(([name, n]) => ({ name, n })).sort((a, b) => a.name.localeCompare(b.name)),
     years: async (q) => { const any = { ...q, from: undefined, to: undefined }; return tally(matching(pick(any), any).map(([p]) => p.publishedAt.slice(0, 4))); },
     counts: async (kind, id) => {

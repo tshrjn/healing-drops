@@ -52,7 +52,7 @@
   html[data-full] :is(body > header, body > footer) { display: none; }
   /* Its sheets still open from the keyboard, and one inside a box that is not laid out would hold the page without being seen. */
   html[data-full] [data-paper-head] { position: absolute; visibility: hidden; }
-  html[data-full] [data-paper-head] dialog[open] { visibility: visible; }
+  html[data-full] [data-paper-head] :is(dialog[open], .above-bar) { visibility: visible; }
   @media (width < 64rem) {
     /* Both have a place and a display of their own, which would otherwise win over this layer. */
     html[data-full] .panel-bar { display: none !important; }
@@ -107,6 +107,8 @@
     .actions > .btn { @apply min-h-12 font-semibold text-ink w-full flex-col gap-0.5 rounded-lg border-transparent bg-transparent px-0 py-1 text-note leading-tight whitespace-nowrap; }
     body:has(.actions) { padding-bottom: 4rem; }
   }
+  /* The answer to a key, where the button itself may be out of sight. */
+  .actions > .by-key { @apply fixed inset-x-auto bottom-20 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-lg border border-rule bg-card px-4 py-2 shadow-lg shadow-ink/20 lg:bottom-6; }
   /* Only the main action and Follow are pills. */
   .btn { @apply inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-control px-3.5 py-1.5 text-sm font-semibold text-ink transition-colors hover:border-ink; }
   .btn-main { @apply rounded-full border-green bg-green text-on-green hover:border-ink hover:bg-ink hover:text-paper; }
@@ -156,6 +158,14 @@ details[open] > .menu { animation: drop 150ms ease-out; }
 }
 .textLayer { --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
 .textLayer ::selection { background: rgb(19 119 58 / 0.3); }
+/* The links of the file lie over its words. They let the pointer through while words are being selected. */
+.pdf-links { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.pdf-links a { position: absolute; border-radius: 2px; pointer-events: auto; }
+.pdf-links a:hover { background: rgb(19 119 58 / 0.14); }
+.pdf-links a:focus-visible { outline: 2px solid #13773a; outline-offset: 1px; }
+/* A little more room for a finger, under all the links, so that none lies over its neighbour. */
+@media (pointer: coarse) { .pdf-links a::after { content: ""; position: absolute; z-index: -1; inset: -0.3rem -0.2rem; } }
+[data-selecting] .pdf-links a { pointer-events: none; }
 /* Grey lines on the white page, drawn until the real one covers them. */
 .pdf-wait { background-image: repeating-linear-gradient(#ece8df 0 0.7rem, transparent 0.7rem 1.75rem); background-size: 80% 76%; background-position: center 45%; background-repeat: no-repeat; animation: wait 1.4s ease-in-out infinite alternate; }
 @keyframes wait { to { background-color: #f6f3ec; } }

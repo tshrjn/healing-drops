@@ -3,7 +3,9 @@ import { canUseFigure } from "../figures";
 import { canShowFigure, canShowPdf, normalizeLicense } from "../license";
 import { clip, isInterestsTitle, onlyInterests } from "../statements";
 import { plain } from "../text";
+import type { Cited } from "../references";
 import type { Figure, Paper } from "../types";
+import { cited, referenceText } from "./references";
 
 export const BUCKET = "https://pmc-oa-opendata.s3.amazonaws.com";
 export type OaMeta = { pmcid: string; version: number; is_retracted?: boolean; license_code?: string | null; pdf_url?: string | null; xml_url?: string | null; media_urls?: string[] };
@@ -44,7 +46,7 @@ function textOf(n: Node): string {
 
 type FoundFigure = { file: string; /** "Figure 2" */ label: string; caption: string; license: string | null };
 /** `figures` holds every figure this site could show, in the paper's order. Whether it does also depends on the paper. */
-export type Jats = { body: string; figures: FoundFigure[]; funding: string | null; conflicts: string | null };
+export type Jats = { body: string; figures: FoundFigure[]; funding: string | null; conflicts: string | null; references: Cited[] };
 
 const BLOCKS = ["fn", "notes", "sec"];
 const titleOf = (n: Node) => plain(kids(n).filter((k) => tag(k) === "title").map(textOf).join(" "));
@@ -70,7 +72,24 @@ export function readJats(xml: string): Jats {
   return {
     body: find(doc, "body").map((b) => textOf(b)).join("\n").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim(),
     figures: find(doc, "fig").flatMap((f) => readFigure(f) ?? []), funding: funding ? clip(funding) : null, conflicts: interests(blocks, new Set(findAll(find(doc, "body"), BLOCKS))),
+    references: find(find(doc, "ref-list"), "ref").flatMap((r) => readReference(r) ?? []),
   };
+}
+
+const LETTERS = new Set(["italic", "bold", "sub", "sup", "sc", "underline", "styled-content"]);
+/** The words of an entry, with a mark after each of its parts, because some publishers put nothing between them. */
+const worded = (n: Node): string => ("#text" in n ? String(n["#text"]) : tag(n) === "pub-id" ? "" : `${kids(n).map(worded).join("")}${LETTERS.has(tag(n)) ? "" : "\0"}`);
+/** An entry with its title marked is put in our own form. Any other is given in the words of the paper. */
+function readReference(ref: Node): Cited | null {
+  const forms = findAll(kids(ref), ["element-citation", "mixed-citation", "citation"]), c = forms.find((n) => find(kids(n), "article-title").length) ?? forms[0];
+  if (!c) return null;
+  const all = kids(c), one = (...names: string[]) => names.map((n) => plain(find(all, n).slice(0, 1).map(textOf).join(" "))).find(Boolean), id = (type: string) => plain(findAll(kids(ref), ["pub-id"]).filter((n) => attr(n, "pub-id-type") === type).slice(0, 1).map(textOf).join(""));
+  const group = find(all, "person-group")[0], people = group && (attr(group, "person-group-type") ?? "author") === "author" ? kids(group) : all.filter((n) => ["name", "string-name", "collab"].includes(tag(n)));
+  const authors = people.filter((n) => ["name", "string-name", "collab"].includes(tag(n))).flatMap((n) => { const part = (k: string) => plain(find(kids(n), k).map(textOf).join(" ")), family = part("surname"); return (family ? `${family} ${part("given-names").replace(/[.\s]+/g, "")}`.trim() : plain(textOf(n))) || []; });
+  const title = one("article-title", "chapter-title", "data-title"), first = one("fpage"), last = one("lpage");
+  const text = title || (tag(c) === "element-citation" && one("source")) ? referenceText({ authors, more: people.some((n) => tag(n) === "etal"), title, source: one("source"), publisher: one("publisher-name"), year: one("year"), volume: one("volume"), issue: one("issue"), pages: first ? (last && last !== first ? `${first}\u2013${last}` : first) : one("elocation-id") })
+    : all.map(worded).join("").replace(/([\p{L}\p{N}.,;)])\0+(?=[\p{L}\p{N}])/gu, "$1 ").replaceAll("\0", "");
+  return cited(text, { doi: id("doi"), pmid: id("pmid") });
 }
 
 /** Null when the markup says, or hints, that the figure is someone else's. The article's own licence does not cover it then. */

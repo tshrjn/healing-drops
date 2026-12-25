@@ -91,6 +91,22 @@ export function ris(p: Reference): string {
 export type Citations = Record<"apa" | "ama" | "vancouver" | "bibtex" | "ris" | "markdown", string>;
 export const citations = (p: Reference): Citations => ({ apa: apa(p), ama: ama(p), vancouver: vancouver(p), bibtex: bibtex(p), ris: ris(p), markdown: markdown(p) });
 
+/** The forms that can stand under a quotation. BibTeX and RIS are for programs. */
+export const AS_TEXT = ["apa", "ama", "vancouver", "markdown"] as const;
+export type TextForms = Pick<Citations, (typeof AS_TEXT)[number]>;
+export const textForms = (p: Reference): TextForms => ({ apa: apa(p), ama: ama(p), vancouver: vancouver(p), markdown: markdown(p) });
+/** The place of a quotation. `to` is the page it ends on, when that is another one. */
+export type QuotedFrom = { anchor: "abstract" | "summary" | "figure" | "pdf"; page: number | null; to?: number | null };
+/**
+ * Words of the paper with where they stand and the reference below. The page is that of the PDF, since the number printed on it can be
+ * another. Words of our summary are never handed over as the authors' own.
+ */
+export function quotation(quote: string, { anchor, page, to }: QuotedFrom, reference: string): string {
+  if (anchor === "summary") return `“${quote}” (AI-generated summary on ${BRAND.name}, not the authors’ words)\n\nIt is about: ${reference}`;
+  const where = { abstract: "abstract", figure: "caption of a figure", pdf: page ? (to && to > page ? `pages ${page} to ${to} of the PDF` : `page ${page} of the PDF`) : "PDF" }[anchor];
+  return `“${quote}” (${where})\n\n${reference}`;
+}
+
 /** Files for a reference manager, of one paper or of many. */
 export const REFERENCE_FILES = { bib: { type: "application/x-bibtex", make: bibtex }, ris: { type: "application/x-research-info-systems", make: ris } };
 export const referenceFormat = (as: string | null) => (as === "bib" || as === "ris" ? as : null);

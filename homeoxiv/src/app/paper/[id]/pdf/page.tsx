@@ -17,17 +17,18 @@ import { Notes, ReadingTools } from "@/components/notes";
 import { QuotingProvider } from "@/components/quoting";
 import { SummaryBlock } from "@/components/summary";
 import { catalog } from "@/lib/catalog";
-import { citeKey } from "@/lib/cite";
+import { citeKey, textForms } from "@/lib/cite";
 import { figuresOf } from "@/lib/figures";
 import { canUseAccounts, isAway, liveDb } from "@/lib/live";
 import { authorHref, institutionHref, paperHref, param } from "@/lib/format";
 import { NO_THREAD, threadAt } from "@/lib/params";
 import { notesOn } from "@/lib/notes";
+import { pageIn } from "@/lib/pdf-links";
 import { activityOf, NO_ACTIVITY, pdfMarks, thread } from "@/lib/social";
 import type { Paper } from "@/lib/types";
 import { getViewer } from "@/lib/viewer";
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ comment?: string | string[]; thread?: string | string[]; note?: string | string[] }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ comment?: string | string[]; thread?: string | string[]; note?: string | string[]; page?: string | string[] }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = await catalog.get(param((await params).id));
@@ -59,6 +60,8 @@ export default async function PdfPage({ params, searchParams }: Props) {
   const query = await searchParams, at = threadAt(query);
   const [discussion, marks, activity, notes, related, { mine }] = await Promise.all([db ? thread(db, p.id, me?.id ?? null, at) : NO_THREAD, db ? pdfMarks(db, p.id) : [], activityOf(db, me?.id, [p.id]), db && me ? notesOn(db, me.id, p) : [], catalog.related(p, 5), followState()]);
   const note = notes.find((n) => n.id === query.note), from = discussion.items.find((c) => c.id === at.focus && c.anchor === "pdf") ?? (note?.anchor === "pdf" ? note : undefined);
+  // A page in the address is where the reader was last, so it comes before the place of the comment or note that brought them.
+  const page = pageIn(query.page), start = from && (!page || page === from.page) ? { page: from.page, quote: from.quote, nth: "nth" in from ? from.nth : 0 } : page ? { page, quote: null } : null;
   const figures = figuresOf(p), follow = p.authors.length + p.institutions.length > 0;
   const details = <div className="space-y-6">
     <div className="space-y-3"><h2 className="font-display text-lg leading-snug font-semibold">{p.title}</h2>{follow && <ToFollow className="btn btn-follow lg:hidden"><UserPlus size={15} aria-hidden />Follow authors and institutions</ToFollow>}</div>
@@ -73,12 +76,12 @@ export default async function PdfPage({ params, searchParams }: Props) {
     <QuotingProvider>
       <div data-paper-page={p.id} data-wide>
       <Head paper={p}><FollowSheet className="max-lg:hidden" authors={p.authors.map(({ id, name }) => ({ id, name }))} places={p.institutions.map(({ id, name }) => ({ id, name }))} mine={mine} signedIn={!!me} /><PaperActions bibtex="max-xl:hidden" paper={p} activity={activity.get(p.id) ?? NO_ACTIVITY} signedIn={!!me} /></Head>
-      <Panels start={note ? "notes" : at.focus || at.page > 1 ? "discussion" : "summary"} front={from ? "pdf" : note ? "notes" : at.focus || at.page > 1 ? "discussion" : "pdf"} count={discussion.count} noteCount={notes.length}
-        pdf={<PdfReader paperId={p.id} src={src} file={p.pdfUrl} name={name} start={from ? { page: from.page, quote: from.quote, nth: "nth" in from ? from.nth : 0 } : null} marks={marks} notes={notes} />}
+      <Panels start={note ? "notes" : at.focus || at.page > 1 ? "discussion" : "summary"} front={from || page ? "pdf" : note ? "notes" : at.focus || at.page > 1 ? "discussion" : "pdf"} count={discussion.count} noteCount={notes.length}
+        pdf={<PdfReader paperId={p.id} src={src} file={p.pdfUrl} name={name} start={start} marks={marks} notes={notes} />}
         summary={<SummaryBlock paper={p} />} abstract={<Abstract paper={p} small />} figures={figures.length > 0 && <Figures items={figures} canComment={open} beside />} notes={me ? <Notes paperId={p.id} notes={notes} inPdf /> : null} details={details}
         discussion={<Discussion paperId={p.id} thread={discussion} viewer={{ open, away, signedIn: !!me, isAdmin: !!me?.isAdmin, suspended: me?.suspended }} inPdf />} />
       </div>
-      {open && <ReadingTools paperId={p.id} notes={notes} signedIn={!!me} />}
+      <ReadingTools paperId={p.id} notes={notes} signedIn={!!me} open={open} texts={textForms(p)} />
     </QuotingProvider>
   );
 }

@@ -66,5 +66,5 @@ export function SetPasswordForm({ token }: { token: string }) {
   return <Shell title="Choose a new password"><Message s={s} /><form action={act} className="space-y-4"><input type="hidden" name="token" value={token} /><NewPassword label="New password" /><Submit busy={busy}>Save password</Submit></form><p><Link className="link" href="/reset-password">Ask for a new link</Link></p></Shell>;
 }
 
-export const AccountButton = ({ name, handle }: { name: string; handle: string }) => <Link href={`/u/${handle}`} aria-label={`Your profile, signed in as ${name}`} className="mx-1 grid size-8 place-items-center rounded-full bg-green text-xs font-bold text-on-green">{initials(name)}</Link>;
+export const AccountButton = ({ name, handle }: { name: string; handle: string }) => <Link href={`/u/${handle}`} aria-label={`Your account, signed in as ${name}`} title={`Your account: ${name}`} className="mx-1 grid size-8 place-items-center rounded-full bg-green text-xs font-bold text-on-green">{initials(name)}</Link>;
 export const SignOut = ({ label = "Sign out" }: { label?: string }) => <form action={actions.signOut} onSubmit={() => drafts.clear()}><button className="btn">{label}</button></form>;

@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import Link from "@/components/link";
-import { authorHref, day, doiHref, institutionHref, known, num } from "@/lib/format";
+import { authorHref, citedByHref, day, doiHref, institutionHref, known, num, paperHref, plural } from "@/lib/format";
+import { citingOf } from "@/lib/references";
 import { REMEDY_COMPANIES } from "@/lib/remedy-companies";
 import { TOPIC_BY_ID } from "@/lib/taxonomy";
 import type { Paper } from "@/lib/types";
@@ -36,11 +37,13 @@ export const Topics = ({ paper: p }: P) => <ul className="flex flex-wrap gap-2">
 
 /** The record of a paper: where and when it came out, and its numbers. */
 export function Record({ paper: p, children }: P & { /** Rows that come first. */ children?: React.ReactNode }) {
+  const { by, references } = citingOf(p.id), out = "link pointer-coarse:py-3", all = citedByHref(p), page = `${paperHref(p.id)}/citations`;
   const rows: [string, React.ReactNode, unknown?][] = [
     ["Journal", [p.journal, p.volume && `${p.volume}${p.issue ? `(${p.issue})` : ""}`, p.pages].filter(Boolean).join(", ")], ["Published", day(p.publishedAt)],
     [numbered(p) ? "Institutions" : "Institution", <Places key="i" paper={p} />, p.institutions.length],
     ["DOI", <a key="d" className="link break-all pointer-coarse:py-3" href={sourceOf(p)}>{p.doi}</a>, p.doi], ["PubMed", <a key="p" className="link pointer-coarse:py-3" href={`https://pubmed.ncbi.nlm.nih.gov/${p.pmid}/`}>{p.pmid}</a>, p.pmid],
-    ["Licence", p.license ?? (p.isOpenAccess ? "Open access, licence not stated" : "All rights reserved, or not stated")], ["Cited by", `${num(p.citedBy)} (Europe PMC)`, p.citedBy > 0],
+    ["Licence", p.license ?? (p.isOpenAccess ? "Open access, licence not stated" : "All rights reserved, or not stated")], ["Cited by", <Fragment key="c">{p.citedBy > 0 && (all ? <a className={out} href={all}>{plural(p.citedBy, "paper")} in Europe PMC</a> : `${plural(p.citedBy, "paper")} in Europe PMC`)}{p.citedBy > 0 && by > 0 && ", "}{by > 0 && <Link className={out} href={`${page}#cited-by`}>{num(by)} on this site</Link>}</Fragment>, p.citedBy + by > 0],
+    ["References", <Link key="r" className={out} href={`${page}#references`}>{num(references)} listed</Link>, references > 0],
   ];
   return <dl className="@container text-sm">{children}{rows.filter(([, , has = true]) => has).map(([k, v]) => <Row key={k} name={k}>{v}</Row>)}</dl>;
 }

@@ -2,7 +2,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Rail } from "./more";
 
-export type Section = { id: string; label: string; /** In the right-hand column of a wide screen. */ right?: boolean; /** In sight from the start there, so it needs no link. */ beside?: boolean };
+export type Section = { id: string; label: string; /** In sight from the start on a wide screen, so it needs no link there. */ beside?: boolean };
+
+/**
+ * The part that is being read: of those that have reached the line under the bar and still run on below it, the one that began last. A wide
+ * screen has two columns, so a long part on the left can still run while one on the right has just begun. Between two parts it is the last that began.
+ */
+export function partAt(parts: { id: string; top: number; bottom: number }[], line: number, /** The page cannot go further, so a part need only be in sight. */ end?: number): string | undefined {
+  const begun = parts.filter((p) => (end === undefined ? p.top <= line : p.top < end)).sort((a, b) => a.top - b.top);
+  return (begun.filter((p) => p.bottom > line).at(-1) ?? begun.at(-1) ?? parts[0])?.id;
+}
 
 /** Where the reader is on a paper's page, and a way to the other parts. The links work without this script, which only marks one. */
 export function SectionBar({ sections }: { sections: Section[] }) {
@@ -22,12 +31,9 @@ export function SectionBar({ sections }: { sections: Section[] }) {
       if (a && (a.at === null || Math.abs(scrollY - a.at) < 60)) return;
       asked.current = null;
       const line = (bar.current?.getBoundingClientRect().bottom ?? 0) + 24;
-      // On a wide screen the mark follows the left-hand column, which is the one that is read. On a phone the order is by height.
-      const wide = matchMedia("(width >= 64rem)").matches;
-      const tops = sections.filter((s) => !(wide && s.right)).flatMap((s) => { const el = document.getElementById(s.id), link = bar.current?.querySelector<HTMLElement>(`[href="#${s.id}"]`); return el && link?.offsetParent ? [{ id: s.id, top: el.getBoundingClientRect().top }] : []; }).sort((a, b) => a.top - b.top);
-      const end = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
-      const at = end && scrollY > 0 ? tops.filter((t) => t.top < innerHeight).at(-1) : tops.filter((t) => t.top <= line).at(-1);
-      setNow((at ?? tops[0])?.id ?? sections[0].id);
+      const parts = sections.flatMap((s) => { const el = document.getElementById(s.id), link = bar.current?.querySelector<HTMLElement>(`[href="#${s.id}"]`); if (!el || !link?.offsetParent) return []; const { top, bottom } = el.getBoundingClientRect(); return [{ id: s.id, top, bottom }]; });
+      const end = scrollY > 0 && innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+      setNow(partAt(parts, line, end ? innerHeight : undefined) ?? sections[0].id);
     };
     const later = () => { frame ||= requestAnimationFrame(read); };
     ask(location.hash.slice(1)); read();

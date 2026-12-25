@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeAuthors } from "../src/lib/ingest/europepmc";
-import { compatible, nameKey, splitName } from "../src/lib/names";
+import { compatible, nameKey, nearly, splitName } from "../src/lib/names";
 import SAME from "../src/lib/same-authors.json";
 import { readPapers } from "../src/lib/store";
 import { directory, maybeSame, nameSearch, resolveAuthors, sameName } from "../src/lib/people";
@@ -74,6 +74,22 @@ describe("different spellings of one name", () => {
     expect(maybeSame(all[1], all).map((a) => a.name)).toEqual(["Corina Güthlin", "Carl Güthlin"]);
     expect(nameSearch("Corina Güthlin")).toBe(" corina guthlin"); // each word starts after a space
     expect(nameSearch("C Guethlin")).toBe(" c guethlin c guthlin");
+  });
+});
+
+describe("names one letter apart", () => {
+  const near = (a: string, b: string) => { const [x, y] = [a, b].map((name) => nameKey({ name })); expect(nearly(y, x)).toBe(nearly(x, y)); return nearly(x, y); };
+  it("are found in a first name and in a surname, when all else fits", () => {
+    for (const [a, b] of [["Subhash Kaushik", "Subash Kaushik"], ["Sukhdeb Maiti", "Shukdeb Maiti"], ["Giovanni Bravin Peres", "Giovani Bravin Peres"], ["Dmitry Chabanov", "Dmitri Chabanov"], ["Dmitriy Chabanov", "Dmitry Chabanov"], ["Shashikant Vaidya", "Shashikant Vaidhya"], ["Aigerim Kukeyeva", "Aigerim A Kukeeva"], ["Alok Kumar Upadhyay", "Alok Upadhyaya"]]) expect(near(a, b), `${a}, ${b}`).toBe(true);
+  });
+  it("are not two people whose names only look alike, and never rest on an initial", () => {
+    for (const [a, b] of [["Rajesh Shah", "Rajesh Sahu"], ["Umesh Kumar", "Udesh Kumar"], ["Marina Xavier da Cunha", "Maria de Lourdes da Cunha"], ["S Shaw", "Subhranil Saha"], ["M Egger", "Marianne Heger"], ["Eva Jansen", "Eva Hansen"], ["Subhash K Sample", "Subash P Sample"], ["Rajan Sample", "Rajan Sample"]]) expect(near(a, b), `${a}, ${b}`).toBe(false);
+  });
+  it("are pointed out at one institution only, are never two people with an ORCID each, and are never joined", () => {
+    const at = "Alpha University", two = (p: string, q: string, x: string | null = null, y: string | null = null) => [...directory(resolveAuthors([paper("1", 2020, ["Subhash Kaushik", x, p]), paper("2", 2021, ["Subash Kaushik", y, q])])).authors.values()];
+    const all = two(at, at); expect(all).toHaveLength(2);
+    expect([maybeSame(all[0], all), maybeSame(all[1], all)].map((l) => l.map((a) => a.name))).toEqual([["Subash Kaushik"], ["Subhash Kaushik"]]);
+    for (const others of [two(at, "Beta University"), two(at, at, O, O2)]) { expect(others).toHaveLength(2); expect(maybeSame(others[0], others)).toEqual([]); }
   });
 });
 

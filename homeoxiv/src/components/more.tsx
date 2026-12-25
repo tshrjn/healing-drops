@@ -1,4 +1,5 @@
 "use client";
+import { CircleHelp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 /** The rest of a list, and the button that shows it. The button comes last, so an open list reads as one. */
@@ -9,10 +10,19 @@ export function More({ label, about, lines, children }: { label: string; /** Wha
 
 /** One line with the first of a list, and a button that opens the whole list in its place. The lines stand close together, so each takes its room for a finger from the side away from the other. */
 export function FirstOf({ first, more, about, low, children }: { first: React.ReactNode; /** How many are not on the line. */ more: number; about: string; /** The lower of two such lines. */ low?: boolean; children: React.ReactNode }) {
-  const [open, setOpen] = useState(false), room = low ? "relative pt-0.5 pb-5.5 -mb-5.5" : "pt-5 pb-0.5 -mt-5";
+  const [open, setOpen] = useState(false), room = low ? "relative pt-0.5 pb-5.5 -mb-5.5" : "pt-5 pb-0.5 -mt-5", names = low && !open ? "break-words" : "truncate";
   return <div className={low ? "text-sm text-soft" : ""}>
-    <p className="flex items-baseline gap-2"><span className={`min-w-0 truncate ${room}`}>{open ? <strong className="font-semibold">{about[0].toUpperCase() + about.slice(1)}</strong> : first}</span>{more > 0 && <button type="button" className={`link relative shrink-0 pr-3 ${room}`} aria-expanded={open} aria-label={open ? undefined : `${more} more ${about}`} onClick={() => setOpen(!open)}>{open ? "Show fewer" : `+${more}`}</button>}</p>
+    <p className="flex items-baseline gap-2"><span className={`min-w-0 ${names} ${room}`}>{open ? <strong className="font-semibold">{about[0].toUpperCase() + about.slice(1)}</strong> : first}</span>{more > 0 && <button type="button" className={`link relative min-w-11 shrink-0 pr-3 text-left ${room}`} aria-expanded={open} aria-label={open ? undefined : `${more} more ${about}`} onClick={() => setOpen(!open)}>{open ? "Show fewer" : `+${more}`}</button>}</p>
     <div hidden={!open}>{children}</div>
+  </div>;
+}
+
+/** A row of labels, and a button that says what each of them means. */
+export function Explained({ notes, className = "", children }: { notes: [label: string, note: string][]; className?: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return <div className={className}>
+    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">{children}<button type="button" className="quiet -my-1.5 px-1.5 pointer-coarse:-my-2 pointer-coarse:min-w-11 pointer-coarse:justify-center" aria-expanded={open} aria-label="What these labels mean" title="What these labels mean" onClick={() => setOpen(!open)}><CircleHelp size={16} aria-hidden /></button></div>
+    <dl hidden={!open} className="mt-2 max-w-[60ch] space-y-1.5 rounded-lg bg-sunk px-4 py-3 text-sm">{notes.map(([label, note]) => <div key={label}><dt className="inline font-semibold">{label}: </dt><dd className="inline text-soft">{note}</dd></div>)}</dl>
   </div>;
 }
 

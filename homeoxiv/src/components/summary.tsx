@@ -46,7 +46,7 @@ function checkedBy(p: Paper, s: Summary): string {
   return !s.check ? "AI-generated." : n ? `AI-generated. A second AI model compared it with the ${sourceName(p)} and left ${n === 1 ? "one point" : `${n} points`} open, shown above.` : `AI-generated, checked against the ${sourceName(p)} by a second AI model.`;
 }
 
-export function SummaryBlock({ paper: p, red }: { paper: Paper; /** Where nothing above it says so already. */ red?: boolean }) {
+export function SummaryBlock({ paper: p, red }: { paper: Paper; /** Where nothing above it says so already, but on a phone. */ red?: boolean }) {
   const s = p.summary;
   return (
     <section id="summary" aria-labelledby="summary-title" className="@container rounded-xl border border-rule bg-card px-4 py-3 @md:p-6">
@@ -54,7 +54,7 @@ export function SummaryBlock({ paper: p, red }: { paper: Paper; /** Where nothin
         <h2 id="summary-title" className="font-display text-lg font-semibold @md:text-xl">{s ? "Summary" : "At a glance"}</h2>
         <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-note @md:gap-x-2">{s && <><span className="chip">AI-generated</span><span className="chip">{s.basis === "full-text" ? "From the full paper" : "From the abstract only"}</span></>}</p>
       </div>
-      <p className="mb-3 text-sm text-soft"><strong className={`font-semibold ${red ? "text-warn" : "text-ink"}`}>Not medical advice.</strong> {ADVICE}</p>
+      <p className="mb-3 text-sm text-soft"><strong className={`font-semibold ${red ? "text-warn max-sm:hidden" : "text-ink"}`}>Not medical advice. </strong>{ADVICE}</p>
       {s ? <div className="space-y-4">
         <Quotable anchor="summary" className="space-y-4"><p className="font-read text-lg leading-normal @md:text-xl @md:leading-normal">{s.tldr}</p><Facts paper={p} /></Quotable>
         <Makers paper={p} />

@@ -43,7 +43,25 @@ function contract(name: string, make: () => Promise<Catalog>) {
       expect(await ids({ sort: "new", institution: "beta-hospital" })).toEqual(["9001", "9003", "9004"]);
       expect(await ids({ sort: "starred" })).toEqual([]);
       expect(await ids({ sort: "trending" })).toEqual([]);
+      expect(await ids({ sort: "discussed" })).toEqual([]);
       expect(await ids({ sort: "new", outcome: "no-difference" })).toEqual(["9004"]); // 9002 only mentions homeopathy
+    });
+    it("filters by journal, under its short name, and by whether a remedy company is named", async () => {
+      const rest = ["9001", "9002", "9003", "9005", "9004"];
+      expect(await c.journals()).toEqual([{ name: "Fixture Journal", n: 5 }, { name: "Second Journal", n: 1 }]);
+      expect([await ids({ sort: "new", journal: "Second Journal" }), await ids({ sort: "new", journal: "Fixture Journal" }), await ids({ sort: "new", journal: "Second" }), await ids({ sort: "new", journal: "%" })]).toEqual([["9006"], rest, [], []]);
+      expect([await ids({ sort: "new", company: "yes" }), await ids({ sort: "new", company: "no" })]).toEqual([["9006"], rest]);
+      const all = await c.facets({ sort: "new" }), chosen = await c.facets({ sort: "new", journal: "Second Journal", company: "yes" });
+      expect([all.journal, all.company]).toEqual([[{ id: "Fixture Journal", name: "Fixture Journal", n: 5 }, { id: "Second Journal", name: "Second Journal", n: 1 }], { yes: 1, no: 5 }]);
+      expect(chosen.company).toEqual({ yes: 1, no: 0 }); // the other choice stays on offer, within the journal
+      expect(chosen.journal).toEqual([{ id: "Second Journal", name: "Second Journal", n: 1 }]);
+    });
+    it("lists the papers behind a number beside a name: those of two people, of two places, and of a person at a place", async () => {
+      for (const [kind, id, list] of [["author", "0000-0000-0000-0001", (x: string) => ids({ sort: "new", author: "0000-0000-0000-0001", with: x })], ["institution", "alpha-university", (x: string) => ids({ sort: "new", institution: "alpha-university", partner: x })]] as const)
+        for (const p of await c.partners(kind, id, 9)) expect(await list(p.id), p.id).toHaveLength(p.shared);
+      for (const place of ["beta-hospital", "alpha-university"]) for (const a of await c.authorsAt(place, 9)) expect(await ids({ sort: "new", institution: place, by: a.id }), `${place} ${a.id}`).toHaveLength(a.n);
+      expect(await ids({ sort: "new", institution: "beta-hospital", by: "0000-0000-0000-0001" })).toEqual([]); // on a paper of the hospital, with the address of the university
+      expect([await ids({ sort: "new", author: "0000-0000-0000-0001", with: "x" }), await ids({ sort: "new", institution: "alpha-university", partner: "'" })]).toEqual([[], []]);
     });
     it("can leave out papers that only mention homeopathy, whatever they found", async () => {
       expect(await ids({ sort: "new", about: true })).toEqual(["9001", "9005", "9006", "9004"]); // title, keyword, subject heading
@@ -201,6 +219,8 @@ function contract(name: string, make: () => Promise<Catalog>) {
         for (const [k, n] of Object.entries(f.topic)) expect(await total({ ...base, topic: [k] }), `${saw} ${k}`).toBe(n);
         for (const [k, n] of Object.entries(f.outcome)) expect(await total({ ...base, outcome: k as "mixed" }), `${saw} ${k}`).toBe(n);
         for (const i of f.institution) expect(await total({ ...base, institution: i.id }), `${saw} ${i.id}`).toBe(i.n);
+        for (const j of f.journal) expect(await total({ ...base, journal: j.name }), `${saw} ${j.name}`).toBe(j.n);
+        for (const k of ["yes", "no"] as const) expect(await total({ ...base, company: k }), `${saw} company ${k}`).toBe(f.company[k]);
         for (const k of ["openAccess", "pdf", "figures", "fullText"] as const) expect(await total({ ...base, [k]: true }), `${saw} ${k}`).toBe(f[k]);
         expect((await c.list({ ...base, about: false, pageSize: 50 })).items.filter((p) => !p.aboutHomeopathy).length, `${saw} mentions`).toBe(f.mentions);
         const years = await c.years({ ...base, from: 2024 });

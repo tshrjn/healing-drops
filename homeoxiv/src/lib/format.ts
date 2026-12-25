@@ -14,6 +14,10 @@ export const shortJournal = (name: string) => name.replace(/\s*\(.*$/, "").repla
 export const param = (s: string) => { try { const v = decodeURIComponent(s); return v.includes("\0") ? "" : v; } catch { return ""; } };
 export const paperHref = (id: string) => `/paper/${encodeURIComponent(id)}`;
 export const doiHref = (doi: string) => `https://doi.org/${doi}`;
+/** How Europe PMC names a paper: its source and its number there. */
+export const inEuropePmc = (p: { pmid: string | null; sourceUrl: string }): [source: string, id: string] | null => { const [, source, id] = p.sourceUrl.match(/europepmc\.org\/article\/([A-Z]{3})\/(\w+)$/) ?? []; return p.pmid ? ["MED", p.pmid] : source ? [source, id] : null; };
+/** The papers that cite this one, in Europe PMC. */
+export const citedByHref = (p: { pmid: string | null; sourceUrl: string }) => { const at = inEuropePmc(p); return at && `https://europepmc.org/search?query=${encodeURIComponent(`CITES:${at[1]}_${at[0]}`)}`; };
 /** Opens the page of the discussion that holds this comment, and scrolls to it. */
 export const commentHref = (paperId: string, id: string) => `${paperHref(paperId)}?comment=${id}#c-${id}`;
 export const authorHref = (id: string) => `/author/${encodeURIComponent(id)}`;

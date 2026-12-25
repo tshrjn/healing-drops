@@ -238,6 +238,11 @@ export async function thread(db: Db, paperId: string, viewerId: string | null, a
   return { items, count, page, pages, order: by };
 }
 
+/** The papers with the newest comments. As in the lists of popular papers, an account younger than a day does not bring one here. */
+export const recentDiscussions = (db: Db, limit: number) => db.select({ id: papers.id, comments: papers.commentCount, latest: sql<Date>`max(${comments.createdAt})`.mapWith(comments.createdAt) })
+  .from(comments).innerJoin(papers, eq(papers.id, comments.paperId)).innerJoin(sql`users u`, sql`u.id = ${comments.userId}`)
+  .where(and(isNull(comments.deletedAt), isNull(comments.hiddenAt), eq(papers.listed, true), settled)).groupBy(papers.id, papers.commentCount).orderBy(desc(sql`max(${comments.createdAt})`)).limit(limit);
+
 /** Where readers commented in the PDF, on every page of the discussion. */
 export async function pdfMarks(db: Db, paperId: string): Promise<PdfMark[]> {
   const rows = await db.select({ id: comments.id, page: comments.page, quote: comments.quote }).from(comments)

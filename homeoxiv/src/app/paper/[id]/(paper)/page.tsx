@@ -14,7 +14,7 @@ import { Figures } from "@/components/figures";
 import { FollowSheet } from "@/components/follow";
 import { NO_THREAD, threadAt } from "@/lib/params";
 import { AloneChip, CaveatChips, Notices, PaperLine, ResultChip, SampleChip } from "@/components/paper-card";
-import { FirstOf } from "@/components/more";
+import { Explained, FirstOf } from "@/components/more";
 import { Notes, ReadingTools } from "@/components/notes";
 import { followState } from "@/components/people";
 import { QuotingProvider } from "@/components/quoting";
@@ -22,6 +22,7 @@ import { SectionBar, type Section } from "@/components/section-bar";
 import { SummaryBlock } from "@/components/summary";
 import { description as describe } from "@/lib/blurb";
 import { catalog } from "@/lib/catalog";
+import { textForms } from "@/lib/cite";
 import { CHAT_DAILY_LIMIT, chatEnabled } from "@/lib/env";
 import { figuresOf } from "@/lib/figures";
 import { canUseAccounts, isAway, liveDb } from "@/lib/live";
@@ -30,6 +31,7 @@ import { notesOn } from "@/lib/notes";
 import { shareTags } from "@/lib/share-tags";
 import { activityOf, NO_ACTIVITY, thread } from "@/lib/social";
 import { peopleIn } from "@/lib/sample";
+import { labelNotes } from "@/lib/labels";
 import { caveatsOf, isPlain, noComparison, resultOf, studyLabel, underRetraction } from "@/lib/taxonomy";
 import { getViewer } from "@/lib/viewer";
 
@@ -60,7 +62,7 @@ export default async function PaperPage({ params, searchParams }: Props) {
   const named = (p.authors[0]?.name.length ?? 0) + (p.authors[1]?.name.length ?? 0) <= 32 ? 2 : 1;
   const figures = figuresOf(p), followed = <FollowSheet authors={p.authors.map(({ id, name }) => ({ id, name }))} places={p.institutions.map(({ id, name }) => ({ id, name }))} mine={mine} signedIn={!!me} />;
   const outside = <a href={p.fullTextUrl ?? source} className={p.pdfUrl || p.isRetracted ? "quiet min-h-9 text-soft" : "btn btn-main"}><ExternalLink size={15} aria-hidden />{p.fullTextUrl ? "Free full text" : "View at source"}</a>;
-  const sections: Section[] = [{ id: "summary", label: p.summary ? "Summary" : "At a glance" }, { id: "abstract", label: "Abstract", right: true, beside: true }, ...(figures.length ? [{ id: "figure", label: figures.length > 1 ? "Figures" : "Figure", right: true }] : []), ...(me ? [{ id: "notes", label: notes.length ? `Your notes ${num(notes.length)}` : "Your notes" }] : []), { id: "discussion", label: discussion.count ? `Discussion ${num(discussion.count)}` : "Discussion" }, ...(related.length ? [{ id: "related", label: "Related", right: true }] : [])];
+  const sections: Section[] = [{ id: "summary", label: p.summary ? "Summary" : "At a glance" }, { id: "abstract", label: "Abstract", beside: true }, ...(figures.length ? [{ id: "figure", label: figures.length > 1 ? "Figures" : "Figure" }] : []), ...(me ? [{ id: "notes", label: notes.length ? `Your notes ${num(notes.length)}` : "Your notes" }] : []), { id: "discussion", label: discussion.count ? `Discussion ${num(discussion.count)}` : "Discussion" }, ...(related.length ? [{ id: "related", label: "Related" }] : [])];
   return (
     <QuotingProvider>
       <article data-paper-page={p.id}>
@@ -69,7 +71,7 @@ export default async function PaperPage({ params, searchParams }: Props) {
           {p.retractedTrial && report && <p role="note" className="mb-5 rounded-xl border border-warn bg-warn-soft px-4 py-3"><strong className="text-warn">Another report of this trial was retracted.</strong> {p.retractedTrial.number ? `Both belong to the trial registered as ${p.retractedTrial.number}.` : "Both have the same title and authors."} Read <Link className="link" href={paperHref(report.id)}>{report.isRetracted ? "the retracted report and its notice" : "the retraction notice"}</Link> before you rely on this one.</p>}
           <p className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted sm:mb-1.5"><span className="max-w-full truncate" title={p.journal}><time dateTime={p.publishedAt}>{day(p.publishedAt)}</time>, {p.journal}</span><Notices paper={{ ...p, retractedTrial: null }} /></p>
           <h1 className={`max-w-[34ch] font-display ${p.title.length > LONG_TITLE ? "text-xl" : "text-2xl"} leading-[1.22] font-semibold sm:max-w-[46ch] sm:text-3xl ${p.isRetracted ? "text-muted" : ""}`}>{p.title}</h1>
-          <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm sm:mt-3"><StudyTag large type={p.studyType} label={studyLabel(p.studyType, alone)} plain={isPlain({ ...p, alone, caveats })} />{alone && <AloneChip />}<CaveatChips caveats={caveats} /><ResultChip result={resultOf(p)} /><SampleChip n={people?.n} analysed={people?.analysed} /></p>
+          <Explained className="mt-2 sm:mt-3" notes={labelNotes(p)}><StudyTag large type={p.studyType} label={studyLabel(p.studyType, alone)} plain={isPlain({ ...p, alone, caveats })} />{alone && <AloneChip />}<CaveatChips caveats={caveats} /><ResultChip result={resultOf(p)} /><SampleChip n={people?.n} analysed={people?.analysed} /></Explained>
           {/* A phone has one line for the authors and one for the institutions. Each opens into its list. */}
           <div className="mt-2 sm:hidden">
             {p.authors.length > 0 && <FirstOf about="authors" more={p.authors.length - named} first={p.authors.slice(0, named).map((a, i) => <span key={a.id}>{i > 0 && ", "}<Link href={authorHref(a.id)} className="name py-5">{a.name}</Link></span>)}><p className="leading-11"><Authors paper={p} first={p.authors.length} /></p></FirstOf>}
@@ -86,8 +88,8 @@ export default async function PaperPage({ params, searchParams }: Props) {
             {(p.pdfUrl || p.isRetracted) && outside}
             <PaperActions bibtex="max-sm:hidden" paper={p} activity={readers} signedIn={!!me} />
           </div>
-          {/* That this is not medical advice stands in the first card below, with what follows from it. */}
-          <Publisher only className="mt-3" />
+          {/* That this is not medical advice stands in the first card below, with what follows from it, and on a phone here, because that card can be off the first screen. */}
+          <Publisher only brief className="mt-3" />
         </header>
         <SectionBar sections={sections} />
         {/* Two columns that run on past each other. On a phone they become one, with the details of the record last. */}
@@ -107,7 +109,7 @@ export default async function PaperPage({ params, searchParams }: Props) {
           </div>
         </div>
       </article>
-      {open && <ReadingTools paperId={p.id} notes={notes} signedIn={!!me} />}
+      <ReadingTools paperId={p.id} notes={notes} signedIn={!!me} open={open} texts={textForms(p)} />
     </QuotingProvider>
   );
 }

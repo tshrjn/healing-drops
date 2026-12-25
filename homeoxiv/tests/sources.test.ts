@@ -143,7 +143,7 @@ case "$*" in *compare*) cat "$SAYS/others";; *"-X POST"*) [ ! -e "$SAYS/refuse" 
     writeFileSync(`${d}/work/homeoxiv/data/papers.ndjson`, "old\n");
     sh("git checkout -q -B main && git add . && git commit -qm first && git push -q origin main");
     const run = (papers: string, title = "Sources: 1 NEW RETRACTION") => {
-      for (const [f, t] of Object.entries({ "papers.ndjson": papers, "sources.json": "{}\n", "title.txt": `${title}\n`, "body.md": "Body\n" })) writeFileSync(`${d}/from/${f}`, t);
+      for (const [f, t] of Object.entries({ "papers.ndjson": papers, "sources.json": "{}\n", "references.tsv": "", "title.txt": `${title}\n`, "body.md": "Body\n" })) writeFileSync(`${d}/from/${f}`, t);
       writeFileSync(`${d}/log`, ""); sh("git checkout -q main");
       const r = spawnSync("homeoxiv/scripts/sources-pr.sh", [`${d}/from`], { cwd: `${d}/work`, env, encoding: "utf8" });
       return { status: r.status, out: r.stdout, asked: readFileSync(`${d}/log`, "utf8") };
@@ -175,7 +175,7 @@ case "$*" in *compare*) cat "$SAYS/others";; *"-X POST"*) [ ! -e "$SAYS/refuse" 
     writeFileSync(`${d}/says/refuse`, "");
     const r = run("new\n");
     expect(r.status).toBe(1); expect(r.out).toContain("Allow GitHub Actions to create and approve pull requests");
-    sh("git checkout -q main && printf '{}\\n' > homeoxiv/data/sources.json && git add . && git commit -qm second && git push -q origin main");
+    sh("git checkout -q main && printf '{}\\n' > homeoxiv/data/sources.json && touch homeoxiv/data/references.tsv && git add . && git commit -qm second && git push -q origin main");
     const none = run("old\n");
     expect([none.status, none.out]).toEqual([0, "Nothing has changed.\n"]);
   });

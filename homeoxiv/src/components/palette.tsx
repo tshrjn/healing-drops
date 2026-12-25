@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { begins, terms, words as spaced } from "@/lib/find";
 import { copyText } from "@/lib/copy";
 import { paperHref } from "@/lib/format";
-import { switchTheme, typing } from "./client";
+import { say, switchTheme, typing } from "./client";
 import { startComment } from "./quoting";
 import { GroupName, Kbd, OPTION, recent, searchHref, Suggested, useCtrl, useGo, useSuggestions } from "./search";
 
@@ -17,7 +17,7 @@ const press = (find: string, paper: HTMLElement) => {
 };
 /** What the keys copy of a paper. */
 const COPIES = [["y", "Copy link", (path: string) => location.origin + path, "Link copied"], ["b", "Copy BibTeX", (path: string) => () => fetch(`${path}/cite?as=bib`).then((r) => (r.ok ? r.text() : Promise.reject())), "BibTeX copied"]] as const;
-const copyOf = async ([, , text, done]: (typeof COPIES)[number], paper: HTMLElement) => { const t = text(paperHref(paper.dataset.paper ?? paper.dataset.paperPage!)); dispatchEvent(new CustomEvent("say", { detail: await copyText(t) ? done : "That did not work. Your browser may have blocked copying." })); };
+const copyOf = async ([, , text, done]: (typeof COPIES)[number], paper: HTMLElement) => { const t = text(paperHref(paper.dataset.paper ?? paper.dataset.paperPage!)); say(await copyText(t) ? done : "That did not work. Your browser may have blocked copying."); };
 /** Who wrote the paper, where, and on what, as the page links to them. `most` is how many of each stand in the list before anything is typed. */
 const NAMES = [{ path: "/author/", kind: "Author", most: 3 }, { path: "/institution/", kind: "Institution", most: 2 }, { path: "/topic/", kind: "Topic", most: 2 }];
 const namesOf = (paper: HTMLElement) => NAMES.flatMap(({ path, kind, most }) => {
@@ -57,12 +57,13 @@ export function Shortcuts() {
   const [said, setSaid] = useState("");
   useEffect(() => {
     let wait: ReturnType<typeof setTimeout>;
-    const say = (e: Event) => { clearTimeout(wait); setSaid((e as CustomEvent<string>).detail); wait = setTimeout(() => setSaid(""), 2500); };
-    addEventListener("say", say);
-    return () => { clearTimeout(wait); removeEventListener("say", say); };
+    // Long enough to be read.
+    const show = (e: Event) => { const text = (e as CustomEvent<string>).detail; clearTimeout(wait); setSaid(text); wait = setTimeout(() => setSaid(""), Math.max(2500, text.length * 90)); };
+    addEventListener("say", show);
+    return () => { clearTimeout(wait); removeEventListener("say", show); };
   }, []);
   return <>
-    <span role="status" className={said ? "fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-ink px-4 py-2 text-sm font-semibold text-paper lg:bottom-6" : "sr-only"}>{said}</span>
+    <span role="status" className={said ? "fixed bottom-20 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-lg bg-ink px-4 py-2 text-sm font-semibold text-paper lg:bottom-6" : "sr-only"}>{said}</span>
     <button type="button" data-keys className="link hidden lg:inline" onClick={() => dialog.current?.showModal()}>Keyboard shortcuts</button>
     <dialog ref={dialog} aria-labelledby="keys" onClick={(e) => { if (e.target === dialog.current) dialog.current.close(); }} className="m-auto w-[min(26rem,92vw)] rounded-2xl border border-rule bg-card p-6 text-ink backdrop:bg-black/50">
       <h2 id="keys" className="font-display text-xl font-semibold">Keyboard shortcuts</h2>

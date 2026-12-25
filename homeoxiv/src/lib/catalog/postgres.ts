@@ -26,7 +26,7 @@ const escape = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 /** Every word of the query has to begin a word of the name. */
 const named = (col: typeof authors.search | typeof institutions.search, q?: string) => (q?.trim() ? and(...(wordsOf(q).length ? wordsOf(q).map((w) => like(col, `% ${escape(w)}%`)) : [sql`false`])) : undefined);
 
-/** Accounts younger than a day are left out of both lists of popular papers, so new ones cannot be made to push a paper up. Suspended ones are too. */
+/** Accounts younger than a day are left out of the lists of popular papers, so new ones cannot be made to push a paper up. Suspended ones are too. */
 export const settled = sql`u.created_at < now() - make_interval(hours => ${TRENDING.accountHours}::int) and u.suspended_at is null`;
 /** Who did what in the last 30 days. */
 const recent = sql`(select e.paper_id, e.user_id, max(e.created_at) as at from (
@@ -34,6 +34,11 @@ const recent = sql`(select e.paper_id, e.user_id, max(e.created_at) as at from (
   ) e join users u on u.id = e.user_id where e.created_at > now() - make_interval(days => ${TRENDING.windowDays}::int) and ${settled} group by 1, 2)`;
 const activity = sql`(select sum(exp(-extract(epoch from now() - a.at) / 86400 / ${TRENDING.decayDays}::float)) from ${recent} a where a.paper_id = ${papers}.id)`;
 
+/** Different readers, so that one who writes much does not push a paper up alone. */
+const readersWhoWrote = sql`(select count(distinct c.user_id) from comments c join users u on u.id = c.user_id where c.paper_id = ${papers}.id and c.deleted_at is null and c.hidden_at is null and ${settled})`;
+/** The same as `shortJournal`. */
+const printed = sql`coalesce(${papers.card}->>'journal', ${papers.data}->>'journal')`, journal = sql`coalesce(nullif(regexp_replace(regexp_replace(${printed}, ${"\\s*\\(.*$"}, ''), ${"\\s*[:=]\\s.*$"}, ''), ''), ${printed})`;
+const maker = sql`coalesce((${papers.card}->>'company')::boolean, false)`;
 const starsThatCount = sql`(select count(*) from stars s join users u on u.id = s.user_id where s.paper_id = ${papers}.id and ${settled})`;
 
 /** The words of a search, where the last one may still be half typed. Quotes, "or" and a minus sign work as in other search engines. */
@@ -91,6 +96,11 @@ export function postgresCatalog(db: Db): Catalog {
       about: q.about ? or(about, byNumber) : undefined,
       author: q.author ? arrayContains(papers.authorIds, [q.author]) : undefined,
       institution: q.institution ? arrayContains(papers.institutionIds, [q.institution]) : undefined,
+      journal: q.journal ? sql`${journal} = ${q.journal}` : undefined,
+      company: q.company ? (q.company === "yes" ? maker : sql`not ${maker}`) : undefined,
+      with: q.with ? arrayContains(papers.authorIds, [q.with]) : undefined,
+      partner: q.partner ? arrayContains(papers.institutionIds, [q.partner]) : undefined,
+      by: q.by ? and(arrayContains(papers.authorIds, [q.by]), q.institution ? sql`${papers.data}->'authors' @> ${JSON.stringify([{ id: q.by, institutionIds: [q.institution] }])}::jsonb` : undefined) : undefined,
       outcome: q.outcome ? eq(papers.reportedResult, q.outcome) : undefined,
       openAccess: q.openAccess ? eq(papers.isOpenAccess, true) : undefined,
       pdf: q.pdf ? readable : undefined,
@@ -100,7 +110,7 @@ export function postgresCatalog(db: Db): Catalog {
       years: and(q.from ? gte(papers.publishedAt, `${q.from}-01-01`) : undefined, q.to ? lte(papers.publishedAt, `${q.to}-12-31`) : undefined),
       stands: q.sound || POPULAR.includes(q.sort) ? stands : undefined,
       sound: q.sound ? sql`(${papers.studyType} <> 'case-report' and coalesce((${papers.card}->>'alone')::boolean, false) = false)` : undefined,
-      sort: q.sort === "starred" ? and(gt(papers.starCount, 0), sql`${starsThatCount} > 0`) : q.sort === "trending" ? sql`${papers.id} in (select paper_id from ${recent} r)` : undefined,
+      sort: q.sort === "starred" ? and(gt(papers.starCount, 0), sql`${starsThatCount} > 0`) : q.sort === "discussed" ? and(gt(papers.commentCount, 0), sql`${readersWhoWrote} > 0`) : q.sort === "trending" ? sql`${papers.id} in (select paper_id from ${recent} r)` : undefined,
       words: near ? undefined : any,
       follows: follows && (follows.length ? or(...follows) : sql`false`),
     };
@@ -116,7 +126,7 @@ export function postgresCatalog(db: Db): Catalog {
   /** What a list holds and in which order, for its cards and for its references. */
   const ordered = async (q: ListQuery) => {
     const { where, match, last } = await conditions(q), size = q.pageSize ?? PAGE_SIZE, best = q.sort === "relevance" ? match : null;
-    const lead = q.sort === "trending" ? [desc(activity)] : q.sort === "cited" ? [desc(papers.citedBy)] : q.sort === "starred" ? [desc(starsThatCount)] : best ?? [];
+    const lead = q.sort === "trending" ? [desc(activity)] : q.sort === "cited" ? [desc(papers.citedBy)] : q.sort === "starred" ? [desc(starsThatCount)] : q.sort === "discussed" ? [desc(readersWhoWrote), desc(papers.commentCount)] : best ?? [];
     return { where, last, best, order: [...lead, desc(papers.publishedAt), asc(papers.id)], size, from: ((q.page ?? 1) - 1) * size };
   };
 
@@ -164,6 +174,8 @@ export function postgresCatalog(db: Db): Catalog {
         each("outcome", sql`${papers.reportedResult}`, all, others("outcome", isNotNull(papers.reportedResult))),
         each("topic", sql`t`, sql`${papers}, unnest(${papers.topics}) t`, others("topic"), q.topic?.length ? inArray(sql`t`, q.topic) : undefined),
         each("institution", sql`i`, sql`${papers}, unnest(${papers.institutionIds}) i`, others("institution")),
+        each("journal", journal, all, others("journal")),
+        each("company", sql`case when ${maker} then 'yes' else 'no' end`, all, others("company")),
         each("openAccess", sql`'1'`, all, others("openAccess", eq(papers.isOpenAccess, true))),
         each("pdf", sql`'1'`, all, others("pdf", readable)),
         each("figures", sql`'1'`, all, others("figures", pictured)),
@@ -172,9 +184,9 @@ export function postgresCatalog(db: Db): Catalog {
         each("mentions", sql`case when ${papers.aboutHomeopathy} then '0' else '1' end`, all, others("about"), sql`true`),
       ], sql` union all `)}`);
       const of = (kind: keyof Facets) => Object.fromEntries(rows.filter((r) => r.kind === kind).map((r) => [r.key, r.n]));
-      const places = rows.filter((r) => r.kind === "institution").sort((a, b) => b.n - a.n || a.key.localeCompare(b.key)).slice(0, 40);
+      const most = (kind: keyof Facets) => rows.filter((r) => r.kind === kind).sort((a, b) => b.n - a.n || a.key.localeCompare(b.key)).slice(0, 40), places = most("institution"), made = of("company");
       const names = new Map(places.length ? (await db.select({ id: institutions.id, name: institutions.name }).from(institutions).where(inArray(institutions.id, places.map((p) => p.key)))).map((i) => [i.id, i.name]) : []);
-      return { study: of("study"), outcome: of("outcome"), topic: of("topic"), openAccess: of("openAccess")["1"] ?? 0, pdf: of("pdf")["1"] ?? 0, figures: of("figures")["1"] ?? 0, fullText: of("fullText")["1"] ?? 0, mentions: of("mentions")["1"] ?? 0, institution: places.map((p) => ({ id: p.key, name: names.get(p.key) ?? p.key, n: p.n })) };
+      return { study: of("study"), outcome: of("outcome"), topic: of("topic"), openAccess: of("openAccess")["1"] ?? 0, pdf: of("pdf")["1"] ?? 0, figures: of("figures")["1"] ?? 0, fullText: of("fullText")["1"] ?? 0, mentions: of("mentions")["1"] ?? 0, institution: places.map((p) => ({ id: p.key, name: names.get(p.key) ?? p.key, n: p.n })), journal: most("journal").map((j) => ({ id: j.key, name: j.key, n: j.n })), company: { yes: made.yes ?? 0, no: made.no ?? 0 } };
     },
     discussed: async (q) => (await db.select({ n: count() }).from(papers).where((await conditions(q)).where("discussed", gt(papers.commentCount, 0))))[0].n,
     get: async (id) => { const [r] = await db.select({ data: papers.data }).from(papers).where(and(listed, at("paper", papers.id, id))); return r ? withheld(r.data) : null; },
@@ -207,6 +219,7 @@ export function postgresCatalog(db: Db): Catalog {
     authorsAt: async (id, limit) => (await db.execute<{ id: string; name: string; n: number }>(sql`
       select a.id, a.name, count(distinct p.id)::int as n from ${papers} p, jsonb_array_elements(p.data->'authors') x join ${authors} a on a.id = x->>'id'
       where p.listed and p.institution_ids @> array[${id}]::text[] and x->'institutionIds' ? ${id} group by a.id, a.name order by 3 desc, a.name, a.id limit ${limit}`)).rows,
+    journals: async () => (await db.execute<{ name: string; n: number }>(sql`select ${journal} as name, count(*)::int as n from ${papers} where ${listed} group by 1`)).rows.sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)),
     countries: async () => (await db.select({ name: institutions.country, n: count() }).from(institutions).where(isNotNull(institutions.country)).groupBy(institutions.country)).map((c) => ({ name: c.name!, n: c.n })).sort((a, b) => a.name.localeCompare(b.name)),
     years: async (q) => {
       const year = sql<string>`extract(year from ${papers.publishedAt})::text`, { where } = await conditions(q);

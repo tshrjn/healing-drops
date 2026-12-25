@@ -1,15 +1,18 @@
 "use client";
-import { Highlighter, MessageSquareQuote, NotebookPen, Pencil, Trash2 } from "lucide-react";
+import { Check, Highlighter, MessageSquareQuote, NotebookPen, Pencil, Quote, Trash2 } from "lucide-react";
 import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { addNote, deleteNote, editNote, type Result } from "@/lib/act";
+import { AS_TEXT, quotation, type TextForms } from "@/lib/cite";
+import { copyText } from "@/lib/copy";
 import { day, num, paperHref } from "@/lib/format";
 import type { Note } from "@/lib/notes";
 import type { Anchor } from "@/lib/quotes";
 import { pending, signInHref, useBusy } from "./client";
 import { noteRemoved, noteSaved, useOwnNotes } from "./own-notes";
 import { findQuote, nthOf, openPanel, partsOf, showQuote, startComment, useQuoting } from "./quoting";
+import { lastForm } from "./share";
 
 const offline = (): Result => ({ ok: false, error: "No connection. Nothing was saved, so try again." });
 const said = (r: Result & { ok: false }) => (r.signIn ? "You have been signed out. Copy your note, sign in, and save it again." : r.error);
@@ -44,14 +47,21 @@ function Remove({ n, done }: { n: Note; done: () => void }) {
   return <button type="button" className="quiet" disabled={busy} onClick={() => (n.note ? setAsk(true) : go())}><Trash2 size={14} aria-hidden />{n.note ? "Delete" : "Remove"}</button>;
 }
 
-type Picked = { anchor: Anchor; quote: string; page: number | null; nth: number; /** False for a PDF selection that runs over two pages. */ whole: boolean };
+type Picked = { anchor: Anchor; quote: string; page: number | null; /** The page it ends on. */ to: number | null; nth: number; /** False for a PDF selection that runs over two pages. */ whole: boolean };
 type View = { x: number; top: number; bottom: number } & ({ show: "tools"; t: Picked; error?: string } | { show: "note"; n: Note; fresh?: boolean; edit?: boolean });
+
+/** The words with where they stand and the reference, in the form of reference that this reader used last. */
+function CopyQuote({ t, texts }: { t: Picked; texts: TextForms }) {
+  const [state, setState] = useState<"idle" | "done" | "failed">("idle");
+  const copy = async () => { const last = lastForm(), form = AS_TEXT.find((k) => k === last) ?? "apa"; setState(await copyText(quotation(t.quote, t, texts[form])) ? "done" : "failed"); };
+  return <button type="button" className="btn" onClick={copy}>{state === "done" ? <Check size={16} aria-hidden /> : <Quote size={16} aria-hidden />}<span aria-live="polite">{state === "done" ? "Copied" : state === "failed" ? "Copying was blocked" : "Copy with citation"}</span></button>;
+}
 
 /**
  * The box beside a selection, and beside a highlight that was clicked. One per page. Listening to selectionchange also covers
  * keyboards and touch.
  */
-export function ReadingTools({ paperId, notes: listed, signedIn }: { paperId: string; notes: Note[]; signedIn: boolean }) {
+export function ReadingTools({ paperId, notes: listed, signedIn, open, texts }: { paperId: string; notes: Note[]; signedIn: boolean; /** Comments and highlights can be written. */ open: boolean; /** The reference, for a quotation. */ texts: TextForms }) {
   const { setTarget } = useQuoting(), router = useRouter(), notes = useOwnNotes(listed, paperId);
   const [view, setView] = useState<View | null>(null), [busy, start] = useBusy(), [, resized] = useState(0);
   const box = useRef<HTMLDivElement>(null), dirty = useRef(false), tools = useRef(false), key = `highlight:${paperId}`;
@@ -60,7 +70,7 @@ export function ReadingTools({ paperId, notes: listed, signedIn }: { paperId: st
   const highlight = (t: Picked, at: { x: number; top: number; bottom: number }) => start(async () => {
     const r = await addNote({ paperId, anchor: t.anchor, quote: t.quote, page: t.page, nth: t.nth }).catch(offline);
     if (!r.ok) {
-      if (r.signIn) { pending.put(key, JSON.stringify(t)); router.push(signInHref()); } else setView({ ...at, show: "tools", t, error: r.error });
+      if (r.signIn) router.push(signInHref("", pending.put(key, JSON.stringify(t)))); else setView({ ...at, show: "tools", t, error: r.error });
       return;
     }
     const n: Note = { id: r.id!, paperId, anchor: t.anchor as Note["anchor"], quote: t.quote, page: t.page, nth: t.nth, note: "", createdAt: new Date().toISOString(), current: true };
@@ -103,7 +113,7 @@ export function ReadingTools({ paperId, notes: listed, signedIn }: { paperId: st
       const anchor = el.dataset.anchor as Anchor, page = from!.closest<HTMLElement>("[data-page]"), r = range.getBoundingClientRect();
       if (r.bottom < 0 || r.top > innerHeight) return; // scrolled out of sight
       const parts = anchor === "pdf" ? [page?.querySelector(".textLayer") ?? el] : partsOf(anchor);
-      setView({ x: r.left + r.width / 2, top: r.top, bottom: r.bottom, show: "tools", t: { anchor, quote, page: Number(page?.dataset.page) || null, nth: nthOf(parts, quote, range), whole: !!findQuote(parts, quote) } });
+      setView({ x: r.left + r.width / 2, top: r.top, bottom: r.bottom, show: "tools", t: { anchor, quote, page: Number(page?.dataset.page) || null, to: Number((range.endContainer instanceof Element ? range.endContainer : range.endContainer.parentElement)?.closest<HTMLElement>("[data-page]")?.dataset.page) || null, nth: nthOf(parts, quote, range), whole: !!findQuote(parts, quote) } });
     };
     const later = () => { clearTimeout(timer); timer = setTimeout(read, 200); };
     // The box goes while the page moves. It comes back once the page rests, if the words are still selected.
@@ -143,10 +153,11 @@ export function ReadingTools({ paperId, notes: listed, signedIn }: { paperId: st
   if (!view) return null;
   const n = view.show === "note" ? notes.find((x) => x.id === view.n.id) ?? view.n : null;
   const comment = (t: { anchor: Anchor; quote: string; page: number | null }) => { setTarget({ anchor: t.anchor, quote: t.quote.slice(0, 600), page: t.page }); close(); getSelection()?.removeAllRanges(); startComment(); };
-  return <div ref={box} data-reading-tools role="group" aria-label={n ? "Your highlight" : "The selected passage"} className="fixed z-40 w-max max-w-[min(22rem,calc(100vw-1rem))] rounded-xl border border-rule bg-card p-1.5 shadow-lg shadow-ink/20">
+  return <div ref={box} data-reading-tools role="group" aria-label={n ? "Your highlight" : "The selected passage"} className="fixed z-40 w-max max-w-[min(32rem,calc(100vw-1rem))] rounded-xl border border-rule bg-card p-1.5 shadow-lg shadow-ink/20">
     {view.show === "tools" ? <div className="flex flex-wrap items-center gap-1.5" onPointerDown={(e) => e.preventDefault()}>
-      {view.t.anchor !== "figure" && (view.t.whole ? <button type="button" className="btn" disabled={busy} onClick={() => highlight(view.t, view)}><Highlighter size={16} aria-hidden />{busy ? "Saving" : "Highlight"}</button> : <span className="px-2 text-sm text-muted">To highlight, select within one page.</span>)}
-      <button type="button" className="btn btn-main" onClick={() => comment(view.t)}><MessageSquareQuote size={16} aria-hidden />Comment on this</button>
+      {open && view.t.anchor !== "figure" && (view.t.whole ? <button type="button" className="btn" disabled={busy} onClick={() => highlight(view.t, view)}><Highlighter size={16} aria-hidden />{busy ? "Saving" : "Highlight"}</button> : <span className="px-2 text-sm text-muted">To highlight, select within one page.</span>)}
+      {open && <button type="button" className="btn btn-main" onClick={() => comment(view.t)}><MessageSquareQuote size={16} aria-hidden />Comment on this</button>}
+      <CopyQuote key={`${view.t.anchor}-${view.t.page}-${view.t.quote}`} t={view.t} texts={texts} />
       {view.error && <p role="alert" className="w-full px-2 pb-1 text-sm text-warn">{view.error}</p>}
     </div>
       : n && (view.edit ? <div className="w-[min(20rem,calc(100vw-2rem))] p-1.5"><Editor note={n.note} label="Your note on this passage" changed={(on) => { dirty.current = on; }} save={async (note) => { const r = await editNote({ id: n.id, note }); if (r.ok) { noteSaved({ ...n, note: note.trim() }); router.refresh(); } return r; }} close={close} /></div>

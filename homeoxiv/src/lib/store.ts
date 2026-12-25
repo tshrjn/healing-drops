@@ -10,7 +10,7 @@ import { onlyFunding, onlyInterests } from "./statements";
 import CHECKED from "./study-types.json";
 import { countsPeople } from "./summary";
 import { aboutHomeopathy, otherMeaning, recheckStudy, recheckTopics } from "./taxonomy";
-import { journalName, sentenceCase, tidySections } from "./text";
+import { journalName, sentenceCase, slug, tidySections } from "./text";
 import { markRetractedTrials } from "./trials";
 import type { Paper, Sources, StudyType, Summary } from "./types";
 
@@ -69,6 +69,9 @@ const WRONG_FUNDER = new Set(["33303386"]);
 /** A part of the paper on what patients disclosed, once read as the authors' own disclosure, and what stands under "Competing interests". `readJats` gets it right now, so this can go once the paper has been fetched again. */
 const MISREAD: Record<string, { was: RegExp; is: string }> = { "17101037": { was: /^(?:Disclosure )?theory sets out/, is: "TT is employed as a homeopathic practitioner by the UK NHS." } };
 
+/** A name in which the source left half an HTML character behind. */
+const MISPRINTED: Record<string, string> = { "Andr Eacute Thurneysen": "André Thurneysen" };
+
 /**
  * Addresses that the rules once dropped, because they name a company and none of the words by which an institution is known, copied from
  * the paper as printed. One paper had lost all of its addresses. `parseAffiliation` reads them now, so this can go after a full `ingest`.
@@ -98,6 +101,7 @@ export function settle(papers: Paper[]): Paper[] {
   return markRetractedTrials(joinRecords(papers.filter((p) => !isRemoved(p.id)))).map((raw) => {
     const p = { ...raw };
     p.journal = journalName(p.journal);
+    p.authors = p.authors.map((a) => { const name = MISPRINTED[a.name]; return name ? { ...a, name, ...(a.orcid ? {} : { id: slug(name) }) } : a; });
     const abstract = p.abstract.map((s) => s.text).join(" ");
     p.studyType = checkedStudy(p) ?? recheckStudy(p.studyType, p.title, abstract);
     p.topics = recheckTopics(p.topics, p.title, abstract);

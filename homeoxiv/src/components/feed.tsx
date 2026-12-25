@@ -15,7 +15,7 @@ import { FilterSheet } from "./filter-sheet";
 import { Rail } from "./more";
 import { PaperCard } from "./paper-card";
 import { Pager, PeopleToFollow } from "./people";
-import { PlaceField } from "./place-field";
+import { PickField } from "./pick-field";
 
 type Props = ListOf & { empty?: React.ReactNode; /** The list, when the page has already asked for it. */ listed?: ReturnType<Catalog["list"]> };
 
@@ -23,6 +23,7 @@ const TABS: { sort: FeedState["sort"]; label: string; note?: string }[] = [
   { sort: "new", label: "New" },
   { sort: "trending", label: "Trending", note: "Papers readers here starred or commented on in the last 30 days. Accounts less than a day old do not count yet. Retracted papers and other reports of a retracted trial are left out. Popularity is not evidence that a study is right or a treatment works." },
   { sort: "starred", label: "Most starred", note: "Papers most readers here have starred. Accounts less than a day old do not count yet. Retracted papers and other reports of a retracted trial are left out. Popularity is not evidence that a study is right or a treatment works." },
+  { sort: "discussed", label: "Most discussed", note: "By how many readers here have commented on a paper. A reader counts once for each paper, and not until their account is a day old. Retracted papers and other reports of a retracted trial are left out. A discussion is not evidence that a study is right or a treatment works." },
   { sort: "cited", label: "Most cited", note: "By citation count in Europe PMC. Retracted papers and other reports of a retracted trial are left out. Papers are cited to criticise as well as to support." },
   { sort: "following", label: "Following" },
 ];
@@ -54,7 +55,7 @@ export async function Shelf({ id, title, note, papers, more, terms: mark }: { id
 export async function Feed({ path, state, fallback, scope, empty, listed }: Props) {
   const [db, me, away, open] = await Promise.all([liveDb(), getViewer(), isAway(), canUseAccounts()]);
   const narrow = narrows(state, scope);
-  const [{ items, total, last }, place] = await Promise.all([listed ?? found(state, scope), scope?.institution || state.institution ? catalog.institution((scope?.institution ?? state.institution)!) : null]);
+  const [{ items, total, last }, place, by, other, partner] = await Promise.all([listed ?? found(state, scope), scope?.institution || state.institution ? catalog.institution((scope?.institution ?? state.institution)!) : null, state.by ? catalog.author(state.by) : null, state.with ? catalog.author(state.with) : null, state.partner ? catalog.institution(state.partner) : null]);
   const activity = await activityOf(db, me?.id, items.map((p) => p.id)), marked = state.q ? terms(state.q) : undefined;
   const href = (c: Partial<FeedState>) => feedHref(path, state, c, fallback);
   const pages = Math.ceil(total / PAGE_SIZE);
@@ -72,7 +73,8 @@ export async function Feed({ path, state, fallback, scope, empty, listed }: Prop
   const active = [
     words,
     ...(state.study ?? []).map((s) => ({ label: STUDY_TYPES[s].label, href: href({ study: toggled(state.study, s) }) })), ...(state.topic ?? []).map((t) => ({ label: TOPIC_BY_ID.get(t)!.name, href: href({ topic: toggled(state.topic, t) }) })),
-    state.outcome && { label: OUTCOMES[state.outcome].label, href: href({ outcome: undefined }) }, state.institution && { label: place?.name ?? "Unknown institution", href: href({ institution: undefined }) },
+    state.with && { label: `With ${other?.name ?? "an unknown author"}`, href: href({ with: undefined }) }, state.partner && { label: `With ${partner?.name ?? "an unknown institution"}`, href: href({ partner: undefined }) }, state.by && { label: `By ${by?.name ?? "an unknown author"}`, href: href({ by: undefined }) },
+    state.outcome && { label: OUTCOMES[state.outcome].label, href: href({ outcome: undefined }) }, state.institution && { label: place?.name ?? "Unknown institution", href: href({ institution: undefined }) }, state.journal && { label: state.journal, href: href({ journal: undefined }) }, state.company && { label: COMPANY[state.company], href: href({ company: undefined }) },
     years && { label: years, href: href({ from: undefined, to: undefined }) }, state.oa && { label: "Open access", href: href({ oa: false }) }, state.pdf && { label: "Has PDF", href: href({ pdf: false }) }, state.discussed && { label: "Has discussion", href: href({ discussed: false }) }, state.figures && { label: "Has figures", href: href({ figures: false }) }, state.full && { label: "Summary from the full paper", href: href({ full: false }) },
     narrow && state.mentions && { label: "With passing mentions", href: href({ mentions: false }) },
   ].filter((x) => !!x);
@@ -83,16 +85,19 @@ export async function Feed({ path, state, fallback, scope, empty, listed }: Prop
 
   const browse = <Link className="btn" href={href({ ...NO_FILTERS, sort: "new" })}>Browse the newest papers</Link>;
   // Stars, follows and comments are in the database only. Without it they are unknown, which is not the same as none.
-  const needs = state.discussed ? "discussed" : ["starred", "trending", "following"].includes(state.sort) ? state.sort : null;
-  const waits = away && needs ? { title: { discussed: "Discussions cannot be read right now", starred: "Stars cannot be counted right now", trending: "Stars and comments cannot be counted right now", following: "Whom you follow cannot be looked up right now" }[needs as "starred"], text: <p>The part of the site that holds accounts and comments is not answering. Try again in a few minutes. The papers themselves can still be read and searched.</p>, actions: <Link className="btn" href={href({ discussed: undefined, ...(state.discussed ? {} : { sort: "new" as const }) })}>{state.discussed ? "Show papers without this filter" : "Browse the newest papers"}</Link> }
+  const needs = state.discussed || state.sort === "discussed" ? "discussed" : ["starred", "trending", "following"].includes(state.sort) ? state.sort : null;
+  const waits = away && needs ? { title: { discussed: "Discussions cannot be read right now", starred: "Stars cannot be counted right now", trending: "Stars and comments cannot be counted right now", following: "Whom you follow cannot be looked up right now" }[needs as "starred"], text: <p>The part of the site that holds accounts and comments is not answering. Try again in a few minutes. The papers themselves can still be read and searched.</p>, actions: <Link className="btn" href={href({ discussed: undefined, ...(state.discussed && state.sort !== "discussed" ? {} : { sort: "new" as const }) })}>{state.discussed && state.sort !== "discussed" ? "Show papers without this filter" : "Browse the newest papers"}</Link> }
     : total || active.length ? null
     : state.sort === "following" ? (!open ? { title: "Following is not open yet", text: <p>It will list the new papers of the authors, institutions and topics you follow. Accounts are not open yet, so nobody can follow for now.</p>, actions: browse }
       : me ? { title: "New papers from whom you follow", text: <p>{following ? "Nothing here is by the authors or institutions, or on the topics, that you follow." : "You do not follow anyone yet. Follow an author, an institution or a topic with the button on its page, and their papers are listed here, the newest first."}</p>, actions: <><Link className="btn btn-main" href="/explore">Find topics and people</Link>{browse}</> }
       : { title: "New papers from whom you follow", text: <p>Follow authors, institutions and topics, and this page lists their papers, the newest first. A note under the bell tells you when a new one is added. You need an account for that, so that the list is yours on every device.</p>, actions: <><Link className="btn btn-main" href={signInPath(FOLLOWING)}>Sign in</Link><Link className="btn" href={signUpPath(FOLLOWING)}>Create an account</Link></> })
     : state.sort === "trending" ? { title: "Nothing is trending right now", text: <p>No reader has starred or commented on a paper {scope ? "here " : ""}in the last 30 days. Papers appear here when readers do.</p>, actions: <>{ever > 0 && <Link className="btn" href={href({ sort: "starred" })}>See the most starred of all time</Link>}{browse}</> }
+    : state.sort === "discussed" ? { title: "No discussions yet", text: <p>{open ? <>No paper {scope ? "here " : ""}has a comment yet by an account more than a day old. Every paper has a discussion at the foot of its page, and anyone with an account can start it.</> : "Every paper has a place for a discussion at the foot of its page. Accounts are not open yet, so nobody can comment for now."}</p>, actions: browse }
     : state.sort === "starred" ? { title: "No stars yet", text: <p>No paper {scope ? "here " : ""}has been starred yet by an account more than a day old. A star keeps a paper in your library, and counts here.</p>, actions: browse }
     : null;
 
+  // A list has these at its top as well, where there is room, and a phone has them only below it.
+  const quick = total > 0 && state.sort !== "following" && <span className="whitespace-nowrap">{total > EXPORTED ? `First ${num(EXPORTED)} as` : "Save as"}{(["bib", "ris"] as const).map((as) => <a key={as} className="name ml-1.5 font-medium pointer-coarse:py-3" href={exportHref(state, as, scope)} rel="nofollow" download title={`${total > EXPORTED ? `The first ${num(EXPORTED)} papers of this list` : "This list"} for a reference manager`}>.{as}</a>)}</span>;
   const files = (total > 0 && state.sort !== "following") && <nav aria-label="These papers for a reference manager" className="flex flex-wrap items-center gap-2 border-t border-rule py-4 text-sm text-soft"><span className="mr-1">{total > EXPORTED ? `The first ${num(EXPORTED)} papers of this list` : total > 1 ? `All ${num(total)} papers of this list` : "This paper"} for a reference manager:</span>{(["bib", "ris"] as const).map((as) => <a key={as} className="btn px-3" href={exportHref(state, as, scope)} rel="nofollow" download><Download size={14} aria-hidden />.{as}</a>)}</nav>;
 
   return (
@@ -102,9 +107,9 @@ export async function Feed({ path, state, fallback, scope, empty, listed }: Prop
         <input key={state.q} name="q" type="search" defaultValue={state.q} maxLength={200} required aria-label="Search these papers" placeholder="Search these papers" autoComplete="off" className="field h-10 py-1.5 pr-11 pointer-coarse:h-11" />
         <button className="absolute right-0 bottom-0 grid h-10 w-10 place-items-center rounded-lg text-muted hover:text-ink pointer-coarse:h-11 pointer-coarse:w-11" aria-label="Search"><Search size={17} aria-hidden /></button>
       </form>}
-      <div className="hidden items-center justify-between gap-5 border-b border-rule sm:flex"><nav aria-label="Sort papers" className="flex flex-wrap gap-x-5">
+      <div className="hidden sm:block xl:flex xl:items-center xl:justify-between xl:gap-5 xl:border-b xl:border-rule"><nav aria-label="Sort papers" className="flex flex-wrap gap-x-5 border-rule max-xl:border-b">
         {tabs.map((t) => <Link key={t.sort} href={href({ sort: t.sort })} aria-current={state.sort === t.sort ? "page" : undefined} scroll={false} className="-mb-px border-b-2 border-transparent py-2 font-semibold whitespace-nowrap text-muted hover:text-ink aria-[current]:border-green aria-[current]:text-ink pointer-coarse:py-3">{t.label}</Link>)}
-      </nav>{total > 0 && <p className="shrink-0 text-sm text-muted tabular-nums">{pages > 1 && items.length ? <>{num(from + 1)} to {num(from + items.length)} of {plural(total, "paper")}</> : plural(total, "paper")}{rss && <><span aria-hidden className="mx-2 text-rule-strong">/</span>{rss}</>}</p>}</div>
+      </nav>{total > 0 && <p className="shrink-0 text-sm text-muted tabular-nums max-xl:pt-2.5">{state.page > 1 && items.length ? <>{num(from + 1)} to {num(from + items.length)} of {num(total)}<span className="sr-only"> papers</span></> : plural(total, "paper")}{quick && <><span aria-hidden className="mx-2 text-rule-strong">/</span>{quick}</>}{rss && <><span aria-hidden className="mx-2 text-rule-strong">/</span>{rss}</>}</p>}</div>
       {/* All the choices do not fit across a phone, so there they open from one button, on the row that starts with Filters. */}
       <div className="absolute top-0 right-0 flex h-11 items-center gap-3 sm:hidden">
         {total > 0 && <span className="text-sm text-muted tabular-nums max-[22.5rem]:hidden">{plural(total, "paper")}</span>}
@@ -137,6 +142,9 @@ export async function Conditions() {
   const { topics } = await catalog.stats(), n = (id: string) => topics[id] ?? 0;
   return <nav aria-label="Conditions" className="-mx-4 sm:hidden"><Rail className="px-4"><ul className="flex gap-x-2">{TOPICS.filter((t) => t.group === "Condition" && n(t.id)).sort((a, b) => n(b.id) - n(a.id)).map((t) => <li key={t.id}><Link href={`/topic/${t.id}`} className="flex h-11 items-center"><span className="rounded-lg border border-rule-strong px-2.5 py-1 text-note font-semibold whitespace-nowrap text-soft">{t.name}</span></Link></li>)}</ul></Rail></nav>;
 }
+
+/** What a choice says once it is made. Many papers declare nothing, so "none" is only what the record does not say. */
+const COMPANY = { yes: "Remedy company named", no: "No remedy company named" };
 
 type Option = { key: string; label: string; count?: number; href: string; on: boolean };
 /** A box beside each choice says that several can be on at once. `chips` sets them side by side where the filters are in a sheet, because there are many. */
@@ -174,11 +182,14 @@ export async function Filters({ path, state, fallback, scope, listed }: Omit<Pro
       </div>
       <p className="mt-1 -mx-1 flex text-note">{[1, 5, 10].map((n) => <Link key={n} href={href({ from: now - n, to: undefined })} scroll={false} aria-current={state.from === now - n && !state.to ? "true" : undefined} className="flex-1 rounded-md px-1 py-1 font-medium whitespace-nowrap text-soft hover:bg-sunk hover:text-ink aria-[current]:bg-green-soft aria-[current]:font-semibold aria-[current]:text-green pointer-coarse:py-3">Since {now - n}</Link>)}</p></fieldset>
     </form>
-    {!scope?.institution && (facets.institution.length > 0 || state.institution) && <div className="max-lg:order-3"><PlaceField here={facets.institution} chosen={state.institution && (place?.name ?? "Unknown institution")} to={href({ institution: "PLACE" })} clear={href({ institution: undefined })} /></div>}
+    {!scope?.institution && (facets.institution.length > 0 || state.institution) && <div className="max-lg:order-3"><PickField kind="institution" here={facets.institution} chosen={state.institution && (place?.name ?? "Unknown institution")} to={href({ institution: "PLACE" })} clear={href({ institution: undefined })} /></div>}
+    {(facets.journal.length > 1 || state.journal) && <div className="max-lg:order-3"><PickField kind="journal" here={facets.journal} chosen={state.journal} to={href({ journal: "PLACE" })} clear={href({ journal: undefined })} /></div>}
     <Options title="Outcome reported by the authors" note="Randomised trials and systematic reviews only. Not whether the treatment works." items={(Object.keys(OUTCOMES) as Outcome[]).flatMap((k) => (facets.outcome[k] || state.outcome === k ? [{ key: k, label: OUTCOMES[k].short, count: facets.outcome[k] ?? 0, on: state.outcome === k, href: href({ outcome: state.outcome === k ? undefined : k }) }] : []))} />
     <Options several title="Show only" items={[...only("oa", "Open access", facets.openAccess), ...only("pdf", "Has PDF", facets.pdf), ...only("figures", "Has figures", facets.figures), ...only("full", "Summary from the full paper", facets.fullText), ...only("discussed", "Has discussion", away ? undefined : discussed)]} />
+    {(facets.company.yes > 0 || state.company) && <Options title="Remedy company" note="Named as a funder, a source of the medicine or an author's address, or in what an author declares. Many papers declare nothing." items={(["yes", "no"] as const).map((k) => ({ key: k, label: k === "yes" ? "Named" : "None named", count: facets.company[k], on: state.company === k, href: href({ company: state.company === k ? undefined : k }) }))} />}
     {narrow && (facets.mentions > 0 || state.mentions) && <Options several title="Relevance" items={[{ key: "mentions", label: "Include papers that only mention homeopathy", count: facets.mentions, on: state.mentions, href: href({ mentions: !state.mentions }) }]} />}
     {!scope?.topic && <><Options several chips title="Conditions" items={topics("Condition")} /><Options several chips title="Fields" items={topics("Field")} /></>}
   </div>;
-  return <div className="max-lg:h-11"><FilterSheet on={set} total={total} clear={href({ ...NO_FILTERS })}>{body}</FilterSheet></div>;
+  // Beside a long list the filters stay in view, and scroll by themselves.
+  return <div className="max-lg:h-11 lg:sticky lg:top-14 lg:-mx-3 lg:max-h-[calc(100dvh-3.5rem)] lg:overflow-y-auto lg:px-3 lg:[scrollbar-width:thin]"><FilterSheet on={set} total={total} clear={href({ ...NO_FILTERS })}>{body}</FilterSheet></div>;
 }

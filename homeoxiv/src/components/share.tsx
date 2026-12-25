@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { Citations } from "@/lib/cite";
 import { copyText } from "@/lib/copy";
 import { doiHref, paperHref } from "@/lib/format";
+import { say } from "./client";
 import { Rail } from "./more";
 
 /** Copies the address of a page. Where the browser refuses, the address is shown, to be copied by hand. */
@@ -30,7 +31,7 @@ export function CopyButton({ label, text, icon: Icon = Copy, row, className, mar
     const ok = await copyText(text), unseen = !e.nativeEvent.isTrusted;
     setState(ok ? "done" : "failed");
     // Pressed from the list of commands, when the button itself may be out of sight.
-    if (unseen) dispatchEvent(new CustomEvent("say", { detail: ok ? "Copied" : "That did not work. Your browser may have blocked copying." }));
+    if (unseen) say(ok ? "Copied" : "That did not work. Your browser may have blocked copying.");
     setTimeout(() => setState("idle"), 2000);
   }}>{state === "done" ? <Check size={row ? 17 : 14} aria-hidden /> : <Icon size={row ? 17 : 14} aria-hidden />}<span aria-live="polite">{state === "done" ? "Copied" : state === "failed" ? "Copying was blocked. Select the text and copy it" : label}</span></button>;
 }
@@ -60,6 +61,8 @@ export function Sheet({ button, title, children, footer, keep, first = "[data-bo
 
 const FORMS: [keyof Citations, string][] = [["apa", "APA"], ["ama", "AMA"], ["vancouver", "Vancouver"], ["bibtex", "BibTeX"], ["ris", "RIS"], ["markdown", "Markdown"]];
 const FORM = "cite";
+/** The form of the reference that this reader chose last. */
+export const lastForm = (): keyof Citations | null => { try { const last = localStorage.getItem(FORM); return FORMS.find(([k]) => k === last)?.[0] ?? null; } catch { return null; /* private browsing */ } };
 
 /**
  * One form of the reference at a time, and first the one that this reader used last. Copying and the files stay in sight below it.
@@ -68,7 +71,7 @@ const FORM = "cite";
 export function CiteMenu({ id, retracted, trial, texts, small }: { id: string; retracted?: boolean; /** Another report of the same trial was retracted. */ trial?: boolean; texts?: Citations; /** On a card. */ small?: boolean }) {
   const path = `${paperHref(id)}/cite`, [got, setGot] = useState<Citations | "failed" | null>(texts ?? null), [form, setForm] = useState<keyof Citations>("apa"), row = useId();
   const load = () => {
-    try { const last = localStorage.getItem(FORM); if (FORMS.some(([k]) => k === last)) setForm(last as keyof Citations); } catch { /* private browsing */ }
+    const last = lastForm(); if (last) setForm(last);
     if (!got || got === "failed") { setGot(null); fetch(`${path}?as=json`).then((r) => (r.ok ? (r.json() as Promise<Citations>) : Promise.reject())).then(setGot, () => setGot("failed")); }
   };
   const choose = (k: keyof Citations) => { setForm(k); try { localStorage.setItem(FORM, k); } catch { /* private browsing */ } };

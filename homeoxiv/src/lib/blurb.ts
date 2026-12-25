@@ -2,6 +2,7 @@ import { BRAND } from "./brand";
 import { vancouver } from "./cite";
 import { paperHref } from "./format";
 import { remedyMakers } from "./remedy-companies";
+import { facts, silent } from "./quotes";
 import { peopleIn } from "./sample";
 import { caveatsOf, designWords, noComparison } from "./taxonomy";
 import type { Paper } from "./types";
@@ -51,16 +52,18 @@ export function shareText(p: Paper): string {
   return [...heading(p), ...(remedyMakers(p) ? [COMPANY] : []), `\n${text}`].join("\n");
 }
 
-/** The summary as text to paste somewhere else. Everything a reader sees around it here goes along: who wrote it, from what, its limits, what the check left open, who paid, and the reference. */
+/** The summary as text to paste somewhere else. Everything a reader sees around it here goes along: who wrote it, from what, the kind and size of the study, its question and methods, its limits, what the check left open, who paid, and the reference. */
 export function summaryText(p: Paper): string | null {
   const s = p.summary, open = s?.check?.notes ?? [], makers = remedyMakers(p), list = (l: string[]) => l.map((x) => `- ${x}`).join("\n");
   if (!s || p.isRetracted) return null;
   return [
     heading(p).join("\n"),
     `AI-generated summary, made from the ${s.basis === "full-text" ? "full paper" : "abstract only"}. It can contain mistakes. Not medical advice. ${ADVICE}\n${s.tldr}`,
+    facts(p).map((f) => `${f.label}: ${(f.text ?? silent(p)).replace(/\.$/, "")}.${f.note ? ` ${f.note.replace(/\.$/, "")}.` : ""}`).join("\n"),
     `Findings: ${s.findings}`, ...(s.limitations.length ? [`Limits:\n${list(s.limitations)}`] : []),
     ...(open.length ? [`${open.length === 1 ? "One open point" : `${open.length} open points`} in this summary, from a second AI model that compared it with the ${s.basis === "full-text" ? "paper" : "abstract"}:\n${list(open)}`] : []),
     ["Funding and conflicts of interest, copied from the record of the paper:", `Funding: ${p.funding ?? "The record we hold does not state it."}`, `Conflicts of interest, as declared: ${p.conflicts ?? "The record we hold does not state them."}`, ...(makers ? [makers] : [])].join("\n"),
+    `Question: ${s.question}`, `Methods: ${s.methods}`,
     `Reference: ${vancouver(p)}`, `${BRAND.name}: ${BRAND.url}${paperHref(p.id)}`,
   ].join("\n\n");
 }

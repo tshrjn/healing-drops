@@ -43,7 +43,7 @@ function Composer({ paperId, parentId, viewer, onDone, onPosted, autoFocus }: { 
   const [back, setBack] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null), loaded = useRef(false), sent = useRef<{ id: string; what: string } | null>(null);
   const router = useRouter();
-  const leave = () => { pending.put(key); router.push(signInHref(parentId ? `#c-${parentId}` : "#discussion")); };
+  const leave = () => router.push(signInHref(parentId ? `#c-${parentId}` : "#discussion", pending.put(key)));
   const post = () => { setError(null); start(async () => {
     // One id for one text, kept with the draft: a second press or a try after a lost answer posts nothing twice, and a changed text is a new one.
     const what = JSON.stringify([body, target?.quote]);

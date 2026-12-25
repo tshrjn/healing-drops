@@ -1,8 +1,9 @@
-import { FileText, MessageSquare } from "lucide-react";
+import { FileText, Images, MessageSquare } from "lucide-react";
 import Link from "@/components/link";
 import type { Card } from "@/lib/catalog";
 import type { Term } from "@/lib/find";
 import { authorHref, day, institutionHref, num, paperHref, plural, shortJournal } from "@/lib/format";
+import { ALONE_NOTE, caveatNote, MENTIONS_NOTE, resultNote, sampleLabel, sampleNote } from "@/lib/labels";
 import { NO_ACTIVITY, type Activity } from "@/lib/social";
 import { CAVEATS, caveatsIn, isPlain, OUTCOMES, studyLabel, TOPIC_BY_ID, underRetraction, type Caveat, type Outcome } from "@/lib/taxonomy";
 import type { Paper } from "@/lib/types";
@@ -19,17 +20,17 @@ export function Notices({ paper: p }: { paper: Pick<Paper, "isRetracted" | "isPr
     {p.isRetracted && <strong className="rounded bg-warn px-1.5 py-0.5 text-paper">Retracted</strong>}
     {!!p.retractedTrial && <span className="chip chip-warn">A report of this trial was retracted</span>}
     {p.isPreprint && <span className="chip">Preprint, not peer reviewed</span>}
-    {p.aboutHomeopathy === false && <span className="chip" title="Homeopathy is in the abstract, but not in the title, journal, keywords or subject headings">Only mentions homeopathy</span>}
+    {p.aboutHomeopathy === false && <span className="chip" title={MENTIONS_NOTE}>Only mentions homeopathy</span>}
   </>;
 }
 
-export const SampleChip = ({ n, analysed }: { n: number | null | undefined; /** Only those whose results were analysed. */ analysed?: boolean }) => (n ? <span className="chip tabular-nums" title={`${analysed ? "People whose results were analysed. More may have taken part" : "People who took part, or who were randomised"}. Read from the paper by AI`}>n = {num(n)}{analysed && " analysed"}</span> : null);
+export const SampleChip = ({ n, analysed }: { n: number | null | undefined; /** Only those whose results were analysed. */ analysed?: boolean }) => (n ? <span className="chip tabular-nums" title={sampleNote(analysed)}>{sampleLabel(n, analysed)}</span> : null);
 
 /** Shown beside the study type, because without a comparison a change cannot be put down to the treatment. */
-export const AloneChip = () => <span className="chip text-warn">No comparison group</span>;
+export const AloneChip = () => <span className="chip text-warn" title={ALONE_NOTE}>No comparison group</span>;
 
 /** What a reader should know about a randomised trial before its result: all that applies, and the same for every result. */
-export const CaveatChips = ({ caveats }: { caveats: Caveat[] }) => <>{caveats.map((c) => <span key={c} className="chip" title={`${CAVEATS[c].note}. Read from the paper by AI`}>{CAVEATS[c].label}</span>)}</>;
+export const CaveatChips = ({ caveats }: { caveats: Caveat[] }) => <>{caveats.map((c) => <span key={c} className="chip" title={caveatNote(c)}>{CAVEATS[c].label}</span>)}</>;
 
 /** Where a search found a paper, when that is not its abstract. */
 const FOUND = { funding: "funding", conflicts: "conflicts of interest", summary: "AI summary" };
@@ -38,7 +39,7 @@ const FOUND = { funding: "funding", conflicts: "conflicts of interest", summary:
 export const MakerChip = ({ company }: { company?: boolean }) => (company ? <span className="chip" title="The record names a company that makes or sells homeopathic or anthroposophic medicines, a company of the same group, or a pharmacy, shop or clinic that sells them: as a funder, as the source of the medicine or of the samples, as an author's address, or in what an author declares. The paper's page says which">Remedy company</span> : null);
 
 /** In one plain colour whatever the result, an unclear one too, and always beside the study type, so that it never looks like a verdict of ours. */
-export const ResultChip = ({ result }: { result: Outcome | null | undefined }) => (result ? <span className="chip" title={result === "unclear" ? "The authors found too little to tell, or the source does not say how the groups compared. Read from the paper by AI" : "What the authors reported for their main outcome, read from the paper by AI. It does not say whether the treatment works"}>{OUTCOMES[result].label}</span> : null);
+export const ResultChip = ({ result }: { result: Outcome | null | undefined }) => (result ? <span className="chip" title={resultNote(result)}>{OUTCOMES[result].label}</span> : null);
 
 /** What the drawing of a study says, where there is no drawing. */
 const Facts = ({ paper: p }: { paper: Card }) => <>{p.alone && <AloneChip />}<CaveatChips caveats={caveatsIn(p)} />{besideFigure(p).map((t) => <span key={t} className="chip">{t}</span>)}<ResultChip result={p.result} /><SampleChip n={p.participants} analysed={p.analysed} /></>;
@@ -77,6 +78,8 @@ export function PaperCard({ paper: p, activity = NO_ACTIVITY, signedIn, terms, a
           <CiteMenu small id={p.id} retracted={p.isRetracted} trial={!!p.retractedTrial} />
           <CopyLink path={href} />
           {p.hasPdf && <Link href={`${href}/pdf`} data-pdf className="quiet shrink-0" title="Read the PDF here"><FileText size={15} aria-hidden />PDF</Link>}
+          {/* The same papers as the filter "Has figures". The picture beside a card can be a drawing of ours, and a flow chart is never put there. */}
+          {(p.pictured || p.figure) && <Link href={`${href}#figure`} data-figures className="quiet shrink-0" title="See the figures" aria-label="Figures"><Images size={15} aria-hidden /></Link>}
           {topics[0] && <Link href={`/topic/${topics[0].id}`} className="name ml-auto min-w-0 truncate pb-7 pl-3 leading-4 font-medium max-[22.5rem]:hidden sm:hidden">{topics[0].name}</Link>}
         </div>
         </div>

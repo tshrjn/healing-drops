@@ -21,15 +21,18 @@ export const Initials = ({ id, name, className = "size-10 text-sm" }: { id: stri
 
 type Partner = { id: string; name: string; shared: number };
 /** Names with a number each: a list in the column of a wide screen, and one row that scrolls sideways above the papers of a narrow one. */
-export const NameList = ({ title, note, items, more }: { title: string; /** What the numbers count, where there is room to say it. */ note?: string; items: { id: string; name: string; href: string; n: number; of: string }[]; more?: { href: string; label: string } }) => items.length > 0 && <section className="max-lg:flex max-lg:items-center max-lg:gap-x-3">
+export const NameList = ({ title, note, items, more }: { title: string; /** What the numbers count, where there is room to say it. */ note?: string; items: { id: string; name: string; href: string; n: number; /** Those papers. */ papers: string; of: string }[]; more?: { href: string; label: string } }) => items.length > 0 && <section className="max-lg:flex max-lg:items-center max-lg:gap-x-3">
   <h2 className="rail-title max-lg:mb-0 max-lg:shrink-0">{title}</h2>{note && <p className="-mt-1 mb-1 text-sm text-muted max-lg:hidden">{note}</p>}
   <Rail className="min-w-0 max-lg:-mr-4 max-lg:flex-1 max-lg:pr-4 lg:block lg:overflow-visible lg:[mask-image:none]">
-    <ul className="max-lg:flex max-lg:gap-x-4 lg:-mx-2">{items.map((p) => <li key={p.id}><Link href={p.href} className="flex min-h-7.5 items-center gap-x-1.5 text-sm text-soft hover:text-ink max-lg:whitespace-nowrap max-lg:hover:underline lg:justify-between lg:gap-3 lg:rounded-md lg:px-2 lg:hover:bg-sunk pointer-coarse:min-h-11"><span className="pointer-coarse:underline pointer-coarse:decoration-control pointer-coarse:underline-offset-3">{p.name}</span><span className="shrink-0 text-muted tabular-nums">{num(p.n)}<span className="sr-only"> {p.of}</span></span></Link></li>)}</ul>
+    <ul className="max-lg:flex max-lg:gap-x-4 lg:-mx-2">{items.map((p) => <li key={p.id} className="flex text-sm text-soft max-lg:whitespace-nowrap lg:rounded-md lg:hover:bg-sunk">
+      <Link href={p.href} className="flex min-h-7.5 min-w-0 items-center hover:text-ink max-lg:hover:underline lg:flex-1 lg:px-2 pointer-coarse:min-h-11 pointer-coarse:underline pointer-coarse:decoration-control pointer-coarse:underline-offset-3">{p.name}</Link>
+      <Link href={p.papers} scroll={false} aria-label={`${plural(p.n, "paper")} ${p.of} ${p.name}`} title={`Show ${p.n === 1 ? "this paper" : `these ${num(p.n)} papers`}`} className="flex min-w-7.5 shrink-0 items-center justify-center text-muted lg:justify-end lg:pr-2 tabular-nums underline decoration-control underline-offset-3 hover:text-ink lg:rounded-md pointer-coarse:min-h-11 pointer-coarse:min-w-11">{num(p.n)}</Link>
+    </li>)}</ul>
     {more && <Link className="link text-sm max-lg:ml-4 max-lg:shrink-0 max-lg:whitespace-nowrap pointer-coarse:inline-block pointer-coarse:py-3" href={more.href}>{more.label}</Link>}
   </Rail>
 </section>;
 /** People or places that share papers with this one. */
-export const Partners = ({ title, items, href }: { title: string; items: Partner[]; href: (id: string) => string }) => <NameList title={title} items={items.map((p) => ({ id: p.id, name: p.name, href: href(p.id), n: p.shared, of: "papers together" }))} />;
+export const Partners = ({ title, items, href, papers }: { title: string; items: Partner[]; href: (id: string) => string; /** The list of what they share. */ papers: (id: string) => string }) => <NameList title={title} items={items.map((p) => ({ id: p.id, name: p.name, href: href(p.id), n: p.shared, papers: papers(p.id), of: "together with" }))} />;
 
 /** The list, its filters, and what there is to say about the person or place: beside the list on a wide screen, and in a few short rows above it on a narrow one. */
 export const WithRail = ({ filters, feed, children, last }: { filters: React.ReactNode; feed: React.ReactNode; children: React.ReactNode; /** What a narrow screen has below the list. */ last?: React.ReactNode }) => <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_15rem] lg:grid-rows-[auto_auto_1fr] lg:gap-x-10"><ToPapers />
@@ -84,7 +87,7 @@ export async function PeopleToFollow({ className = "", topic, wide }: { classNam
   const { items } = await catalog.authors({ ...ask, topic: about });
   const people = items.filter((a) => a.recentCount > 0 && !mine.author.includes(a.id)).slice(0, wide ? 6 : 5);
   if (!people.length) return null;
-  return <section aria-labelledby="to-follow" className={`${wide ? "" : "max-w-xl"} ${className}`}>
+  return <section aria-labelledby="to-follow" className={`${wide ? "" : "max-w-150"} ${className}`}>
     <h2 id="to-follow" className="font-display text-xl font-semibold">People to follow</h2>
     <p className="mb-1 text-sm text-muted">Authors with the most papers here in the last two years{about && TOPIC_BY_ID.has(about) && ` who write on ${TOPIC_BY_ID.get(about)!.name.toLowerCase()}`}. It is a count, not a measure of quality.</p>
     <PersonRows className={wide ? "grid-cols-2 gap-x-14 lg:grid" : ""} people={people} note={(a) => <>{num(a.recentCount)} recent, {num(a.paperCount)} in all</>} />
