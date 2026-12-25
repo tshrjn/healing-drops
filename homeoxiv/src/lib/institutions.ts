@@ -1,3 +1,4 @@
+import OTHER_NAMES from "./institution-names.json";
 import { slug } from "./text";
 import type { Institution, Paper } from "./types";
 
@@ -33,6 +34,8 @@ const SWAPS = /^(exeter|leipzig|strasbourg|leiden|adelaide|são paulo) universit
 
 /** "University Hospital" or "Medical College" without saying which one. Two different places would share a page. */
 const NAMELESS = /^((government|district|general|university|public|private|teaching|medical) )*(hospitals?|clinics?|colleges?|medical college and hospital|laborator(y|ies)|enclave|department of medicine)$/i;
+/** Departments and job titles printed without the hospital or university they belong to. */
+const PARTS = /^(klinik für .*|institut für pflege|urologische universitätsklinik|klinikum der universität|universitätslektor .*|state aided college teacher.*|director of .*|(homeopathic|homoeopathic|naturopathic|rheumatologic|outpatient|ruminant and swine) clinic|homeopathy centre|(oncology|pulmonary) institute|institute (of oncology|of pharmacology|of epidemiology i|for neurosciences|of social medicine and epidemiology)|(university )?(children|children's|women's) hospital|university hospital for children and adolescents|psychiatric university hospital|university library|university of (medicine and pharmacy|veterinary medicine)|centre hospitalier|civil hospital|district joint hospital|county emergency hospital|homo?eopathic medical college and hospital|(government )?college of pharmacy|pharmacy college|medical college p\.?o\.?|federal research cent(er|re)|federal institute of education|general chemistry laboratory|advanced centre for treatment)$/i;
 /** One name used by separate institutes in several cities. Each is shown with its city, or not at all. */
 const BRANCHES: [RegExp, string][] = [
   [/^regional research institute (?:for|of) homo?eopathy\b/i, "Regional Research Institute for Homoeopathy"],
@@ -61,7 +64,7 @@ function cityIn(address: string): string | null {
 }
 
 /** Papers with authors in several countries can give the wrong one. These are certain. */
-const COUNTRY: Record<string, string> = { "mid-sweden-university": "Sweden", "university-of-melbourne": "Australia" };
+const COUNTRY: Record<string, string> = { "mid-sweden-university": "Sweden", "university-of-melbourne": "Australia", "northwestern-university": "United States", "mount-sinai-beth-israel-medical-centre": "United States", "taibah-university": "Saudi Arabia", "david-tvildiani-medical-university": "Georgia", "indian-institute-of-technology-guwahati": "India" };
 
 const proper = (s: string) => s.replace(/(^|[\s-])\p{L}/gu, (c) => c.toUpperCase());
 
@@ -88,7 +91,7 @@ function tidy(printed: string, address: string): string | null {
   // "Regional Research Institute (Homoeopathy)", "(H)", "Homeopathy", "of Homeopathy" and "for Homoeopathy" are one institute.
   s = s.replace(/\b(research institute) (?:(?:for|of) (homo?eopathy)|\((hom\w+|H)\)|(homo?eopathy))/i, (_, a, b, c, d) => `${a} for ${b ?? (c === "H" ? "Homoeopathy" : c) ?? d}`).replace(/^(regional|central) research institute$/i, "$1 Research Institute for Homoeopathy");
   const branch = BRANCHES.find(([re]) => re.test(s));
-  if (!branch) return NAMELESS.test(s) ? null : s;
+  if (!branch) return NAMELESS.test(s) || PARTS.test(s) ? null : s;
   const city = cityIn(s) ?? cityIn(address);
   return city ? `${branch[1]}, ${city}` : null;
 }
@@ -108,17 +111,25 @@ function part(s: string): string {
  * Spanish, German, Italian or French for "University of". It is the address of the institution's page, so it depends on the
  * name alone and never on the other papers.
  */
-const idOf = (name: string) => slug(name
+const idOf = (name: string) => slug(name.replace(/ı/g, "i")
   .replace(/\s*\((?:under )?[A-Z][A-Z./\s-]+\)$|\s*\([^)]*\b(?:deemed|central university)\b[^)]*\)$/i, (m) => (/deemed|central university/i.test(m) || m === m.toUpperCase() || /^\s*\(under /i.test(m) ? "" : m))
   .replace(/\s*[-–]\s*[A-Z]{3,8}$/, "")
   .replace(/^universidade? federal (?:de|do|da|dos) /i, "Federal University of ").replace(/^universidade (?:estadual|do estado) (?:de|do|da) /i, "State University of ")
   .replace(/^(?:universit[àä]t?|universidade?|université) (?:degli studi )?(?:de la|de|do|da|di|du) /i, "University of ").replace(/^universität /i, "University of ")
   .replace(/\b([A-Z])\.\s*(?=[A-Z])/g, "$1. ").replace(/\b([A-Z])\.? (?=[A-Z]\b)/g, "$1"))
-  .replace(/homoeo/g, "homeo").replace(/^dr-(?!anjali)/, "").replace(/(homeopathic-medical-college)$/, "$1-and-hospital").replace(/-(?:of|for)-(?=(?:classical-|research-in-)?homeopath)/g, "-of-");
+  .replace(/homoeo/g, "homeo").replace(/(^|-)center(?=-|$)/g, "$1centre").replace(/^dr-(?!anjali)/, "").replace(/(homeopathic-medical-college)$/, "$1-and-hospital").replace(/-(?:of|for)-(?=(?:classical-|research-in-)?homeopath)/g, "-of-");
+
+/**
+ * Names that spelling rules cannot join: translations, old names of a hospital or university that was renamed, a campus or a school
+ * of a university, and a parent body printed after "under". Read by hand. Two names are joined only when they are certainly one
+ * place, or when the same author printed both. "H3 Centre of Classical Homeopathy" and "Centre for Classical Homeopathy" are two
+ * places, and so are the Central Council for Research in Homoeopathy and the Central Council of Homoeopathy, which was the regulator.
+ */
+const SAME = new Map(Object.entries(OTHER_NAMES).flatMap(([name, others]) => others.map((o) => [idOf(o), name])));
 
 /** `address` is the rest of the printed affiliation, which says which branch of a national institute this is. */
 export function institution(printed: string, country: string | null, address = ""): Institution | null {
-  const name = tidy(printed, address), id = name && idOf(name);
+  const tidied = tidy(printed, address), name = tidied && (SAME.get(idOf(tidied)) ?? tidied), id = name && idOf(name);
   return id ? { id, name, country } : null;
 }
 

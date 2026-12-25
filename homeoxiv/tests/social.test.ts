@@ -272,7 +272,7 @@ describe.skipIf(!base)("community (postgres)", () => {
     expect(await topicOnly()).toEqual([]); // 9002 is on the topic but only mentions homeopathy
     expect((await cat.list({ sort: "new", follows: { author: [], institution: [], topic: [] } })).total).toBe(0);
     const today = new Date().toISOString().slice(0, 10);
-    expect((await loadCatalogue(db, [{ ...fixturePapers[0], publishedAt: today }])).added).toBe(1);
+    expect(await loadCatalogue(db, [{ ...fixturePapers[0], publishedAt: today }, ...fixturePapers.slice(1)])).toMatchObject({ added: 1, hidden: 0 });
     expect(await topicOnly()).toEqual(["9001"]);
     expect((await s.inbox(db, "cy")).filter((n) => n.kind === "paper").map((n) => n.paperId)).toEqual(["9001"]);
   });
@@ -281,7 +281,7 @@ describe.skipIf(!base)("community (postgres)", () => {
     const before = (await cat.get("9004"))!, old = before.authors[0];
     await s.setFollow(db, "bo", "author", old.id, true);
     const orcid = "0000-0000-0000-0009";
-    await loadCatalogue(db, [{ ...before, authors: before.authors.map((a, i) => (i ? a : { ...a, orcid })) }]);
+    await loadCatalogue(db, fixturePapers.map((p) => (p.id === before.id ? { ...p, authors: p.authors.map((a, i) => (i ? a : { ...a, orcid })) } : p)));
     expect((await cat.author(old.id))?.id).toBe(orcid);
     expect((await s.followsOf(db, "bo")).author).toEqual([orcid]);
   });
@@ -293,6 +293,57 @@ describe.skipIf(!base)("community (postgres)", () => {
     expect((await s.thread(db, "9004", null)).items[0].votes).toBe(1);
     expect((await db.execute(sql`select count(*)::int n from comments where user_id = 'ana'`)).rows[0].n).toBe(0);
     expect(await s.publicProfile(db, "ana")).toBeNull();
+  });
+
+  it("leads the old address of a renamed institution to its new page, with its followers", async () => {
+    const id = "beta-hospital", named = (name: string, slug: string) => fixturePapers.map((p) => ({ ...p, institutions: p.institutions.map((i) => (i.id === id ? { ...i, id: slug, name } : i)), authors: p.authors.map((a) => ({ ...a, institutionIds: a.institutionIds.map((x) => (x === id ? slug : x)) })) }));
+    const name = (await cat.institution(id))!.name;
+    await s.setFollow(db, "bo", "institution", id, true);
+    await loadCatalogue(db, named("Gamma Centre", "gamma-centre"));
+    expect((await cat.institution(id))?.id).toBe("gamma-centre");
+    expect((await s.followsOf(db, "bo")).institution).toEqual(["gamma-centre"]);
+    await loadCatalogue(db, named("Delta Centre", "delta-centre")); // renamed twice: both old addresses lead to the last one
+    expect([(await cat.institution(id))?.id, (await cat.institution("gamma-centre"))?.id]).toEqual(["delta-centre", "delta-centre"]);
+    await loadCatalogue(db, named(name, id)); // back in use, so it is its own page again
+    expect([(await cat.institution(id))?.id, (await cat.institution("delta-centre"))?.id]).toEqual([id, id]);
+  });
+
+  it("moves stars, comments and links when two records turn out to be one paper", async () => {
+    for (const u of ["dee", "eli"]) await user(u);
+    await s.setStar(db, "dee", "9005", true); await s.setStar(db, "dee", "9003", true); await s.setStar(db, "eli", "9005", true);
+    const said = await s.addComment(db, "eli", { paperId: "9005", body: "On the other record" });
+    const [stars, talk, old] = [await starsOf("9003"), await commentsOn("9003"), await commentsOn("9005")];
+    const joined = fixturePapers.filter((p) => p.id !== "9005").map((p) => (p.id === "9003" ? { ...p, also: ["9005", "4281466"] } : p));
+    expect(await loadCatalogue(db, joined)).toMatchObject({ added: 0, hidden: 0, joined: 1 });
+    expect((await cat.get("9005"))?.id).toBe("9003");
+    expect([await starsOf("9003"), await commentsOn("9003")]).toEqual([stars + 1, talk + old]);
+    expect((await s.library(db, "dee", 1, 10)).ids).toEqual(["9003"]);
+    expect((await s.thread(db, "9003", null)).items.some((c) => c.id === said)).toBe(true);
+    expect((await cat.list({ sort: "relevance", q: "4281466" })).items.map((p) => p.id)).toEqual(["9003"]); // a number of either record finds it
+    expect(await loadCatalogue(db, joined)).toMatchObject({ added: 0, joined: 0 });
+  });
+
+  it("hides a paper that has left the file everywhere, and brings it back whole", async () => {
+    const without = fixturePapers.filter((p) => !["9004", "9005"].includes(p.id)).map((p) => (p.id === "9003" ? { ...p, also: ["9005"] } : p)), all = [...without, fixturePapers.find((p) => p.id === "9004")!];
+    await s.setStar(db, "eli", "9004", true);
+    const [talk, about, mine] = [await commentsOn("9004"), (await cat.stats()).papers, (await s.library(db, "eli", 1, 10)).total];
+    expect(await loadCatalogue(db, without)).toMatchObject({ hidden: 1 });
+    expect([await cat.get("9004"), await cat.cards(["9004"]), (await cat.ids()).some((p) => p.id === "9004"), (await cat.stats()).papers]).toEqual([null, [], false, about - 1]);
+    expect((await cat.list({ sort: "new", pageSize: 50 })).items.some((p) => p.id === "9004")).toBe(false);
+    expect((await s.library(db, "eli", 1, 10)).total).toBe(mine - 1);
+    await expect(s.setStar(db, "dee", "9004", true)).rejects.toThrow(/not in the catalogue/);
+    await expect(s.addComment(db, "dee", { paperId: "9004", body: "Hello" })).rejects.toThrow(/not in the catalogue/);
+    expect(await loadCatalogue(db, all)).toMatchObject({ added: 0, hidden: 0 });
+    expect([(await cat.get("9004"))?.id, await commentsOn("9004"), (await s.library(db, "eli", 1, 10)).total]).toEqual(["9004", talk, mine]);
+  });
+
+  it("refuses a file that has lost many papers, unless told that this is meant", async () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ ...fixturePapers[1], id: `77${i}`, pmid: `77${i}`, doi: null })), now = (await cat.ids()).length;
+    const file = fixturePapers.filter((p) => p.id !== "9005").map((p) => (p.id === "9003" ? { ...p, also: ["9005"] } : p));
+    await loadCatalogue(db, [...file, ...many]);
+    await expect(loadCatalogue(db, file)).rejects.toThrow(/12 of 17 papers are no longer in the file/);
+    expect((await cat.ids()).length).toBe(now + 12);
+    expect((await loadCatalogue(db, file, { allowRemovals: true })).hidden).toBe(12);
   });
 
   it("stops the paper chat at the daily limit", async () => {

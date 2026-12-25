@@ -19,7 +19,7 @@ export function explain(card: Card, abstract: Paper["abstract"], q: string): Car
 /** Read-only catalogue from the seed file, used when there is no database. */
 export function memoryCatalog(input: Paper[]): Catalog {
   const papers = resolveAuthors(input.map(withheld));
-  const byId = new Map(papers.map((p) => [p.id, p])), cards = new Map<string, Card>();
+  const byId = new Map(papers.flatMap((p) => [p.id, ...(p.also ?? [])].map((id) => [id, p]))), cards = new Map<string, Card>();
   const card = (p: Paper) => cards.get(p.id) ?? cards.set(p.id, cardOf(p)).get(p.id)!;
   const dir = directory(papers);
   const text = new Map<string, [string, number][]>();
@@ -107,6 +107,7 @@ export function memoryCatalog(input: Paper[]): Catalog {
       const from = kind === "author" ? dir.authors : dir.institutions;
       return Object.entries(shared).map(([x, n]) => ({ id: x, name: from.get(x)!.name, shared: n })).sort((a, b) => b.shared - a.shared || a.name.localeCompare(b.name)).slice(0, limit);
     },
+    ready: async () => {},
     ids: async () => [...papers].sort(newest).map(({ id, publishedAt }) => ({ id, publishedAt })),
     vocabulary: async () => vocabulary([...papers.map((p) => p.title), ...[...dir.authors.values()].map((a) => a.name), ...[...dir.institutions.values()].map((i) => i.name)]),
     stats: async () => {

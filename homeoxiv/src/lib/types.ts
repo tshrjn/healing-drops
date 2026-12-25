@@ -71,6 +71,8 @@ export type Paper = {
   funding: string | null;
   conflicts: string | null;
   sourceUrl: string;
+  /** Ids of other records of this same paper. Their addresses lead here. */
+  also?: string[];
   /** Fingerprint of the full text we last fetched, if we may use it. */
   fullTextHash?: string | null;
   /** Where the retraction was announced. Null when the source does not say, or the paper stands. */

@@ -1,6 +1,7 @@
 import { acronym, words } from "./find";
-import { joinInstitutions } from "./institutions";
+import { institution, joinInstitutions } from "./institutions";
 import { compatible, fold, nameKey, type NameKey } from "./names";
+import SAME from "./same-authors.json";
 import { slug } from "./text";
 export { searchable } from "./text";
 import type { Paper } from "./types";
@@ -52,6 +53,14 @@ type Rec = { paper: string; journal: string; name: string; key: NameKey; orcid: 
 type Group = { recs: Rec[]; orcid: string | null; keys: NameKey[]; papers: Set<string>; places: Set<string>; exact: Set<string>; people: Set<string> };
 const overlap = (a: Set<string>, b: Set<string>) => { let n = 0; for (const x of a) if (b.has(x)) n++; return n; };
 const spelled = (k: NameKey) => k.given.join(" ");
+
+/**
+ * People whose papers were read by hand because the rules below cannot join them: they moved, or no address is printed. Each entry
+ * names one paper of every group that belongs together and says why, from the papers themselves or a public biography. A name in
+ * common is not a reason. Two ORCIDs and two authors of one paper stay apart even here.
+ */
+const KNOWN = new Map<string, { key: NameKey; papers: Set<string> }[]>();
+for (const x of SAME) { const key = nameKey(x); KNOWN.set(key.block, [...(KNOWN.get(key.block) ?? []), { key, papers: new Set(x.papers) }]); }
 
 /**
  * Works out which records are the same person. Only names with the same surname and first initial are compared, and only
@@ -129,6 +138,14 @@ function joinBlock(list: Rec[]): Group[] {
     if (!best) break;
     merge(best.a, best.b);
   }
+  for (const k of KNOWN.get(list[0].key.block) ?? []) {
+    // Surname and initial agree already, so the paper says who it is, unless two such authors share it ("Miek Jong" and "Mats Jong").
+    const own = list.filter((r) => k.papers.has(r.paper) && (r.key.given[0] === k.key.given[0] || !list.some((x) => x !== r && x.paper === r.paper)));
+    for (const r of own.slice(1)) {
+      const [x, y] = [own[0], r].map((z) => groups.find((g) => g.recs.includes(z))!);
+      if (x !== y && !(x.orcid && y.orcid) && !overlap(x.papers, y.papers)) merge(x, y);
+    }
+  }
   // Papers that name no institution and no other author, within one journal and for the same full name.
   const bare = (g: Group) => !g.orcid && !g.places.size && g.recs.every((r) => r.alone);
   for (const name of names.filter((k) => k.full).map(spelled)) for (const journal of new Set(list.map((r) => r.journal))) {
@@ -150,13 +167,37 @@ export const maybeSame = (a: AuthorEntry, among: AuthorEntry[]): AuthorEntry[] =
 
 /** Old id to new id, for everyone whose id differs between two versions of the catalogue. The earliest paper decides. */
 export function renamedAuthors(before: Paper[], after: Paper[]): Map<string, string> {
-  const now = new Map(after.map((p) => [p.id, new Map(p.authors.map((a) => [slug(a.name), a.id]))]));
+  const now = new Map(after.flatMap((p) => { const ids = new Map(p.authors.map((a) => [slug(a.name), a.id])); return [p.id, ...(p.also ?? [])].map((id) => [id, ids]); }));
   const out = new Map<string, string>();
   for (const p of [...before].sort((a, b) => a.publishedAt.localeCompare(b.publishedAt))) for (const a of p.authors) {
     const id = now.get(p.id)?.get(slug(a.name));
     if (id && !out.has(a.id)) out.set(a.id, id);
   }
   for (const [old, id] of out) if (old === id) out.delete(old);
+  return out;
+}
+
+/**
+ * The same for institutions. A page that is gone leads to the one its name gives now. When the name alone does not say, it leads
+ * to the one that its authors' addresses name instead, if most of them agree.
+ */
+export function renamedPlaces(before: Paper[], after: Paper[]): Map<string, string> {
+  const now = new Map(after.flatMap((p) => [p.id, ...(p.also ?? [])].map((id) => [id, p]))), live = new Set(after.flatMap((p) => p.institutions.map((i) => i.id)));
+  const gone = new Map<string, { name: string; country: string | null; uses: number; to: Map<string, number> }>();
+  for (const p of before) for (const i of p.institutions) if (!live.has(i.id)) {
+    const g = gone.get(i.id) ?? gone.set(i.id, { name: i.name, country: i.country, uses: 0, to: new Map() }).get(i.id)!, q = now.get(p.id);
+    for (const a of p.authors) if (a.institutionIds.includes(i.id)) {
+      g.uses++;
+      const fresh = q?.authors.find((x) => slug(x.name) === slug(a.name))?.institutionIds.filter((x) => !a.institutionIds.includes(x)) ?? [];
+      if (fresh.length === 1) g.to.set(fresh[0], (g.to.get(fresh[0]) ?? 0) + 1);
+    }
+  }
+  const out = new Map<string, string>();
+  for (const [old, g] of gone) {
+    const byName = institution(g.name, g.country)?.id, [most] = [...g.to].sort((x, y) => y[1] - x[1]);
+    const id = byName && live.has(byName) ? byName : most && most[1] * 2 > g.uses ? most[0] : null;
+    if (id) out.set(old, id);
+  }
   return out;
 }
 
@@ -190,7 +231,7 @@ export function directory(papers: Paper[]) {
 }
 
 /** Numbers a paper is found by, each with a space before it. */
-export const idsOf = (p: Paper) => ` ${[...new Set([p.id, p.pmid, p.pmcid, p.doi])].filter(Boolean).join(" ")} `.toLowerCase();
+export const idsOf = (p: Paper) => ` ${[...new Set([p.id, p.pmid, p.pmcid, p.doi, ...(p.also ?? [])])].filter(Boolean).join(" ")} `.toLowerCase();
 export const placeSearch = (i: { name: string; country: string | null }) => words(`${i.name} ${acronym(i.name)} ${i.country ?? ""}`);
 /** What a name is found by: as printed, and with "oe" as "o", so "Guethlin" is found by "Güthlin". */
 export const nameSearch = (name: string) => [...new Set([words(name), words(fold(name))])].join("");

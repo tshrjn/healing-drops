@@ -46,10 +46,17 @@ Run them on the same machine, because `summarize` reads the full texts that `ing
 Try `npm run summarize -- --limit 20` first and read the results. `--writer` and `--checker` choose the models, and `--command` calls them through a program of your own instead of the API (see `scripts/ask.ts`).
 Then `npm run db:load` copies the file into the database. A summary is dropped if its paper's title, abstract or retraction status has changed since it was written.
 
+The file decides what the site shows. A paper that has left it is hidden everywhere at the next load, and its stars and comments are kept in case it comes back. If more than 10 papers or 2% would be hidden, the load stops and changes nothing, because that usually means a broken file. `npm run db:load -- --allow-removals` does it anyway.
+
+**To take a paper out for good**, add its id and the reason to `src/lib/removed.json`, for example `{ "12345678": "Not about homeopathy" }`, and run `db:load`. Later runs of `ingest` then leave it out too. A retracted paper is not taken out: it stays, with a notice.
+
+Two records of one paper (same DOI and same title) become one. The other id leads to it, and stars and comments move with it. Addresses of institutions and authors whose name or grouping changed lead to the new page as well.
+
 ## What gets in
 
 - **Every paper that matches, whatever it concludes.** The news feed on the main site filters out critical coverage. This catalogue does not, because a research index that hides null results, criticism or retractions would mislead readers.
 - **Figures** only under CC0, CC BY or CC BY-SA, with licence and credit stored. NonCommercial licences are excluded because the site belongs to a clinic. Patient photographs and figures credited to third parties are skipped.
 - **PDFs** open inside the site only under CC0, CC BY, CC BY-SA or CC BY-ND. Everything else links to the publisher or PMC.
-- **Institutions** are read from the affiliation text. If none can be recognised, none is shown.
+- **Institutions** are read from the affiliation text. If none can be recognised, none is shown. Names that only a person can match, such as a hospital that was renamed, are listed in `src/lib/institution-names.json`.
+- **Authors** share a page only on evidence: an ORCID, an institution or co-authors. People whom those rules cannot join were read by hand and are listed in `src/lib/same-authors.json`, each with the reason. A name in common is not a reason, and such pages say who may be the same person.
 - **Summaries** use only the abstract or the open full text, and are never written from an excerpt.

@@ -156,7 +156,7 @@ if (url) {
   });
   it("a second load adds nothing and keeps counts", async () => {
     await db.execute(sql`update papers set star_count = 7 where id = '9001'`);
-    expect(await loadCatalogue(db, fixturePapers)).toEqual({ added: 0, total: 6 });
+    expect(await loadCatalogue(db, fixturePapers)).toEqual({ added: 0, total: 6, hidden: 0, joined: 0 });
     expect((await activityOf(db, null, ["9001"])).get("9001")).toEqual({ stars: 7, comments: 0, starred: false });
     expect((await db.select().from(loads)).length).toBe(2); // each load tells the site to drop what it kept
     await db.execute(sql`update papers set star_count = 0 where id = '9001'`);

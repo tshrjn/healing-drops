@@ -29,6 +29,8 @@ export const papers = pgTable("papers", {
   commentCount: integer("comment_count").notNull().default(0),
   search: tsvector().notNull(),
   addedAt: at("added_at").notNull().defaultNow(),
+  /** False once a paper has left the data file. It is shown nowhere, but its stars and comments are kept in case it returns. */
+  listed: boolean().notNull().default(true),
 }, (t) => [
   index("papers_published_idx").on(t.publishedAt.desc()),
   index("papers_cited_idx").on(t.citedBy.desc()),
@@ -49,6 +51,10 @@ export const authors = pgTable("authors", {
 
 /** Ids an author page used to have. An id changes when an ORCID is added or two records turn out to be one person. */
 export const authorAliases = pgTable("author_aliases", { id: text().primaryKey(), authorId: text("author_id").notNull() }, (t) => [index("author_aliases_author_idx").on(t.authorId)]);
+
+/** Addresses that institution and paper pages used to have: a spelling joined with another, or a second record of one paper. */
+export const pageAliases = pgTable("page_aliases", { kind: text({ enum: ["institution", "paper"] }).notNull(), id: text().notNull(), targetId: text("target_id").notNull() },
+  (t) => [primaryKey({ columns: [t.kind, t.id] }), index("page_aliases_target_idx").on(t.kind, t.targetId)]);
 
 export const institutions = pgTable("institutions", {
   id: text().primaryKey(), name: text().notNull(), country: text(),

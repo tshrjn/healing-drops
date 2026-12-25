@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { normalizeAuthors } from "../src/lib/ingest/europepmc";
 import { compatible, nameKey, splitName } from "../src/lib/names";
+import SAME from "../src/lib/same-authors.json";
+import { readPapers } from "../src/lib/store";
 import { directory, maybeSame, nameSearch, resolveAuthors, sameName } from "../src/lib/people";
 import { fixturePapers } from "./fixtures/papers";
 
@@ -93,5 +95,22 @@ describe("mistakes in the printed author list", () => {
   it("shows the name most papers print", () => {
     const d = directory(resolveAuthors([paper("1", 2022, ["S Lee", O, null]), paper("2", 2021, ["Sam Lee", O, null]), paper("3", 2020, ["Sam Lee", O, null])]));
     expect(d.authors.get(O)!.name).toBe("Sam Lee");
+  });
+});
+
+describe("the people joined by hand", () => {
+  const papers = resolveAuthors(readPapers("data/papers.ndjson")), byId = new Map(papers.map((p) => [p.id, p]));
+  it("each have one page, a reason, and no other author of the same paper on it", () => {
+    for (const x of SAME) {
+      expect(x.why.length, x.name).toBeGreaterThan(20);
+      const block = nameKey(x).block, pages = x.papers.flatMap((id) => byId.get(id) ?? []).map((p) => p.authors.filter((a) => nameKey(a).block === block).map((a) => a.id));
+      expect(pages.reduce((all, ids) => all.filter((id) => ids.includes(id))), x.name).toHaveLength(1);
+    }
+    for (const p of papers) expect(new Set(p.authors.map((a) => a.id)).size, p.id).toBe(p.authors.length);
+  });
+  it("do not include others of that name", () => {
+    const [first] = SAME.filter((x) => x.name === "Peter Fisher"), other = { ...paper("x1", 2020, ["Peter Fisher", null, "Alpha University"]), journal: "Another Journal" };
+    const all = resolveAuthors([...papers, other]), page = (id: string) => all.find((p) => p.id === id)!.authors.find((a) => a.name.endsWith("Fisher"))!.id;
+    expect(page("x1")).not.toBe(page(first.papers[0]));
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseAffiliation } from "../src/lib/affiliations";
+import NAMES from "../src/lib/institution-names.json";
 import { institution, joinInstitutions } from "../src/lib/institutions";
 import { fixturePapers } from "./fixtures/papers";
 
@@ -21,6 +22,10 @@ describe("one institution, one page", () => {
     ["Yale University", "Yale University School of Medicine"],
     ["Southwestern University", "History Department/Southwestern University"],
     ["National Institute of Homoeopathy", "and National Institute of Homeopathy"],
+    ["Center for Homeopathy Research", "Centre of Homeopathy Research"],
+    ["Royal London Hospital for Integrated Medicine", "Royal London Homoeopathic Hospital", "Royal London Homeopathic Hospital"], // renamed in 2010
+    ["Central Council for Research in Homoeopathy", "Under Central Council for Research in Homeopathy"],
+    ["University of Genoa", "Università degli Studi di Genova"],
   ])("%s", (...names) => expect(new Set(names.map(id)).size).toBe(1));
 
   it("keeps different places apart", () => {
@@ -31,6 +36,8 @@ describe("one institution, one page", () => {
       ["Regional Research Institute for Homoeopathy, Jaipur", "Central Research Institute for Homoeopathy, Jaipur"],
       ["Regional Research Institute for Homoeopathy, Puri", "Regional Research Institute for Homoeopathy, Guwahati"],
       ["All India Institute of Medical Sciences, Bhopal", "All India Institute of Medical Sciences, Raipur"],
+      ["Central Council for Research in Homoeopathy", "Central Council of Homoeopathy"], // research, and the regulator of the profession
+      ["Centre for Classical Homeopathy", "H3 Centre of Classical Homeopathy"], ["University of London", "University College London Medical School"],
     ]) expect(id(a)).not.toBe(id(b));
   });
 
@@ -55,8 +62,14 @@ describe("one institution, one page", () => {
     expect(name("University College of Conventional Medicine, Bahawalpur")).toBe("University College of Conventional Medicine");
   });
 
+  it("gives every reviewed name the page and the name it should have", () => {
+    const pages = Object.keys(NAMES).map(id);
+    expect(new Set(pages).size).toBe(pages.length);
+    for (const [name, others] of Object.entries(NAMES)) for (const x of [name, ...others]) expect(institution(x, null)).toMatchObject({ id: id(name), name });
+  });
+
   it("leaves out what does not name a place", () => {
-    for (const s of ["Hospital", "University Hospital", "Government Medical College", "555 University Avenue Toronto", "Independent Researcher", "Sample Journal of Homeopathic Medicine"]) expect(institution(s, null)).toBeNull();
+    for (const s of ["Hospital", "University Hospital", "Government Medical College", "555 University Avenue Toronto", "Klinik für Naturheilkunde", "Oncology Institute", "Medical College PO", "Director of the Homeopathic Clinic", "Independent Researcher", "Sample Journal of Homeopathic Medicine"]) expect(institution(s, null)).toBeNull();
     expect(institution("National University of Health Sciences", null)?.name).toBe("National University of Health Sciences");
   });
 

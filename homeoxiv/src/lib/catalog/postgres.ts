@@ -1,6 +1,6 @@
 import { and, arrayContains, arrayOverlaps, asc, count, desc, eq, getTableColumns, gt, gte, inArray, isNotNull, like, lte, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "../../db";
-import { authorAliases, authors, institutions, papers } from "../../db/schema";
+import { authorAliases, authors, institutions, pageAliases, papers } from "../../db/schema";
 import { cardOf, type Card } from "../card";
 import { identifier, vocabulary, wordsOf } from "../find";
 import { withheld } from "../store";
@@ -33,7 +33,9 @@ function wanted(q: string): SQL {
 }
 
 export function postgresCatalog(db: Db): Catalog {
-  const about = eq(papers.aboutHomeopathy, true);
+  const about = eq(papers.aboutHomeopathy, true), listed = eq(papers.listed, true);
+  /** The page with this id, or the one it became part of. */
+  const at = (kind: "paper" | "institution", col: typeof papers.id | typeof institutions.id, id: string) => or(eq(col, id), eq(col, sql`(select ${pageAliases.targetId} from ${pageAliases} where ${pageAliases.kind} = ${kind} and ${pageAliases.id} = ${id})`));
 
   /** Each filter apart, so that the counts beside one filter can leave that one out. */
   const conditions = (q: ListQuery) => {
@@ -57,7 +59,7 @@ export function postgresCatalog(db: Db): Catalog {
       words: query ? or(sql`${papers.search} @@ ${query}`, byNumber) : undefined,
       follows: follows && (follows.length ? or(...follows) : sql`false`),
     };
-    const where = (but?: keyof typeof parts) => and(...Object.entries(parts).filter(([k]) => k !== but).map(([, v]) => v)) ?? sql`true`;
+    const where = (but?: keyof typeof parts) => and(listed, ...Object.entries(parts).filter(([k]) => k !== but).map(([, v]) => v))!;
     // The paper whose number was typed, then papers on homeopathy, then retracted ones and passing mentions. What a study found is never part of this.
     const rank = sql`(case ${byNumber ? sql`when ${byNumber} then 0` : sql``} when ${papers.isRetracted} or not ${papers.aboutHomeopathy} then 2 else 1 end)`;
     return { where, last: sql`${rank} = 2`, match: query && [asc(rank), desc(sql`ts_rank(${papers.search}, ${query})`)] };
@@ -65,7 +67,7 @@ export function postgresCatalog(db: Db): Catalog {
 
   const cards = async (ids: string[]) => {
     if (!ids.length) return [];
-    const byId = new Map((await db.select(cols).from(papers).where(inArray(papers.id, ids))).map((r) => [r.id, read(r)]));
+    const byId = new Map((await db.select(cols).from(papers).where(and(listed, inArray(papers.id, ids)))).map((r) => [r.id, read(r)]));
     return ids.flatMap((id) => byId.get(id) ?? []);
   };
   const paged = async <T,>(rows: Promise<T[]>, total: Promise<{ n: number }[]>) => { const [items, [{ n }]] = await Promise.all([rows, total]); return { items, total: n }; };
@@ -98,7 +100,7 @@ export function postgresCatalog(db: Db): Catalog {
       const names = new Map(places.length ? (await db.select({ id: institutions.id, name: institutions.name }).from(institutions).where(inArray(institutions.id, places.map((p) => p.key)))).map((i) => [i.id, i.name]) : []);
       return { study: of("study"), outcome: of("outcome"), topic: of("topic"), openAccess: of("openAccess")["1"] ?? 0, mentions: of("mentions")["1"] ?? 0, institution: places.map((p) => ({ id: p.key, name: names.get(p.key) ?? p.key, n: p.n })) };
     },
-    get: async (id) => { const [r] = await db.select({ data: papers.data }).from(papers).where(eq(papers.id, id)); return r ? withheld(r.data) : null; },
+    get: async (id) => { const [r] = await db.select({ data: papers.data }).from(papers).where(and(listed, at("paper", papers.id, id))); return r ? withheld(r.data) : null; },
     related: async (p, n) => {
       const mine = p.authors.map((a) => a.id);
       if (!p.topics.length && !mine.length) return [];
@@ -106,13 +108,13 @@ export function postgresCatalog(db: Db): Catalog {
         ids.length ? sql`cardinality(array(select unnest(${col}) intersect select unnest(${sql.param(ids)}::text[])))` : sql`0`;
       const score = sql`${overlap(papers.topics, p.topics)} * 2 + ${overlap(papers.authorIds, mine)} * 3 + case when ${papers.studyType} = ${p.studyType} then 0.5 else 0 end`;
       const rows = await db.select(cols).from(papers).where(and(
-        sql`${papers.id} <> ${p.id}`,
+        listed, sql`${papers.id} <> ${p.id}`,
         or(p.topics.length ? arrayOverlaps(papers.topics, p.topics) : undefined, mine.length ? arrayOverlaps(papers.authorIds, mine) : undefined),
       )).orderBy(desc(papers.aboutHomeopathy), desc(score), desc(papers.publishedAt)).limit(n);
       return rows.map(read);
     },
     author: async (id) => (await db.select(getTableColumns(authors)).from(authors).leftJoin(authorAliases, eq(authorAliases.authorId, authors.id)).where(or(eq(authors.id, id), eq(authorAliases.id, id))).limit(1))[0] ?? null,
-    institution: async (id) => (await db.select().from(institutions).where(eq(institutions.id, id)))[0] ?? null,
+    institution: async (id) => (await db.select().from(institutions).where(at("institution", institutions.id, id)))[0] ?? null,
     authors: (o) => {
       const where = and(named(authors.search, o.q), o.ids ? inArray(authors.id, o.ids) : undefined, o.institution ? arrayContains(authors.institutionIds, [o.institution]) : undefined, o.topic ? arrayContains(authors.topics, [o.topic]) : undefined);
       const order = o.sort === "name" ? [] : [...(o.sort === "recent" ? [desc(authors.recentCount)] : []), desc(authors.paperCount)];
@@ -125,20 +127,21 @@ export function postgresCatalog(db: Db): Catalog {
     countries: async () => (await db.select({ name: institutions.country, n: count() }).from(institutions).where(isNotNull(institutions.country)).groupBy(institutions.country)).map((c) => ({ name: c.name!, n: c.n })).sort((a, b) => a.name.localeCompare(b.name)),
     partners: async (kind, id, limit) => {
       const [col, table] = kind === "author" ? [papers.authorIds, authors] as const : [papers.institutionIds, institutions] as const;
-      return (await db.execute<{ id: string; name: string; shared: number }>(sql`select t.id, t.name, count(*)::int as shared from ${papers}, unnest(${col}) x join ${table} t on t.id = x where ${arrayContains(col, [id])} and x <> ${id} group by t.id, t.name order by 3 desc, t.name limit ${limit}`)).rows;
+      return (await db.execute<{ id: string; name: string; shared: number }>(sql`select t.id, t.name, count(*)::int as shared from ${papers}, unnest(${col}) x join ${table} t on t.id = x where ${listed} and ${arrayContains(col, [id])} and x <> ${id} group by t.id, t.name order by 3 desc, t.name limit ${limit}`)).rows;
     },
     stats: async () => {
       const [[p], [a], [i], topics] = await Promise.all([
-        db.select({ n: count(), about: sql<number>`(count(*) filter (where ${about}))::int`, newest: sql<string | null>`max(${papers.publishedAt})::text` }).from(papers),
+        db.select({ n: count(), about: sql<number>`(count(*) filter (where ${about}))::int`, newest: sql<string | null>`max(${papers.publishedAt})::text` }).from(papers).where(listed),
         db.select({ n: count() }).from(authors), db.select({ n: count() }).from(institutions),
-        db.execute<{ k: string; n: number }>(sql`select t as k, count(*)::int as n from ${papers}, unnest(${papers.topics}) t where ${about} group by t`),
+        db.execute<{ k: string; n: number }>(sql`select t as k, count(*)::int as n from ${papers}, unnest(${papers.topics}) t where ${listed} and ${about} group by t`),
       ]);
       return { papers: p.about, mentions: p.n - p.about, newest: p.newest, authors: a.n, institutions: i.n, topics: Object.fromEntries(topics.rows.map((r) => [r.k, r.n])) };
     },
     vocabulary: async () => {
-      const [t, a, i] = await Promise.all([db.select({ s: sql<string>`${papers.data}->>'title'` }).from(papers), db.select({ s: authors.name }).from(authors), db.select({ s: institutions.name }).from(institutions)]);
+      const [t, a, i] = await Promise.all([db.select({ s: sql<string>`${papers.data}->>'title'` }).from(papers).where(listed), db.select({ s: authors.name }).from(authors), db.select({ s: institutions.name }).from(institutions)]);
       return vocabulary([...t, ...a, ...i].map((r) => r.s));
     },
-    ids: () => db.select({ id: papers.id, publishedAt: papers.publishedAt }).from(papers).orderBy(desc(papers.publishedAt), asc(papers.id)).limit(45_000),
+    ready: async () => { await db.execute(sql`select 1`); },
+    ids: () => db.select({ id: papers.id, publishedAt: papers.publishedAt }).from(papers).where(listed).orderBy(desc(papers.publishedAt), asc(papers.id)).limit(45_000),
   };
 }

@@ -13,10 +13,10 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { normalizeRecord, QUERIES, type EpmcRecord } from "../src/lib/ingest/europepmc";
-import { keepIds } from "../src/lib/ingest/carry";
+import { joinRecords, keepIds } from "../src/lib/ingest/carry";
 import { applyOa, hasFullText, openArticle } from "../src/lib/ingest/pmc-oa";
 import { parsePubmed } from "../src/lib/ingest/pubmed";
-import { fullTextHash, readPapers, writePapers } from "../src/lib/store";
+import { fullTextHash, isRemoved, readPapers, writePapers } from "../src/lib/store";
 import type { Paper } from "../src/lib/types";
 
 const { values: args } = parseArgs({ options: {
@@ -129,7 +129,7 @@ for (const p of [...all.values()]) {
   if (twin) { all.delete(p.id); twin.pmcid ??= p.pmcid; }
 }
 const previous = readPapers(args.out);
-const found = keepIds(previous, [...all.values()]);
+const found = joinRecords(keepIds(previous, [...all.values()]).filter((p) => !isRemoved(p.id)), previous);
 console.log(`${found.length} papers found`);
 
 const byDate = found.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));

@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { canUseFigure } from "./figures";
+import { joinRecords } from "./ingest/carry";
+import REMOVED from "./removed.json";
 import { onlyInterests } from "./statements";
 import CHECKED from "./study-types.json";
 import { countsPeople } from "./summary";
@@ -51,11 +53,14 @@ function calmTitle(p: Paper): Paper {
 /** The index files these under homeopathy by mistake. Their full text never mentions it. */
 const OFF_SUBJECT = new Set(["34264330"]);
 
+/** Papers taken out by hand, each with the reason. Neither the site nor the next `ingest` brings them back. A retracted paper stays, with its notice. */
+export const isRemoved = (id: string) => Object.hasOwn(REMOVED, id);
+
 /** One paper per line, so a refresh gives a readable git diff. */
 export function readPapers(file: string): Paper[] {
   if (!existsSync(file)) return [];
-  return readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => {
-    const p = JSON.parse(l) as Paper;
+  const list = readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Paper).filter((p) => !isRemoved(p.id));
+  return joinRecords(list).map((p) => {
     p.journal = journalName(p.journal);
     p.studyType = checkedStudy(p) ?? recheckStudy(p.studyType, p.title, p.abstract.map((s) => s.text).join(" "));
     // Older files do not say. They hold no keywords or subject headings either, so a fresh ingest decides this better.

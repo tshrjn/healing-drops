@@ -31,12 +31,14 @@ export interface Catalog {
   /** `last` is how many retracted papers and passing mentions come after everything else, which only the best match order does. What a study found never matters. */
   list(q: ListQuery): Promise<{ items: Card[]; total: number; last: number }>;
   facets(q: ListQuery): Promise<Facets>;
+  /** Also finds a paper by the id of another record of it. */
   get(id: string): Promise<Paper | null>;
   /** In the order asked for. Unknown ids are left out. */
   cards(ids: string[]): Promise<Card[]>;
   related(p: Paper, n: number): Promise<Card[]>;
   /** Also finds an author by an id their page used to have. */
   author(id: string): Promise<AuthorEntry | null>;
+  /** Also finds an institution by an id its page used to have. */
   institution(id: string): Promise<InstitutionEntry | null>;
   authors(o: PeopleQuery): Promise<{ items: AuthorEntry[]; total: number }>;
   institutions(o: PlaceQuery): Promise<{ items: InstitutionEntry[]; total: number }>;
@@ -49,6 +51,8 @@ export interface Catalog {
   vocabulary(): Promise<[string, number][]>;
   /** Every paper's address, newest first, for the sitemap. */
   ids(): Promise<{ id: string; publishedAt: string }[]>;
+  /** Fails when the catalogue cannot be read. */
+  ready(): Promise<void>;
 }
 
 /**

@@ -41,7 +41,7 @@ const recountCommentVotes = (tx: Tx, ids: string[]) => tx.update(comments).set({
 
 const NO_PAPER = "That paper is not in the catalogue.";
 async function paperExists(db: Pick<Db, "select">, id: string) {
-  if (!(await db.select({ id: papers.id }).from(papers).where(eq(papers.id, id))).length) throw new UserError(NO_PAPER, 404);
+  if (!(await db.select({ id: papers.id }).from(papers).where(and(eq(papers.id, id), eq(papers.listed, true)))).length) throw new UserError(NO_PAPER, 404);
 }
 
 /** A handle nobody has. One made from "Reader" always has an ending. */
@@ -126,9 +126,10 @@ export async function activityOf(db: Db | null, userId: string | null | undefine
 }
 
 export async function library(db: Db, userId: string, page: number, size: number) {
+  const mine = and(eq(stars.userId, userId), eq(papers.listed, true)), on = eq(papers.id, stars.paperId);
   const [rows, [{ n }]] = await Promise.all([
-    db.select({ id: stars.paperId }).from(stars).where(eq(stars.userId, userId)).orderBy(desc(stars.createdAt), asc(stars.paperId)).limit(size).offset((page - 1) * size),
-    db.select({ n: count() }).from(stars).where(eq(stars.userId, userId)),
+    db.select({ id: stars.paperId }).from(stars).innerJoin(papers, on).where(mine).orderBy(desc(stars.createdAt), asc(stars.paperId)).limit(size).offset((page - 1) * size),
+    db.select({ n: count() }).from(stars).innerJoin(papers, on).where(mine),
   ]);
   return { ids: rows.map((r) => r.id), total: n };
 }
@@ -218,7 +219,7 @@ export async function addComment(db: Db, userId: string, input: { paperId: strin
   const body = input.body.trim();
   if (!body) throw new UserError("Write something first.");
   if (body.length > 5000) throw new UserError("Comments can be up to 5,000 characters.");
-  const [paper] = await db.select({ data: papers.data }).from(papers).where(eq(papers.id, input.paperId));
+  const [paper] = await db.select({ data: papers.data }).from(papers).where(and(eq(papers.id, input.paperId), eq(papers.listed, true)));
   if (!paper) throw new UserError(NO_PAPER, 404);
   const about = input.parentId ? { anchor: null, quote: null, page: null } : quoteFrom(paper.data, input);
   return db.transaction(async (tx) => {
@@ -314,13 +315,13 @@ export async function dismissReports(db: Db, commentId: string) {
 }
 
 export async function unreadCount(db: Db, userId: string) {
-  return (await db.select({ n: count() }).from(notifications).where(and(eq(notifications.userId, userId), isNull(notifications.readAt))))[0].n;
+  return (await db.select({ n: count() }).from(notifications).innerJoin(papers, eq(papers.id, notifications.paperId)).where(and(eq(notifications.userId, userId), isNull(notifications.readAt), eq(papers.listed, true))))[0].n;
 }
 
 export async function inbox(db: Db, userId: string) {
   return db.select({ id: notifications.id, kind: notifications.kind, createdAt: notifications.createdAt, readAt: notifications.readAt, paperId: papers.id, title: sql<string>`${papers.data}->>'title'`, commentId: comments.id, body: sql<string | null>`case when ${comments.hiddenAt} is null then ${comments.body} end`, actor: users.name })
     .from(notifications).innerJoin(papers, eq(papers.id, notifications.paperId)).leftJoin(comments, eq(comments.id, notifications.commentId)).leftJoin(users, eq(users.id, comments.userId))
-    .where(eq(notifications.userId, userId)).orderBy(desc(notifications.createdAt)).limit(100);
+    .where(and(eq(notifications.userId, userId), eq(papers.listed, true))).orderBy(desc(notifications.createdAt)).limit(100);
 }
 
 export async function markAllRead(db: Db, userId: string) {
@@ -331,7 +332,7 @@ export async function publicProfile(db: Db, handle: string) {
   const [user] = await db.select().from(users).where(eq(users.handle, handle));
   if (!user) return null;
   const list = await db.select({ id: comments.id, body: comments.body, votes: comments.voteCount, createdAt: comments.createdAt, paperId: papers.id, title: sql<string>`${papers.data}->>'title'` })
-    .from(comments).innerJoin(papers, eq(papers.id, comments.paperId)).where(and(eq(comments.userId, user.id), isNull(comments.deletedAt), isNull(comments.hiddenAt))).orderBy(desc(comments.createdAt)).limit(100);
+    .from(comments).innerJoin(papers, eq(papers.id, comments.paperId)).where(and(eq(comments.userId, user.id), isNull(comments.deletedAt), isNull(comments.hiddenAt), eq(papers.listed, true))).orderBy(desc(comments.createdAt)).limit(100);
   return { user, comments: list, staff: adminIds.has(user.id) };
 }
 

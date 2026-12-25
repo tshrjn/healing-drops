@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { keepIds } from "../src/lib/ingest/carry";
+import { joinRecords, keepIds } from "../src/lib/ingest/carry";
 import { readPapers, sourceHash, writePapers } from "../src/lib/store";
 import type { Paper, Summary } from "../src/lib/types";
 import { fixturePapers } from "./fixtures/papers";
@@ -26,6 +26,31 @@ describe("ids that survive a refresh", () => {
     const before = [make({ id: "PMC9", pmcid: "PMC9", doi: "10.1/x" })];
     const after = [make({ id: "8", pmid: "8", pmcid: "PMC9" }), make({ id: "9", pmid: "9", doi: "10.1/x" })];
     expect(new Set(keepIds(before, after).map((p) => p.id)).size).toBe(2);
+  });
+});
+
+describe("two records of one paper", () => {
+  const title = "Management of non-organic sleep disorders: a cohort study";
+  const thin = make({ id: "42", pmid: "42", doi: "10.1/s", title, institutions: [], abstract: [{ label: null, text: "One block." }], citedBy: 3 });
+  const full = make({ id: "43", pmid: "43", doi: "10.1/S", title: "Management of Nonorganic Sleep Disorders: A Cohort Study", citedBy: 1 });
+  it("become the fuller one, which keeps the number of the other", () => {
+    expect(joinRecords([thin, full])).toEqual([{ ...full, also: ["42"], citedBy: 3 }]);
+    expect(joinRecords([full, thin]).map((p) => p.id)).toEqual(["43"]);
+  });
+  it("keep the one chosen first, whatever the source says later", () => {
+    const before = joinRecords([thin, full]), richer = { ...thin, institutions: full.institutions, abstract: full.abstract }, poorer = { ...full, institutions: [], abstract: [] };
+    expect(joinRecords([richer, poorer], before).map((p) => [p.id, p.also])).toEqual([["43", ["42"]]]);
+    expect(joinRecords([poorer], before)[0].also).toEqual(["42"]); // the source has dropped the other one
+    expect(joinRecords(before)).toEqual(before);
+  });
+  it("are retracted if either is", () => {
+    const notice = { url: "https://example.org/n", reference: null };
+    expect(joinRecords([{ ...thin, isRetracted: true, retractionNotice: notice }, full])[0]).toMatchObject({ id: "43", isRetracted: true, retractionNotice: notice });
+  });
+  it("stay apart when only the DOI or only the title is shared", () => {
+    expect(joinRecords([full, { ...thin, title: `Erratum: ${title}` }])).toHaveLength(2);
+    expect(joinRecords([full, { ...thin, doi: "10.1/other" }])).toHaveLength(2);
+    expect(joinRecords([{ ...full, doi: null }, { ...thin, doi: null }])).toHaveLength(2);
   });
 });
 

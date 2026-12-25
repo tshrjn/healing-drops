@@ -33,8 +33,8 @@ P0 = needed for launch, P1 = next, P2 = later. ✅ built and checked, 🟡 built
 | Who publishes this | P0 | *Ours.* “Not medical advice” and the clinic’s name under the heading of home, search and topic pages | ✅ |
 | Citations | P1 | APA, AMA, BibTeX, RIS | ✅ |
 | **People and institutions** | | | |
-| Author pages | P0 | Papers, institutions, co-authors, ORCID. Pages without ORCID say they are name matches. An ORCID printed beside the wrong person is ignored. No page implies the person joined | ✅ |
-| Institution pages | P0 | From author addresses only. Spellings of one place are joined, and an address that names no institution is left out. Monograms, because we hold no rights to logos | ✅ |
+| Author pages | P0 | Papers, institutions, co-authors, ORCID. Pages without ORCID say they are name matches. An ORCID printed beside the wrong person is ignored. People the rules cannot join are joined by hand, with a written reason. No page implies the person joined | ✅ |
+| Institution pages | P0 | From author addresses only. Spellings, translations and old names of one place are joined, and an address that names no institution is left out. Old addresses lead to the new page. Monograms, because we hold no rights to logos | ✅ |
 | People | P1 | Every author by name, topic, or number of papers, with a Follow button. The count is labelled as a count, not a ranking | ✅ |
 | Institutions | P1 | Every institution by name, country or number of papers, with a Follow button | ✅ |
 | People to follow | P1 | Authors with the most papers here in the last two years | ✅ |

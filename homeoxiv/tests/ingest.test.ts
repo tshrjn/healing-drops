@@ -318,7 +318,7 @@ describe("study types from the text", () => {
     for (const [id, e] of list) { expect(Object.keys(STUDY_TYPES)).toContain(e.type); expect(papers.get(id)?.studyType, id).toBe(e.type); }
     expect(papers.get("41626199")!.studyType).toBe("observational"); // interviews held inside a randomised trial
     const file = join(tmpdir(), `hx-types-${process.pid}.ndjson`), p = papers.get("34140910")!;
-    writeFileSync(file, [p, { ...p, abstract: [{ label: null, text: "Rewritten." }] }].map((x) => JSON.stringify({ ...x, studyType: "rct" })).join("\n"));
+    writeFileSync(file, [p, { ...p, doi: null, abstract: [{ label: null, text: "Rewritten." }] }].map((x) => JSON.stringify({ ...x, studyType: "rct" })).join("\n"));
     expect(readPapers(file).map((x) => x.studyType)).toEqual(["other", "rct"]);
     rmSync(file);
   });

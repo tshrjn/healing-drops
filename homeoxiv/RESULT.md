@@ -3,7 +3,7 @@
 Pull request: https://github.com/tshrjn/healing-drops/pull/19 (not merged)
 Preview: https://homeoxiv-git-claude-adoring-ptolemy-yi27rp-ironlabs-ai.vercel.app
 
-The site is built and runs on the full catalogue: 1,508 real papers from 1980 to 2026, of which 1,401 are about homeopathy and 107 only mention it. They come from 1,286 institutions and 4,443 authors. 1,071 have an AI summary written from the abstract. The 174 written from full papers are hidden: 40 of them were read against the papers, and 13 had something important wrong. A second AI model now checks every new summary, and those will come back once they have passed.
+The site is built and runs on the full catalogue: 1,507 real papers from 1980 to 2026, of which 1,400 are about homeopathy and 107 only mention it. They come from 1,099 institutions and 4,292 authors. 1,071 have an AI summary written from the abstract. The 174 written from full papers are hidden: 40 of them were read against the papers, and 13 had something important wrong. A second AI model now checks every new summary, and those will come back once they have passed.
 
 ## Done
 
@@ -22,7 +22,7 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 
 | What | How |
 |---|---|
-| Rules, catalogue, community, sign-in | 312 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
+| Rules, catalogue, community, sign-in | 327 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
 | Sign-up, code, reset, star, comment, reply, report, hide, delete my data | 39 steps driven through Chromium against that stand-in, plus 11 for drafts and PDF marks, 27 for names, the phone header, the section bar and the citation sheet, and 10 for PDF pages that fail |
 | Accessibility | Automated WCAG A and AA rules on 18 pages, in light and dark, wide and phone: no reports |
 | Real pages | 287 pages of the full catalogue opened in Chromium, with and without the database: no page errors. This includes all 113 papers with more than 10 authors |
@@ -32,7 +32,11 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 | Attack paths | Null bytes in addresses gave a server error on seven pages and now give “not found”. The content policy is on, and all 287 pages above run under it |
 | Long discussions | 2,000 replies in one chain load in under a second. Before, 900 crashed the browser tab |
 | Study types | The title of every paper labelled as a trial was read, and its text checked for plant and animal subjects. All 164 are studies in people. Retraction notices, plant and animal experiments no longer count as trials |
-| Authors and institutions | Spellings of one institution share a page. ORCIDs that a publisher printed beside the wrong person are ignored |
+| Institutions | All 1,286 names were read. Spellings, translations and old names of one place now share a page, which leaves 1,099. Bodies that only sound alike stay apart |
+| Authors | 113 names had more than one page, 259 pages in all. The papers behind them were compared by hand. 72 people were joined, each with a written reason, and 34 names keep two pages because nothing shows that they are one person |
+| Old addresses | In a test load, 236 old institution addresses, the addresses of joined authors and one duplicate paper led to the new page. Stars, comments and follows move with them |
+| Papers that leave | A paper that leaves the list is hidden everywhere and comes back with its stars and comments. A load that would hide many papers stops |
+| Database down | Every kind of page answers with a server error, so search engines do not index the message |
 | Same name, one journal | Two papers in one journal by the same name are joined only when they name no institution and no other author. That rule now joins 29 papers of 10 people, all read by hand, where it joined 55 before, some of them wrongly |
 | Layout | 4 cards at 1440x900 with the last one touching the edge, a full card on the first phone screen, no sideways scroll at 320px. On 60 papers on a phone, the summary starts about 475px from the top at the median, where the reviewer measured 690 on one |
 | No settings | A clean clone builds and runs read-only |
