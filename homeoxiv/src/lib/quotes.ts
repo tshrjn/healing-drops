@@ -9,11 +9,10 @@ export type Fact = { label: string; text: string | null; note?: string };
 export function facts(p: Paper): Fact[] {
   const s = p.summary, result = resultOf(p);
   return [
+    ...(result ? [{ label: "Main result", text: OUTCOMES[result].label }] : []),
     { label: "Study type", text: s?.studyDesign ?? STUDY_TYPES[p.studyType].label, note: STUDY_TYPES[p.studyType].note },
     ...(s ? [
-      { label: "Sample size", text: s.sampleSize ?? (s.participants ? num(s.participants) : null) }, { label: "Blinding", text: s.blinding }, { label: "Compared with", text: s.control }, { label: "Primary outcome", text: s.primaryOutcome },
-      ...(result ? [{ label: "Main result", text: OUTCOMES[result].label }] : []),
-    ] : []),
+      { label: "Sample size", text: s.sampleSize ?? (s.participants ? num(s.participants) : null) }, { label: "Blinding", text: s.blinding }, { label: "Compared with", text: s.control }, { label: "Primary outcome", text: s.primaryOutcome }] : []),
   ];
 }
 export const silent = (p: Paper) => `Not stated in the ${p.summary?.basis === "full-text" ? "paper" : "abstract"}`;

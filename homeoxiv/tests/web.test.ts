@@ -67,3 +67,20 @@ describe("requests", () => {
     vi.unstubAllEnvs();
   });
 });
+
+describe("drafts", () => {
+  it("keeps one per box, finds unposted replies, and forgets them all on signing out", async () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", new Proxy({ getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) }, { ownKeys: () => [...kept.keys()], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) }));
+    const { drafts } = await import("../src/lib/drafts");
+    drafts.set("1", undefined, { text: "Main", on: { anchor: "abstract" } }); drafts.set("1", "c-9", { text: "Reply", on: null }); drafts.set("12", "c-3", { text: "Elsewhere", on: null });
+    expect(drafts.get("1")).toEqual({ text: "Main", on: { anchor: "abstract" } });
+    expect(drafts.replies("1")).toEqual(["c-9"]);
+    drafts.set("1", "c-9", { text: "  ", on: null });
+    expect(drafts.replies("1")).toEqual([]);
+    sessionStorage.setItem("other", "stays");
+    drafts.clear();
+    expect([...kept.keys()]).toEqual(["other"]);
+    vi.unstubAllGlobals();
+  });
+});

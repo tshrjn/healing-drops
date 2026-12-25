@@ -41,7 +41,7 @@ export async function PersonRows({ people, note, terms, className = "" }: { peop
     <Initials name={a.name} />
     <div className="min-w-0 flex-1">
       <Link href={authorHref(a.id)} className="-my-1 inline-block py-1 font-semibold hover:text-green hover:underline"><Marked text={a.name} terms={terms} /></Link>
-      {place.has(a.institutionIds[0]) && <p className="truncate text-sm text-soft"><Link href={institutionHref(a.institutionIds[0])} className="hover:text-green hover:underline">{place.get(a.institutionIds[0])}</Link></p>}
+      {place.has(a.institutionIds[0]) && <p className="text-sm text-soft"><Link href={institutionHref(a.institutionIds[0])} className="inline-block max-w-full truncate py-0.5 align-bottom hover:text-green hover:underline pointer-coarse:py-1.5">{place.get(a.institutionIds[0])}</Link></p>}
       <p className="text-[0.8125rem] text-muted">{note?.(a) ?? <>{plural(a.paperCount, "paper")}{a.topics.length > 0 && <span className="max-sm:hidden">, mostly on {a.topics.slice(0, 2).map((t) => TOPIC_BY_ID.get(t)?.name).filter(Boolean).join(" and ")}</span>}</>}</p>
     </div>
     <FollowButton quiet kind="author" id={a.id} name={a.name} initial={mine.author.includes(a.id)} signedIn={signedIn} />

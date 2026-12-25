@@ -189,6 +189,19 @@ describe.skipIf(!base)("community (postgres)", () => {
     await db.execute(sql`update papers set comment_count = 0 where id in ('9002', '9003')`);
   });
 
+  it("lists where the PDF was commented on, and drops a mark with its comment", async () => {
+    await user("marker");
+    const add = (body: string, about = {}) => s.addComment(db, "marker", { paperId: "9002", body, ...about });
+    const id = await add("Here", { anchor: "pdf", quote: "a passage", page: 4 });
+    await add("No passage");
+    expect(await s.pdfMarks(db, "9002")).toEqual([{ id, page: 4, quote: "a passage" }]);
+    expect(await s.pdfMarks(db, "9003")).toEqual([]);
+    await db.execute(sql`update comments set hidden_at = now() where id = ${id}`);
+    expect(await s.pdfMarks(db, "9002")).toEqual([]);
+    await db.execute(sql`delete from comments where user_id = 'marker'`);
+    await db.execute(sql`update papers set comment_count = 0 where id = '9002'`);
+  });
+
   it("shows a chain of any length, 50 at a time and five levels deep", async () => {
     // Written straight to the table, because one person may post only five a minute.
     await db.execute(sql`insert into comments (id, paper_id, user_id, parent_id, body, created_at) select md5('d' || n)::uuid, '9005', 'bo', case when n > 1 then md5('d' || n - 1)::uuid end, 'deep ' || n, now() - interval '1 day' + n * interval '1 second' from generate_series(1, 2000) n`);

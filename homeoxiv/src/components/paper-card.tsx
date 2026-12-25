@@ -45,7 +45,7 @@ export function PaperCard({ paper: p, activity = NO_ACTIVITY, signedIn, terms }:
           {p.authors.map((a, i) => <span key={a.id}>{i > 0 && ", "}<Link href={authorHref(a.id)} className="py-1 hover:text-green hover:underline pointer-coarse:py-3"><Marked text={a.name} terms={terms} /></Link></span>)}{more > 0 && ` +${num(more)}`}
           {!p.authors.length && !place && <span className="italic">{p.journal}</span>}
         </p>
-        <div className="-mb-1.5 -ml-2 flex shrink-0 flex-wrap items-center sm:mb-0 gap-x-0.5 text-[0.8125rem] text-muted">
+        <div className="relative z-[1] -mb-1.5 -ml-2 flex shrink-0 flex-wrap items-center sm:mb-0 gap-x-0.5 text-[0.8125rem] text-muted">
           <StarButton id={p.id} count={activity.stars} initial={activity.starred} signedIn={signedIn} />
           <Link href={`${href}#discussion`} className="quiet" aria-label={activity.comments ? `Discussion, ${plural(activity.comments, "comment")}` : "Comment"}><MessageSquare size={15} aria-hidden />{activity.comments > 0 && <span className="tabular-nums">{num(activity.comments)}</span>}</Link>
           <CopyLink path={href} />

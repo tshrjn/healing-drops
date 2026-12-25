@@ -3,14 +3,15 @@
 Pull request: https://github.com/tshrjn/healing-drops/pull/19 (not merged)
 Preview: https://homeoxiv-git-claude-adoring-ptolemy-yi27rp-ironlabs-ai.vercel.app
 
-The site is built and runs on the full catalogue: 1,508 real papers from 1980 to 2026, of which 1,402 are about homeopathy and 106 only mention it. They come from 1,310 institutions and 4,564 authors. AI summaries are being written now, newest first.
+The site is built and runs on the full catalogue: 1,508 real papers from 1980 to 2026, of which 1,402 are about homeopathy and 106 only mention it. They come from 1,257 institutions and 4,416 authors. AI summaries are being written now, newest first.
 
 ## Done
 
 - Feed with New, Trending, Most starred, Most cited and Following. Filters for study type, year, institution, outcome, open access and topic. Papers that only mention homeopathy are left out of New and Most cited unless included with a filter
-- Paper page with the AI summary beside the abstract, study facts, limits, citations, related papers, and a PDF reader where the licence allows it
-- Search over papers, people and institutions. Pages for each author, institution and topic
-- Accounts by email, stars, follows, threaded comments on a chosen passage, notifications, reports and moderation
+- Paper page with the AI summary beside the abstract, study facts with the main result first, limits, citations and related papers
+- PDF reader where the licence allows it, with the summary beside it and marks where readers commented
+- Search over papers, people, institutions and topics, with suggestions while typing. Pages for each author, institution and topic, and a list of all people
+- Accounts by email, stars, follows, threaded comments on a chosen passage, drafts that survive sign-in, notifications, reports, daily limits and moderation
 - Dark mode, phone layout, keyboard shortcuts, share images, sitemap
 - `ingest` and `summarize` scripts that build the catalogue ahead of time, so no page view calls a model
 
@@ -20,12 +21,14 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 
 | What | How |
 |---|---|
-| Rules, catalogue, community, sign-in | 213 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
-| Sign-up, code, reset, star, comment, reply, report, hide, delete my data | Driven through Chromium against that stand-in |
-| Accessibility | Automated WCAG A and AA rules on 17 pages, in light and dark. One report remains, on the star button, and a hit test showed it to be a false alarm |
+| Rules, catalogue, community, sign-in | 258 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
+| Sign-up, code, reset, star, comment, reply, report, hide, delete my data | 39 steps driven through Chromium against that stand-in, plus 11 for drafts and PDF marks |
+| Accessibility | Automated WCAG A and AA rules on 18 pages, in light and dark, wide and phone: no reports |
 | Real pages | 287 pages of the full catalogue opened in Chromium, with and without the database: no page errors. This includes all 113 papers with more than 10 authors |
 | Figures | All 81 that pass the rules were looked at. They are charts, diagrams and flow charts. The rules drop 48 of the 115 shown before, among them photographs of patients, a portrait and a map by someone else |
 | Conflict statements | 215 of 682 changed when ethics, consent and key messages were taken out. A search of the result found none left |
+| Speed | The home page went from 10 database queries to 1 on a repeat view, and a load clears the copy within half a minute. On a slowed line, the first PDF page of the largest file tried went from 7.4 to 2.8 seconds, and others take about 2 |
+| Attack paths | Null bytes in addresses gave a server error on seven pages and now give “not found”. The content policy is on, and all 287 pages above run under it |
 | Long discussions | 2,000 replies in one chain load in under a second. Before, 900 crashed the browser tab |
 | Study types | The title of every paper labelled as a trial was read, and its text checked for plant and animal subjects. All 164 are studies in people. Retraction notices, plant and animal experiments no longer count as trials |
 | Authors and institutions | Spellings of one institution share a page. ORCIDs that a publisher printed beside the wrong person are ignored |
@@ -59,7 +62,7 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 
 ## Screens
 
-Real papers, read-only mode.
+Real papers, read-only mode. Taken before the current round of changes to the look. New ones follow with the rewritten summaries.
 
 ![Feed](docs/feed.jpg)
 ![Paper page](docs/paper.jpg)

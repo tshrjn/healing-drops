@@ -50,7 +50,7 @@ export function StarButton({ id, count, initial, signedIn, big }: { id: string; 
   const n = count + (t.on ? 1 : 0) - (initial ? 1 : 0);
   return <>
     <button type="button" onClick={t.toggle} disabled={t.busy} aria-pressed={t.on} data-star className={big ? `btn ${t.on ? "btn-on" : ""}` : `quiet ${t.on ? "text-green" : ""}`}>
-      <Star size={16} aria-hidden fill={t.on ? "currentColor" : "none"} /><span className={big ? "" : "sr-only"}>{t.on ? "Starred" : "Star"}</span>{n > 0 && <><span className="tabular-nums">{n}</span><span className="sr-only">{n === 1 ? "reader has" : "readers have"} starred this</span></>}
+      <Star size={16} aria-hidden fill={t.on ? "currentColor" : "none"} /><span className={big || n > 0 ? "" : "sr-only"}><span className={big ? "" : "sr-only"}>{t.on ? "Starred" : "Star"}</span>{n > 0 && <> <span className="tabular-nums">{n}</span><span className="sr-only"> {n === 1 ? "reader has" : "readers have"} starred this</span></>}</span>
     </button><Problem text={t.error} />
   </>;
 }
@@ -77,8 +77,8 @@ function CopyButton({ label, text }: { label: string; text: string }) {
   }}>{state === "done" ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}<span aria-live="polite">{state === "done" ? "Copied" : state === "failed" ? "Copying was blocked" : label}</span></button>;
 }
 
-/** Opens below its button, and moves left when it would run off the screen. It closes when something in it is chosen. */
-export function Menu({ label, icon, up, narrow, children }: { label: React.ReactNode; icon?: React.ReactNode; up?: boolean; narrow?: boolean; children: React.ReactNode }) {
+/** Opens where there is room, above or below its button, and never past the side of the screen. It closes when something in it is chosen. */
+export function Menu({ label, icon, narrow, children }: { label: React.ReactNode; icon?: React.ReactNode; narrow?: boolean; children: React.ReactNode }) {
   const ref = useRef<HTMLDetailsElement>(null), panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const close = (e: Event) => {
@@ -93,15 +93,16 @@ export function Menu({ label, icon, up, narrow, children }: { label: React.React
   const place = () => {
     const d = ref.current, box = panel.current;
     if (!d?.open || !box) return;
-    const left = d.getBoundingClientRect().left, room = document.documentElement.clientWidth - 16 - box.offsetWidth;
+    const { left, top, bottom } = d.getBoundingClientRect(), room = document.documentElement.clientWidth - 16 - box.offsetWidth;
+    box.dataset.up = String(innerHeight - bottom < box.offsetHeight + 16 && top > innerHeight - bottom);
     box.style.left = `${Math.min(0, room - left)}px`;
     box.scrollIntoView({ block: "nearest" });
   };
-  return <details ref={ref} className="relative" onToggle={place}><summary className="btn list-none">{icon}{label}{narrow && <ChevronDown size={15} aria-hidden />}</summary><div ref={panel} className={`absolute left-0 z-20 rounded-xl border border-rule bg-card shadow-lg shadow-ink/10 ${narrow ? "w-56 p-1.5" : "w-[min(27rem,calc(100vw-2rem))] p-4"} ${up ? "bottom-full mb-2" : "mt-2"}`}>{children}</div></details>;
+  return <details ref={ref} className="relative" onToggle={place}><summary className="btn list-none">{icon}{label}{narrow && <ChevronDown size={15} aria-hidden />}</summary><div ref={panel} className={`absolute left-0 z-20 rounded-xl border border-rule bg-card shadow-lg shadow-ink/10 mt-2 data-[up=true]:bottom-full data-[up=true]:mt-0 data-[up=true]:mb-2 ${narrow ? "w-56 p-1.5" : "w-[min(27rem,calc(100vw-2rem))] p-4"}`}>{children}</div></details>;
 }
 
-export function CiteMenu({ path, up, ...p }: { path: string; up?: boolean; apa: string; ama: string; bibtex: string; ris: string }) {
-  return <Menu label="Cite" up={up} icon={<Quote size={15} aria-hidden />}>
+export function CiteMenu({ path, ...p }: { path: string; apa: string; ama: string; bibtex: string; ris: string }) {
+  return <Menu label="Cite" icon={<Quote size={15} aria-hidden />}>
     <div className="max-h-[65vh] space-y-4 overflow-y-auto">
       {([["APA", p.apa], ["AMA", p.ama]] as const).map(([name, text]) => <div key={name}><div className="mb-1 flex items-center justify-between gap-3"><h3 className="text-sm font-bold">{name}</h3><CopyButton label={`Copy ${name}`} text={text} /></div><p className="text-sm break-words text-soft select-all">{text}</p></div>)}
       <div className="border-t border-rule pt-3"><h3 className="mb-2 text-sm font-bold">For a reference manager</h3><div className="flex flex-wrap gap-2">

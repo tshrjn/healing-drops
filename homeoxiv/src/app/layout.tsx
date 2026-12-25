@@ -32,9 +32,9 @@ const THEME = `try{var t=localStorage.getItem("theme")}catch(e){}document.docume
 
 function Wordmark() {
   const [head] = BRAND.name.split(BRAND.accent);
-  return <Link href="/" className="flex shrink-0 items-center gap-2 font-display text-[1.3125rem] font-semibold tracking-tight" aria-label={`${BRAND.name} home`}>
+  return <Link href="/" className="flex shrink-0 items-center gap-2 font-display text-[1.3125rem] max-[22.5rem]:gap-1 max-[22.5rem]:text-lg font-semibold tracking-tight" aria-label={`${BRAND.name} home`}>
     {/* eslint-disable-next-line @next/next/no-img-element */}
-    <img src="/logo-mark.svg" alt="" width={28} height={28} className="size-7" /><span>{head}<span className="text-green">{BRAND.accent}</span></span>
+    <img src="/logo-mark.svg" alt="" width={28} height={28} className="size-7 dark:brightness-[1.7]" /><span>{head}<span className="text-green">{BRAND.accent}</span></span>
   </Link>;
 }
 

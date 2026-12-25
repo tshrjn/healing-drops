@@ -14,7 +14,11 @@ export function QuotingProvider({ children }: { children: React.ReactNode }) {
   return <Quoting value={useMemo(() => ({ target, setTarget }), [target])}>{children}</Quoting>;
 }
 
+/** On a page where the summary and the discussion share one column, brings the named one to the front. */
+export const openPanel = (name: "summary" | "discussion") => dispatchEvent(new CustomEvent("panel:open", { detail: name }));
+
 export function startComment() {
+  openPanel("discussion");
   const box = document.querySelector<HTMLTextAreaElement>("#comment-box");
   box?.scrollIntoView({ block: "center" });
   box?.focus({ preventScroll: true });
@@ -55,8 +59,8 @@ export function CommentOnFigure({ caption }: { caption: string }) {
   return <button type="button" className="quiet -ml-2" onClick={() => { setTarget({ anchor: "figure", quote: caption || "The figure", page: null }); startComment(); }}><MessageSquareQuote size={15} aria-hidden />Comment on this figure</button>;
 }
 
-/** Finds a quoted passage again and marks it. Spacing is ignored, because PDF text breaks lines differently. */
-export function showQuote(root: Element, quote: string): boolean {
+/** Finds a quoted passage again. Spacing is ignored, because PDF text breaks lines differently. */
+export function findQuote(root: Element, quote: string): Range | null {
   const want = quote.replace(/\s+/g, "");
   const nodes: Text[] = [], map: [number, number][] = [];
   let text = "";
@@ -66,12 +70,19 @@ export function showQuote(root: Element, quote: string): boolean {
     for (let c = 0; c < n.data.length; c++) if (!/\s/.test(n.data[c])) { text += n.data[c]; map.push([i, c]); }
   }
   const start = want ? text.indexOf(want) : -1;
-  if (start < 0) return false;
+  if (start < 0) return null;
   const [a, b] = [map[start], map[start + want.length - 1]];
   const range = document.createRange();
   range.setStart(nodes[a[0]], a[1]);
   range.setEnd(nodes[b[0]], b[1] + 1);
+  return range;
+}
+
+/** Marks a quoted passage and scrolls to it. */
+export function showQuote(root: Element, quote: string): boolean {
+  const range = findQuote(root, quote);
+  if (!range) return false;
   if (typeof Highlight !== "undefined") CSS.highlights.set("quote", new Highlight(range));
-  nodes[a[0]].parentElement?.scrollIntoView({ block: "center" });
+  range.startContainer.parentElement?.scrollIntoView({ block: "center" });
   return true;
 }

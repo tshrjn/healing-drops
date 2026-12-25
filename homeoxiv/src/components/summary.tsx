@@ -4,7 +4,7 @@ import { Quotable } from "./quoting";
 
 const Part = ({ title, children }: { title: string; children: React.ReactNode }) => <div><h3 className="font-bold">{title}</h3><div className="font-read text-[1.0625rem] leading-relaxed text-soft">{children}</div></div>;
 
-const Rows = ({ rows }: { rows: [string, React.ReactNode][] }) => <dl className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-4 text-[0.9375rem]">{rows.map(([k, v]) => <div key={k} className="col-span-2 grid grid-cols-subgrid border-t border-rule py-2"><dt className="text-muted">{k}</dt><dd className="min-w-0 break-words">{v}</dd></div>)}</dl>;
+const Rows = ({ rows }: { rows: [string, React.ReactNode][] }) => <dl className="text-[0.9375rem]">{rows.map(([k, v]) => <div key={k} className="border-t border-rule py-2 @md:grid @md:grid-cols-[8.25rem_minmax(0,1fr)] @md:gap-x-4"><dt className="text-muted @max-md:text-sm">{k}</dt><dd className="min-w-0 break-words">{v}</dd></div>)}</dl>;
 
 const Facts = ({ paper: p }: { paper: Paper }) => <Rows rows={facts(p).map((f) => [f.label, <>{f.text ? <span className="font-semibold">{f.text}</span> : <span className="text-muted">{silent(p)}</span>}{f.note && <span className="block text-sm text-muted">{f.note}</span>}</>])} />;
 
@@ -23,7 +23,7 @@ const Declared = ({ paper: p }: { paper: Paper }) => <Rows rows={[
 export function SummaryBlock({ paper: p }: { paper: Paper }) {
   const s = p.summary;
   return (
-    <section aria-labelledby="summary-title" className="rounded-xl border border-rule bg-card p-4 sm:p-6">
+    <section aria-labelledby="summary-title" className="@container rounded-xl border border-rule bg-card p-4 @md:p-6">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h2 id="summary-title" className="font-display text-xl font-semibold">{s ? "Summary" : "At a glance"}</h2>
         <p className="flex flex-wrap items-center gap-2 text-[0.8125rem]">{s && <span className="chip">AI-generated</span>}<strong className="font-semibold text-warn">Not medical advice</strong></p>

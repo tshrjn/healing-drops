@@ -4,7 +4,7 @@ import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { Chat } from "@/components/chat";
-import { CiteMenu, ShareButton, StarButton } from "@/components/client";
+import { PaperActions } from "@/components/paper-actions";
 import { StudyTag } from "@/components/cover";
 import { Discussion } from "@/components/discussion";
 import { NO_THREAD, threadAt } from "@/lib/params";
@@ -14,7 +14,6 @@ import { SummaryBlock } from "@/components/summary";
 import { db } from "@/db";
 import { description as describe } from "@/lib/blurb";
 import { catalog } from "@/lib/catalog";
-import { ama, apa, bibtex, ris } from "@/lib/cite";
 import { accountsOpen } from "@/auth/config";
 import { CHAT_DAILY_LIMIT, chatEnabled } from "@/lib/env";
 import { authorHref, day, institutionHref, num, paperHref, param } from "@/lib/format";
@@ -44,7 +43,7 @@ export default async function PaperPage({ params, searchParams }: Props) {
   const readers = activity.get(p.id) ?? NO_ACTIVITY;
   const institutions = new Map(p.institutions.map((i, n) => [i.id, n + 1]));
   const source = p.doi ? `https://doi.org/${p.doi}` : p.sourceUrl;
-  const Authors = ({ from, to }: { from: number; to?: number }) => <>{p.authors.slice(from, to).map((a, i) => <span key={a.id}>{from + i > 0 && ", "}<Link href={authorHref(a.id)} className="hover:text-green hover:underline">{a.name}</Link>{p.institutions.length > 1 && a.institutionIds.some((x) => institutions.has(x)) && <sup className="ml-0.5 text-muted">{a.institutionIds.map((x) => institutions.get(x)).filter(Boolean).join(",")}</sup>}</span>)}</>;
+  const Authors = ({ from, to }: { from: number; to?: number }) => <>{p.authors.slice(from, to).map((a, i) => <span key={a.id}>{from + i > 0 && ", "}<Link href={authorHref(a.id)} className="hover:text-green hover:underline pointer-coarse:py-2">{a.name}</Link>{p.institutions.length > 1 && a.institutionIds.some((x) => institutions.has(x)) && <sup className="ml-0.5 text-muted">{a.institutionIds.map((x) => institutions.get(x)).filter(Boolean).join(",")}</sup>}</span>)}</>;
   const details: [string, React.ReactNode][] = [
     ["Journal", [p.journal, p.volume && `${p.volume}${p.issue ? `(${p.issue})` : ""}`, p.pages].filter(Boolean).join(", ")], ["Published", day(p.publishedAt)],
     ...(p.doi ? [["DOI", <a key="d" className="link break-all" href={source}>{p.doi}</a>]] as [string, React.ReactNode][] : []),
@@ -59,13 +58,12 @@ export default async function PaperPage({ params, searchParams }: Props) {
           {p.isRetracted && <p role="note" className="mb-5 rounded-xl border-2 border-warn bg-warn-soft px-4 py-3"><strong className="text-warn">This paper has been retracted.</strong> The journal has withdrawn it, so its results should not be relied on or cited as evidence. <a className="link" href={source}>Read the notice at the journal</a>.</p>}
           <p className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted"><StudyTag type={p.studyType} label={STUDY_TYPES[p.studyType].label} /><SampleChip n={p.summary?.participants} />{noComparison(p) && <AloneChip />}<span>{p.journal}, {day(p.publishedAt)}</span><Notices paper={p} /></p>
           <h1 className={`max-w-[34ch] font-display text-[1.625rem] leading-[1.2] font-semibold sm:max-w-[46ch] sm:text-[2.125rem] ${p.isRetracted ? "line-through decoration-warn decoration-2" : ""}`}>{p.title}</h1>
-          {p.authors.length > 0 && <div className="mt-3 max-w-[90ch]"><Authors from={0} to={10} />{p.authors.length > 10 && <details className="inline"><summary className="link ml-1 inline list-none">and {num(p.authors.length - 10)} more</summary><Authors from={10} /></details>}</div>}
-          {p.institutions.length > 0 && <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-soft">{p.institutions.map((i, n) => <li key={i.id}>{p.institutions.length > 1 && <sup className="mr-0.5 text-muted">{n + 1}</sup>}<Link href={institutionHref(i.id)} className="hover:text-green hover:underline">{i.name}{i.country && !i.name.includes(i.country) && `, ${i.country}`}</Link></li>)}</ul>}
+          {p.authors.length > 0 && <div className="mt-3 max-w-[90ch] pointer-coarse:leading-9"><Authors from={0} to={10} />{p.authors.length > 10 && <details className="inline"><summary className="link ml-1 inline list-none">and {num(p.authors.length - 10)} more</summary><Authors from={10} /></details>}</div>}
+          {p.institutions.length > 0 && <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-soft">{p.institutions.map((i, n) => <li key={i.id} className="pointer-coarse:py-1.5">{p.institutions.length > 1 && <sup className="mr-0.5 text-muted">{n + 1}</sup>}<Link href={institutionHref(i.id)} className="hover:text-green hover:underline pointer-coarse:py-2">{i.name}{i.country && !i.name.includes(i.country) && `, ${i.country}`}</Link></li>)}</ul>}
           <div className="mt-4 flex flex-wrap items-center gap-2">
             {p.pdfUrl && <Link href={`${paperHref(p.id)}/pdf`} className="btn btn-main"><FileText size={15} aria-hidden />Read PDF</Link>}
             <a href={p.fullTextUrl ?? source} className={`btn ${p.pdfUrl ? "" : "btn-main"}`}><ExternalLink size={15} aria-hidden />{p.fullTextUrl ? "Free full text" : "View at source"}</a>
-            <StarButton big id={p.id} count={readers.stars} initial={readers.starred} signedIn={!!me} />
-            <CiteMenu path={paperHref(p.id)} apa={apa(p)} ama={ama(p)} bibtex={bibtex(p)} ris={ris(p)} /><ShareButton path={paperHref(p.id)} title={p.title} />
+            <PaperActions paper={p} activity={readers} signedIn={!!me} />
           </div>
         </header>
         <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">

@@ -1,6 +1,7 @@
 "use client";
 import Link from "@/components/link";
 import { useActionState } from "react";
+import { drafts } from "@/lib/drafts";
 import { initials } from "@/lib/format";
 import * as actions from "./actions";
 
@@ -66,4 +67,4 @@ export function SetPasswordForm({ token }: { token: string }) {
 }
 
 export const AccountButton = ({ name, handle }: { name: string; handle: string }) => <Link href={`/u/${handle}`} aria-label={`Your profile, signed in as ${name}`} className="mx-1 grid size-8 place-items-center rounded-full bg-green text-xs font-bold text-on-green">{initials(name)}</Link>;
-export const SignOut = ({ label = "Sign out" }: { label?: string }) => <form action={actions.signOut}><button className="btn">{label}</button></form>;
+export const SignOut = ({ label = "Sign out" }: { label?: string }) => <form action={actions.signOut} onSubmit={() => drafts.clear()}><button className="btn">{label}</button></form>;

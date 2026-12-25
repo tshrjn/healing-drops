@@ -4,6 +4,7 @@ import Link from "@/components/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { eraseMe, markRead } from "@/lib/act";
+import { drafts } from "@/lib/drafts";
 import { BRAND } from "@/lib/brand";
 import { signInHref } from "./client";
 
@@ -49,7 +50,7 @@ export function AccountData({ signOut }: { signOut: React.ReactNode }) {
       <h2 id="your-data" className="font-display text-xl font-semibold">Your data</h2>
       <p className="mt-1 text-soft">You can delete everything this site holds about you: stars, follows, notifications and the text of your comments, and your sign-in.</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {ask ? <><span>This cannot be undone.</span><button type="button" className="btn border-warn text-warn" disabled={busy} onClick={() => start(async () => { const r = await eraseMe({}).catch(() => ({ ok: false as const, error: "No connection. Try again." })); if (!r.ok) setError(r.error); else if (r.id === "data") setKept(true); else location.assign("/"); })}>Delete my data</button><button type="button" className="btn" onClick={() => setAsk(false)}>Keep it</button></>
+        {ask ? <><span>This cannot be undone.</span><button type="button" className="btn border-warn text-warn" disabled={busy} onClick={() => start(async () => { const r = await eraseMe({}).catch(() => ({ ok: false as const, error: "No connection. Try again." })); if (!r.ok) return setError(r.error); drafts.clear(); if (r.id === "data") setKept(true); else location.assign("/"); })}>Delete my data</button><button type="button" className="btn" onClick={() => setAsk(false)}>Keep it</button></>
           : <button type="button" className="btn" onClick={() => setAsk(true)}>Delete my data</button>}
         {signOut}
       </div>

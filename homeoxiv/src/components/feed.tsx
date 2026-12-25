@@ -18,8 +18,8 @@ type Props = { path: string; state: FeedState; fallback: Sort; scope?: Partial<L
 
 const TABS: { sort: FeedState["sort"]; label: string; note?: string }[] = [
   { sort: "new", label: "New" },
-  { sort: "trending", label: "Trending", note: "Papers readers here starred or commented on in the last 30 days. This is reader activity, not a measure of quality or evidence." },
-  { sort: "starred", label: "Most starred", note: "Papers most readers here have starred. This is reader activity, not a measure of quality or evidence." },
+  { sort: "trending", label: "Trending", note: "Papers readers here starred or commented on in the last 30 days. Popularity is not evidence that a study is right or a treatment works." },
+  { sort: "starred", label: "Most starred", note: "Papers most readers here have starred. Popularity is not evidence that a study is right or a treatment works." },
   { sort: "cited", label: "Most cited", note: "By citation count in Europe PMC. Papers are cited to criticise as well as to support." },
   { sort: "following", label: "Following" },
 ];
@@ -53,9 +53,9 @@ export async function Feed({ path, state, fallback, scope, empty }: Props) {
 
   return (
     <section aria-label="Papers">
-      <nav aria-label="Sort papers" className="hidden flex-wrap gap-x-5 border-b border-rule sm:flex">
+      <div className="hidden items-center justify-between gap-5 border-b border-rule sm:flex"><nav aria-label="Sort papers" className="flex flex-wrap gap-x-5">
         {tabs.map((t) => <Link key={t.sort} href={href({ sort: t.sort })} aria-current={state.sort === t.sort ? "page" : undefined} scroll={false} className="-mb-px border-b-2 border-transparent py-2 font-semibold whitespace-nowrap text-muted hover:text-ink aria-[current]:border-green aria-[current]:text-ink pointer-coarse:py-3">{t.label}</Link>)}
-      </nav>
+      </nav>{total > 0 && <p className="shrink-0 text-sm text-muted tabular-nums">{pages > 1 && items.length ? <>{num(from + 1)} to {num(from + items.length)} of {plural(total, "paper")}</> : plural(total, "paper")}</p>}</div>
       {/* All the choices do not fit across a phone, so there they open from one button. */}
       <div className="flex items-center justify-between gap-3 border-b border-rule py-2 sm:hidden">
         <Menu label={<><span className="font-normal text-muted">Sort</span> {tab.label}</>} narrow><nav aria-label="Sort papers">{tabs.map((t) => <Link key={t.sort} href={href({ sort: t.sort })} aria-current={state.sort === t.sort ? "page" : undefined} scroll={false} className="flex min-h-11 items-center rounded-md px-3 font-medium hover:bg-sunk aria-[current]:bg-green-soft aria-[current]:font-semibold aria-[current]:text-green">{t.label}</Link>)}</nav></Menu>
@@ -65,7 +65,7 @@ export async function Feed({ path, state, fallback, scope, empty }: Props) {
       {active.length > 0 && <ul className="flex flex-wrap items-center gap-2 pt-3" aria-label="Active filters">
         {active.map((a) => <li key={a.label}><Link href={a.href} scroll={false} aria-label={`Remove filter: ${a.label}`} className="inline-flex items-center gap-1.5 rounded-full bg-green-soft py-1 pr-2.5 pl-3 text-sm font-semibold text-green hover:bg-sunk">{a.label}<X size={14} aria-hidden /></Link></li>)}
       </ul>}
-      {total > 0 && <p className={`pt-3 text-sm text-muted ${state.q ? "" : "max-sm:hidden"}`}>{pages > 1 && items.length ? <>{num(from + 1)} to {num(from + items.length)} of {plural(total, "paper")}</> : plural(total, "paper")}{state.q && state.sort === "relevance" && ". Retracted papers and papers that only mention homeopathy are listed lower."}</p>}
+      {total > 0 && state.q && state.sort === "relevance" && <p className="pt-3 text-sm text-muted">Retracted papers and papers that only mention homeopathy are listed lower.</p>}
       {state.outcome && <p className="pt-3 text-sm text-muted">Outcome is what the authors report, read from the paper by AI. Single cases, laboratory studies, narrative reviews, commentary and retracted papers are left out, and so are papers without a summary.</p>}
       {items.map((p) => <PaperCard key={p.id} paper={p} activity={activity.get(p.id)} signedIn={!!me} terms={marked} />)}
       {!items.length && <div className="mx-auto max-w-prose py-14 text-center text-soft">{

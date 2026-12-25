@@ -2,12 +2,13 @@
 import { ArrowLeft, ArrowRight, CornerDownRight, EyeOff, Flag, Pencil, Star, Trash2, X } from "lucide-react";
 import Link from "@/components/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { comment, deleteComment, editComment, hideComment, reportComment, voteComment, type Result } from "@/lib/act";
+import { drafts } from "@/lib/drafts";
 import { initials, num, paperHref } from "@/lib/format";
 import type { Thread, ThreadComment } from "@/lib/social";
 import { pending, signInHref } from "./client";
-import { showQuote, useQuoting, type Target } from "./quoting";
+import { openPanel, showQuote, useQuoting, type Target } from "./quoting";
 
 const EDIT_MS = 15 * 60_000;
 const WHERE = { abstract: "On the abstract", summary: "On the AI summary", figure: "On the figure", pdf: "On the PDF" } as const;
@@ -34,31 +35,38 @@ function Composer({ paperId, parentId, viewer, onDone, onPosted, autoFocus }: { 
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
+  const [back, setBack] = useState(false);
+  const box = useRef<HTMLTextAreaElement>(null), loaded = useRef(false);
   const router = useRouter();
-  const post = (text: string, on: Target | null) => start(async () => {
+  const post = () => start(async () => {
     setError(null);
-    const r = await comment({ paperId, parentId, body: text, anchor: on?.anchor, quote: on?.quote, page: on?.page }).catch(offline);
-    if (r.ok) { setBody(""); if (!parentId) quoting.setTarget(null); onDone?.(); onPosted(r.id); return; }
-    if (r.signIn) { pending.put(key, JSON.stringify({ text, on })); router.push(signInHref("#discussion")); } else { setBody(text); setError(r.error); }
+    const r = await comment({ paperId, parentId, body, anchor: target?.anchor, quote: target?.quote, page: target?.page }).catch(offline);
+    if (r.ok) { drafts.drop(paperId, parentId); setBody(""); setBack(false); if (!parentId) quoting.setTarget(null); onDone?.(); onPosted(r.id); return; }
+    if (r.signIn) { pending.put(key); router.push(signInHref(parentId ? `#c-${parentId}` : "#discussion")); } else setError(r.error);
   });
+  // An unposted text comes back into its own box. Posting it stays the reader's choice.
   useEffect(() => {
-    if (!viewer.signedIn) return;
-    const draft = pending.take(key);
-    if (draft) { const d = JSON.parse(draft) as { text: string; on: Target | null }; post(d.text, d.on); }
+    const d = drafts.get<Target>(paperId, parentId);
+    if (d) { setBody(d.text); setBack(true); if (!parentId && d.on) quoting.setTarget(d.on); }
+    loaded.current = true;
+    if (d && viewer.signedIn && pending.take(key) !== null) requestAnimationFrame(() => { openPanel("discussion"); box.current?.scrollIntoView({ block: "center" }); box.current?.focus({ preventScroll: true }); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => { if (loaded.current && body) drafts.set(paperId, parentId, { text: body, on: target }); }, [body, target, paperId, parentId]);
+  const write = (text: string) => { setBody(text); if (!text.trim()) { drafts.drop(paperId, parentId); setBack(false); } };
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (body.trim()) post(body, target); }} className="space-y-2.5">
+    <form onSubmit={(e) => { e.preventDefault(); if (body.trim()) post(); }} className="space-y-2.5">
       {target && <div className="flex items-start gap-2 rounded-lg bg-sunk py-2 pr-2 pl-3 text-sm">
         <div className="min-w-0 flex-1"><p className="font-semibold">{WHERE[target.anchor]}{target.page ? `, page ${target.page}` : ""}</p><p className="line-clamp-3 font-read text-base text-soft">{target.quote}</p></div>
         <button type="button" className="quiet" aria-label="Remove the quoted passage" onClick={() => quoting.setTarget(null)}><X size={16} aria-hidden /></button>
       </div>}
       <label className="block"><span className="sr-only">{parentId ? "Your reply" : "Your comment"}</span>
-        <textarea id={parentId ? undefined : "comment-box"} value={body} onChange={(e) => setBody(e.target.value)} rows={parentId ? 2 : 3} maxLength={5000} autoFocus={autoFocus} placeholder={parentId ? "Write a reply" : "Ask a question or discuss the methods, results or limits"} className="field resize-y" onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit(); }} />
+        <textarea ref={box} id={parentId ? undefined : "comment-box"} value={body} onChange={(e) => write(e.target.value)} rows={parentId ? 2 : 3} maxLength={5000} autoFocus={autoFocus} placeholder={parentId ? "Write a reply" : "Ask a question or discuss the methods, results or limits"} className="field resize-y" onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit(); }} />
       </label>
+      {back && <p role="status" className="text-sm font-semibold">Your draft is back. It has not been posted.</p>}
       <p className="text-sm text-muted">Comments are public. Please do not post details about your health or anyone else&apos;s.</p>
       {error && <p role="alert" className="text-sm text-warn">{error}</p>}
-      <div className="flex items-center gap-2"><button className="btn btn-main" disabled={busy || !body.trim()}>{busy ? "Posting" : parentId ? "Post reply" : "Post comment"}</button>{onDone && <button type="button" className="btn" onClick={onDone}>Cancel</button>}</div>
+      <div className="flex items-center gap-2"><button className="btn btn-main" disabled={busy || !body.trim()}>{busy ? "Posting" : parentId ? "Post reply" : "Post comment"}</button>{onDone && <button type="button" className="btn" onClick={() => { drafts.drop(paperId, parentId); onDone(); }}>Cancel</button>}</div>
     </form>
   );
 }
@@ -72,6 +80,7 @@ function Item({ c, showParent, paperId, viewer, inPdf, onPosted }: { c: ThreadCo
   const [editable, setEditable] = useState(false);
   const [busy, start] = useTransition();
   const router = useRouter();
+  useEffect(() => { if (viewer.open && !c.removed && drafts.get(paperId, c.id)) setMode("reply"); }, [viewer.open, c.removed, c.id, paperId]);
   useEffect(() => { setEditable(c.mine && Date.now() - Date.parse(c.createdAt) < EDIT_MS); }, [c]);
   const run = (fn: () => Promise<Result>, done?: string) => start(async () => {
     const r = await fn().catch(offline);
@@ -80,6 +89,7 @@ function Item({ c, showParent, paperId, viewer, inPdf, onPosted }: { c: ThreadCo
   const jump = () => {
     if (c.anchor === "pdf" && !inPdf) return router.push(`${paperHref(paperId)}/pdf?comment=${c.id}`);
     if (c.anchor === "pdf") return dispatchEvent(new CustomEvent("pdf:goto", { detail: { page: c.page, quote: c.quote } }));
+    if (c.anchor === "summary") openPanel("summary");
     const parts = [...document.querySelectorAll(`[data-anchor="${c.anchor}"]`)];
     if (!parts.length) return router.push(paperHref(paperId));
     if (!parts.some((el) => showQuote(el, c.quote ?? ""))) parts[0].scrollIntoView({ block: "center" });
@@ -115,12 +125,20 @@ function Item({ c, showParent, paperId, viewer, inPdf, onPosted }: { c: ThreadCo
 }
 
 export function Discussion({ paperId, thread: { items, count, page, pages }, viewer, inPdf = false }: { paperId: string; thread: Thread; viewer: Viewer; inPdf?: boolean }) {
-  const router = useRouter(), path = usePathname();
+  const router = useRouter(), path = usePathname(), [lost, setLost] = useState(0);
   // A link to a comment names it after the #, which the server never sees. If it is on another page of the discussion, go there.
   useEffect(() => {
     const id = /^#c-([0-9a-f-]{36})$/.exec(location.hash)?.[1];
     if (id && pages > 1 && !document.getElementById(`c-${id}`) && !location.search.includes(id)) router.replace(`${path}?comment=${id}#c-${id}`);
   }, [path, pages, router]);
+  // A reply whose comment has gone moves to the main box, so the words are not lost.
+  useEffect(() => {
+    for (const id of drafts.replies(paperId)) if (pages === 1 && !items.some((c) => c.id === id && !c.removed)) {
+      const d = drafts.get(paperId, id);
+      drafts.drop(paperId, id);
+      if (d && !drafts.get(paperId)) { drafts.set(paperId, undefined, d); setLost((n) => n + 1); }
+    }
+  }, [paperId, items, pages]);
   // In a long discussion a new comment can land on another page, so follow it there.
   const posted = (id?: string) => (id && (pages > 1 || items.length >= 50) ? router.push(`${path}?comment=${id}#c-${id}`) : router.refresh());
   const to = (n: number) => `${path}?thread=${n}#discussion`;
@@ -128,7 +146,7 @@ export function Discussion({ paperId, thread: { items, count, page, pages }, vie
     <section id="discussion" aria-labelledby="discussion-title">
       <h2 id="discussion-title" className="font-display text-2xl font-semibold">Discussion{count > 0 && <span className="ml-2 text-lg font-normal text-muted tabular-nums">{num(count)}</span>}</h2>
       <p className="mt-1 mb-4 text-sm text-muted">Comments are readers&apos; own views. They are not reviewed and are not medical advice. {viewer.open && `Select any passage of the ${inPdf ? "PDF" : "summary or abstract"} to comment on it.`}</p>
-      {viewer.open ? <Composer paperId={paperId} viewer={viewer} onPosted={posted} /> : <p className="rounded-lg bg-sunk px-4 py-3 text-soft">Accounts are not open yet, so commenting is unavailable.</p>}
+      {viewer.open ? <Composer key={lost} paperId={paperId} viewer={viewer} onPosted={posted} /> : <p className="rounded-lg bg-sunk px-4 py-3 text-soft">Accounts are not open yet, so commenting is unavailable.</p>}
       {items.length ? <ul className="[--step:0.625rem] sm:[--step:1.5rem]">{items.map((c, i) => <Item key={c.id} c={c} showParent={i === 0 || c.depth >= 5} paperId={paperId} viewer={viewer} inPdf={inPdf} onPosted={posted} />)}</ul> : <p className="mt-6 text-soft">No comments yet.</p>}
       {pages > 1 && <nav aria-label="Pages of the discussion" className="mt-6 flex items-center justify-between border-t border-rule pt-4">
         {page > 1 ? <Link className="btn" href={to(page - 1)}><ArrowLeft size={15} aria-hidden />Previous</Link> : <span className="w-24" />}

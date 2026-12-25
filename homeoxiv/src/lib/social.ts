@@ -113,6 +113,7 @@ export type ThreadComment = {
   quoteChecked: boolean; votes: number; createdAt: string; editedAt: string | null;
   removed: "deleted" | "hidden" | null; author: { name: string; handle: string; imageUrl: string | null } | null; mine: boolean; voted: boolean;
 };
+export type PdfMark = { id: string; page: number; quote: string };
 export type Thread = { items: ThreadComment[]; count: number; page: number; pages: number };
 export const THREAD_PAGE = 50, MAX_DEPTH = 5;
 
@@ -168,6 +169,13 @@ export async function thread(db: Db, paperId: string, viewerId: string | null, a
     }];
   });
   return { items, count, page, pages };
+}
+
+/** Where readers commented in the PDF, on every page of the discussion. */
+export async function pdfMarks(db: Db, paperId: string): Promise<PdfMark[]> {
+  const rows = await db.select({ id: comments.id, page: comments.page, quote: comments.quote }).from(comments)
+    .where(and(eq(comments.paperId, paperId), eq(comments.anchor, "pdf"), isNotNull(comments.page), isNotNull(comments.quote), isNull(comments.deletedAt), isNull(comments.hiddenAt))).orderBy(asc(comments.createdAt)).limit(500);
+  return rows as PdfMark[];
 }
 
 /** A quote is shown as the paper's words, so it is kept only if it is there. The comment itself is always kept. */
