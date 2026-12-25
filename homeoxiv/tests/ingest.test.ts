@@ -13,7 +13,7 @@ import { aboutHomeopathy, classifyStudy, classifyTopics, recheckStudy, STUDY_TYP
 import { journalName, plain, sentenceCase } from "../src/lib/text";
 import { canUseFigure, figuresOf } from "../src/lib/figures";
 import { passages } from "../src/lib/quotes";
-import { onlyInterests } from "../src/lib/statements";
+import { onlyFunding, onlyInterests } from "../src/lib/statements";
 import { readPapers } from "../src/lib/store";
 import { fixturePapers } from "./fixtures/papers";
 
@@ -231,12 +231,21 @@ describe("conflict statements", () => {
       ["Human subjects: Consent was obtained by all. Conflicts of interest: One author sells remedies. Other relationships: None.", "One author sells remedies. Other relationships: None."],
       ["The authors declare no conflict. Key messages: It works.", "The authors declare no conflict."],
       ["Conflict of Interest One author is paid by a maker.", "One author is paid by a maker."],
+      ["Declaration of conflicting interestsThe authors declared none.", "The authors declared none."], ["Conflict of interestNone of us has any.", "None of us has any."],
+      ["StatementThe authors declare none.", "The authors declare none."], ["Declaration of Interests: One author sells remedies.", "One author sells remedies."],
+      ["Source of support: Nil Conflict of interest: One author sells remedies.", "One author sells remedies."], ["Statements by one author were paid for.", "Statements by one author were paid for."],
       ["Ethics approval: Granted. Consent to participate: Given.", null], ["", null], [null, null],
       ["The disclosure of this trial was funding: none.", "The disclosure of this trial was funding: none."],
     ] as const) expect(onlyInterests(from), String(from)).toBe(to);
     const said = `One author is paid. ${"More words here. ".repeat(100)}And by a maker of remedies.`;
     expect(onlyInterests(said)).toBe(said); // who paid is often at the end
     expect(onlyInterests(said.repeat(9))).toMatch(/\[Shortened\. The rest is at the source\.\]$/);
+  });
+  it("leave who paid without a heading, and nothing where the record breaks off", () => {
+    for (const [from, to] of [
+      ["Funding: The authors received none.", "The authors received none."], ["Funding Information This work was paid for by a maker.", "This work was paid for by a maker."], ["Funding None.", "None."], ["Sources of funding: None.", "None."],
+      ["Funding for this study came from a maker.", "Funding for this study came from a maker."], ["Funding/Support:A maker paid.", "A maker paid."], ["funded by", null], ["This study was supported by", null], ["Supported by a maker.", "Supported by a maker."], ["Boiron", "Boiron"], [null, null],
+    ] as const) expect(onlyFunding(from), String(from)).toBe(to);
   });
   it("are found under their own title in a block of declarations", () => {
     const back = (x: string) => readJats(`<article><back>${x}</back></article>`).conflicts;

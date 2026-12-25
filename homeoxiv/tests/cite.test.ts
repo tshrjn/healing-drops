@@ -22,6 +22,13 @@ describe("citations", () => {
     expect(ris(p)).toContain("N1  - Retracted");
     expect(ris(ok)).not.toMatch(/N1|Retracted/);
   });
+  it("say in a note, and in the shared text, that another report of the trial was retracted", () => {
+    const q = { ...ok, retractedTrial: { number: "NCT09999991", report: "9005" } };
+    expect(bibtex(q)).toContain("note = {Another report of this trial (NCT09999991) was retracted.}");
+    expect(ris(q)).toContain("N1  - Another report of this trial (NCT09999991) was retracted.\r\n");
+    expect(ris(q)).toContain("TI  - Does it dilute?"); // the paper itself was not
+    expect(shareText(q)).toContain("Another report of this trial was retracted.");
+  });
   it("keep surname particles with the surname, from the source or from the name alone", () => {
     const q = { ...ok, authors: by("Klaus von Ammon", "Robbert van Haselen", ["Cidéli de Paula Coelho", "de Paula Coelho"], "Jens-Otto Andersen", "RK Sample") };
     expect(ama(q)).toMatch(/^von Ammon K, van Haselen R, de Paula Coelho C, Andersen JO, Sample RK\. /);

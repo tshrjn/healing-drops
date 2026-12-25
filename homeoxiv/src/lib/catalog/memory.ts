@@ -2,7 +2,7 @@ import { cardOf, type Card } from "../card";
 import { acronym, begins, excerpt, identifier, marks, terms, vocabulary, words, wordsOf } from "../find";
 import { directory, idsOf, nameSearch, placeSearch, resolveAuthors } from "../people";
 import { withheld } from "../store";
-import { resultOf, TOPIC_BY_ID } from "../taxonomy";
+import { resultOf, TOPIC_BY_ID, underRetraction } from "../taxonomy";
 import type { Paper } from "../types";
 import { PAGE_SIZE, POPULAR, type Catalog, type Facets, type ListQuery } from "./types";
 
@@ -33,7 +33,7 @@ export function memoryCatalog(input: Paper[]): Catalog {
     ] as [string, number][]).map(([s, w]) => [words(s), w]));
     return f;
   };
-  const low = (p: Paper) => p.isRetracted || !p.aboutHomeopathy;
+  const low = (p: Paper) => underRetraction(p) || !p.aboutHomeopathy;
   /** 0 means no match, and below 0 comes after everything else. Every word has to appear somewhere. */
   const score = (p: Paper, list: string[], number: string | null) => {
     if (number && found(p, number)) return 1e6;
@@ -55,7 +55,7 @@ export function memoryCatalog(input: Paper[]): Catalog {
       if (on("topic") && q.topic!.length && !p.topics.some((t) => q.topic!.includes(t))) return false;
       if (on("study") && q.study!.length && !q.study!.includes(p.studyType)) return false;
       if (on("about") && !p.aboutHomeopathy && !(number && found(p, number))) return false;
-      if (p.isRetracted && POPULAR.includes(q.sort)) return false;
+      if (underRetraction(p) && POPULAR.includes(q.sort)) return false;
       if (on("author") && !p.authors.some((a) => a.id === q.author)) return false;
       if (on("institution") && !p.institutions.some((i) => i.id === q.institution)) return false;
       if (on("outcome") && resultOf(p) !== q.outcome) return false;
@@ -93,7 +93,7 @@ export function memoryCatalog(input: Paper[]): Catalog {
     cards: async (ids) => ids.flatMap((id) => { const p = byId.get(id); return p ? [card(p)] : []; }),
     full: async (ids) => ids.flatMap((id) => byId.get(id) ?? []),
     related: async (p, n) => papers
-      .map((o) => ({ o, s: o.id === p.id || o.isRetracted ? 0 : o.topics.filter((t) => p.topics.includes(t)).length * 2 + o.authors.filter((a) => p.authors.some((b) => b.id === a.id)).length * 3 + (o.studyType === p.studyType ? 0.5 : 0) }))
+      .map((o) => ({ o, s: o.id === p.id || underRetraction(o) ? 0 : o.topics.filter((t) => p.topics.includes(t)).length * 2 + o.authors.filter((a) => p.authors.some((b) => b.id === a.id)).length * 3 + (o.studyType === p.studyType ? 0.5 : 0) }))
       .filter((x) => x.s >= 2).sort((a, b) => Number(b.o.aboutHomeopathy) - Number(a.o.aboutHomeopathy) || b.s - a.s || b.o.publishedAt.localeCompare(a.o.publishedAt)).slice(0, n).map((x) => card(x.o)),
     author: async (id) => dir.authors.get(id) ?? null,
     institution: async (id) => dir.institutions.get(id) ?? null,

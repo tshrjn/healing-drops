@@ -45,12 +45,13 @@ export function Sheet({ button, title, children, keep, onOpen }: { button: (open
 }
 
 /** The texts are fetched when a card asks for them, because a list of twenty papers would otherwise carry them all. */
-export function CiteMenu({ id, retracted, texts, small }: { id: string; retracted?: boolean; texts?: Citations; /** On a card. */ small?: boolean }) {
+export function CiteMenu({ id, retracted, trial, texts, small }: { id: string; retracted?: boolean; /** Another report of the same trial was retracted. */ trial?: boolean; texts?: Citations; /** On a card. */ small?: boolean }) {
   const path = `${paperHref(id)}/cite`, [got, setGot] = useState<Citations | "failed" | null>(texts ?? null);
   const load = () => { if (!got || got === "failed") { setGot(null); fetch(`${path}?as=json`).then((r) => (r.ok ? (r.json() as Promise<Citations>) : Promise.reject())).then(setGot, () => setGot("failed")); } };
   return <Sheet keep={!!texts} title="Cite this paper" onOpen={load} button={(open) => <button type="button" data-cite className={small ? "quiet" : "btn"} aria-haspopup="dialog" aria-label={small ? "Cite" : undefined} onClick={open}><Quote size={15} aria-hidden />{!small && "Cite"}</button>}>
     <div className="space-y-5 px-5 py-4">
       {retracted && <p role="note" className="rounded-lg bg-warn-soft px-3 py-2 text-sm"><strong className="text-warn">This paper has been retracted.</strong> Do not cite it as evidence. If you write about the retraction, keep the word “Retracted” in the reference.</p>}
+      {trial && <p role="note" className="rounded-lg bg-warn-soft px-3 py-2 text-sm"><strong className="text-warn">Another report of this trial was retracted.</strong> If you cite this paper, say so. The files for a reference manager carry it as a note.</p>}
       {got === "failed" ? <p role="alert">The reference did not load. <button type="button" className="link" onClick={load}>Try again</button></p> : !got ? <p role="status" className="text-muted">Loading the reference</p> : <>
         {([["APA", got.apa], ["AMA", got.ama]] as const).map(([name, text]) => <div key={name}><div className="mb-1 flex items-center justify-between gap-3"><p className="text-sm font-bold">{name}</p><CopyButton label={`Copy ${name}`} text={text} /></div><p className="text-sm break-words text-soft select-all">{text}</p></div>)}
         <div className="border-t border-rule pt-3"><p className="mb-2 text-sm font-bold">For a reference manager</p><div className="flex flex-wrap gap-2">

@@ -4,10 +4,10 @@ import { canUseFigure, figuresOf } from "./figures";
 import { joinRecords } from "./ingest/carry";
 import { isOpen } from "./license";
 import REMOVED from "./removed.json";
-import { onlyInterests } from "./statements";
+import { onlyFunding, onlyInterests } from "./statements";
 import CHECKED from "./study-types.json";
 import { countsPeople } from "./summary";
-import { aboutHomeopathy, otherMeaning, recheckStudy } from "./taxonomy";
+import { aboutHomeopathy, otherMeaning, recheckStudy, recheckTopics } from "./taxonomy";
 import { journalName, sentenceCase, tidySections } from "./text";
 import { markRetractedTrials } from "./trials";
 import type { Paper, StudyType, Summary } from "./types";
@@ -52,8 +52,10 @@ function tidied(p: Paper): Paper {
   return q.summary ? { ...q, summary: { ...q.summary, sourceHash: sourceHash(q) } } : q;
 }
 
-/** The index files these under homeopathy by mistake. Their full text never mentions it. */
-const OFF_SUBJECT = new Set(["34264330"]);
+/** Filed under homeopathy by mistake: the full text of the first never mentions it, and the second is on methods for reviews of any subject. */
+const OFF_SUBJECT = new Set(["34264330", "11451790"]);
+/** The index names a funder that cannot be right: a space laboratory, for a review of side effects from Norway. */
+const WRONG_FUNDER = new Set(["33303386"]);
 
 /** Papers taken out by hand, each with the reason. Neither the site nor the next `ingest` brings them back. A retracted paper stays, with its notice. */
 export const isRemoved = (id: string) => Object.hasOwn(REMOVED, id);
@@ -64,7 +66,9 @@ export function readPapers(file: string): Paper[] {
   const list = readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Paper).filter((p) => !isRemoved(p.id));
   return markRetractedTrials(joinRecords(list).map((p) => {
     p.journal = journalName(p.journal);
-    p.studyType = checkedStudy(p) ?? recheckStudy(p.studyType, p.title, p.abstract.map((s) => s.text).join(" "));
+    const abstract = p.abstract.map((s) => s.text).join(" ");
+    p.studyType = checkedStudy(p) ?? recheckStudy(p.studyType, p.title, abstract);
+    p.topics = recheckTopics(p.topics, p.title, abstract);
     // Older files do not say. They hold no keywords or subject headings either, so a fresh ingest decides this better.
     p.aboutHomeopathy ??= aboutHomeopathy(p.title, p.journal);
     if (otherMeaning(p.title) || OFF_SUBJECT.has(p.id)) p.aboutHomeopathy = false;
@@ -75,6 +79,7 @@ export function readPapers(file: string): Paper[] {
       p.figure = first; p.moreFigures = others.length ? others : undefined;
     }
     p.conflicts = onlyInterests(p.conflicts);
+    p.funding = WRONG_FUNDER.has(p.id) ? null : onlyFunding(p.funding);
     p.isOpenAccess ||= isOpen(p.license);
     return withheld(tidied(current(p)));
   }));

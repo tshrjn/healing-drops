@@ -3,7 +3,7 @@
 Pull request: https://github.com/tshrjn/healing-drops/pull/19 (not merged)
 Preview: https://homeoxiv-git-claude-adoring-ptolemy-yi27rp-ironlabs-ai.vercel.app
 
-The site is built and runs on the full catalogue: 1,508 real papers from 1980 to 2026, of which 1,401 are about homeopathy and 107 only mention it. They come from 1,101 institutions and 4,295 authors. 1,245 have an AI summary. The first versions had a problem: 40 of the 174 written from full papers were read against the papers, and 13 had something important wrong. All were then written again and checked by a second AI model, statement by statement. Later readings led to 79 more being written again, and all 79 passed the check.
+The site is built and runs on the full catalogue: 1,508 real papers from 1980 to 2026, of which 1,400 are about homeopathy and 108 only mention it. They come from 1,101 institutions and 4,295 authors. 1,245 have an AI summary. The first versions had a problem: 40 of the 174 written from full papers were read against the papers, and 13 had something important wrong. All were then written again and checked by a second AI model, statement by statement. Later readings led to 79 more being written again, and all 79 passed the check.
 
 ## Done
 
@@ -18,6 +18,8 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 - Names that could pass for the doctor, the site or its staff are refused, and only accounts named in the settings carry a staff label
 - Retracted papers show no summary, figure or PDF, take no stars, and are kept out of the popular lists and related papers. A paper on a trial whose other report was retracted says so
 - “Not medical advice” and the clinic's name on every page that shows research
+- A randomised trial that was open label, single-blind or without a placebo says so beside its result, and a treatment study without a comparison group is called “Uncontrolled study”
+- Points that the second AI model still questions are shown in the summary, which then does not count as checked
 - Dark mode, phone layout, keyboard shortcuts, share images, sitemap
 - `ingest` and `summarize` scripts that build the catalogue ahead of time, so no page view calls a model
 
@@ -35,11 +37,12 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 | Figures | All 170 that pass the rules, on 81 papers, were looked at. They are charts, diagrams and flow charts. For the first figure of each paper, the rules drop 48 of the 115 shown before, among them photographs of patients, a portrait and a map by someone else |
 | New summaries | 25 of the 174 were drawn at random, leaving out the 40 read before, and read against the full papers. None had anything important wrong and 10 had small gaps. The 13 that were wrong before were read again: none is now, and 6 have small gaps. A sample of 25 still allows for up to about 1 in 10. The 79 written again last were all read: no wrong number and no overstated result. One result label was wrong and is corrected: a review of herbal and homeopathic arnica together, which gives no result for homeopathy alone. The readers were AI models of the same family as the checker, and every objection was then looked up in the paper |
 | Result labels and retractions | Opened in Chromium with the real catalogue: result labels stand only on randomised trials and systematic reviews about homeopathy with a comparison group. The 5 retracted papers show the notice and no summary, and 3 link to the journal's own notice. None was found for the other 2 |
-| Conflict statements | 215 of 682 changed when ethics, consent and key messages were taken out. A search of the result found none left |
+| Conflict statements | 215 of 682 changed when ethics, consent and key messages were taken out. Ten more had a heading run into the text. A search of the result found none left |
 | Speed | The home page went from 10 database queries to 1 on a repeat view, and a load clears the copy within half a minute. On a slowed line, the first PDF page of the largest file tried went from 7.4 to 2.8 seconds, and others take about 2 |
 | Loading the catalogue | From a database 200 ms away, a load takes 10 seconds when 236 institutions have moved and 6 when little has changed. The version before took minutes, one round trip for each page that moved. A reader who stars a changing paper meanwhile waited 2.2 seconds at most, and before for the whole load. Both versions leave the same data in every table |
 | Attack paths | Null bytes in addresses gave a server error on seven pages and now give “not found”. The content policy is on, and all 287 pages above run under it |
 | Long discussions | 2,000 replies in one chain load in under a second. Before, 900 crashed the browser tab |
+| Numbers of people | The number on every card was compared with the numbers in its summary. 32 counted people who were only recruited or enrolled, or belonged to another study, and were corrected by reading the summary's own account of who was randomised or analysed. A test now holds every paper to this |
 | Study types | The title of every paper labelled as a trial was read, and its text checked for plant and animal subjects. All 164 are studies in people. Retraction notices, plant and animal experiments no longer count as trials |
 | Institutions | All 1,286 names were read. Spellings, translations and old names of one place now share a page, which leaves 1,099. Bodies that only sound alike stay apart |
 | Authors | 113 names had more than one page, 259 pages in all. The papers behind them were compared by hand. 72 people were joined, each with a written reason, and 34 names keep two pages because nothing shows that they are one person |

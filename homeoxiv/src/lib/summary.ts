@@ -5,7 +5,7 @@ import type { Paper, StudyType, Summary } from "./types";
 /** Writes the summaries. Another model checks them: see factcheck.ts. */
 export const SUMMARY_MODEL = "claude-sonnet-5-6";
 /** Raise this when the prompt changes. */
-export const PROMPT_VERSION = 7;
+export const PROMPT_VERSION = 8;
 /** Checked summaries written from this version on still stand, and `summarize` leaves them alone. Raise it only to have the older ones written again. */
 export const OLDEST_PROMPT = 6;
 
@@ -13,7 +13,7 @@ export const SummarySchema = z.object({
   tldr: z.string().describe("One or two short sentences, at most 35 words in total: study type, sample size if given, what was tested, and what the authors report. If there was no comparison group, or the work was in animals or cells, say so here."),
   studyDesign: z.string().describe("Study design in a few words, e.g. 'Double-blind randomised trial' or 'Single case report'."),
   sampleSize: z.string().nullable().describe("The total sample size as the paper gives it, e.g. '120 participants'. If it gives only the size of one group, say which group, e.g. '30 in the homeopathy group; total not stated'. Null if not given."),
-  participants: z.number().int().nullable().describe("Human participants only: must be null if the subjects were animals, plants or cells, for reviews, and for a model of people who do not exist, even when its figures come from a trial. Otherwise the number of people in the whole study, as a number, adding up the groups only when the paper gives the size of every group. Use the number who joined, not the number analysed. Null if the paper gives only some of the groups or no number, or if the people are still to be recruited."),
+  participants: z.number().int().nullable().describe("Human participants only: must be null if the subjects were animals, plants or cells, for reviews, and for a model of people who do not exist, even when its figures come from a trial. Otherwise the number of people in the whole study, as a number, adding up the groups only when the paper gives the size of every group. In a randomised trial, use the number randomised. In any other study, use the number analysed after exclusions, or the number who joined if the paper does not say how many were analysed. Never the number who were only invited, screened, recruited or excluded, and never people from another study that these are compared with. Null if the paper gives only some of the groups or no number, or if the people are still to be recruited."),
   blinding: z.string().nullable().describe("Who was blinded, in a few words, e.g. 'Double-blind' or 'Open label'. Null if the paper does not say."),
   control: z.string().nullable().describe("What homeopathy was compared with, in a few words, e.g. 'Placebo' or 'No comparison group'. Null if the paper does not say."),
   primaryOutcome: z.string().nullable().describe("The primary outcome measure, in one short phrase. Null if the paper does not name one."),
@@ -91,6 +91,13 @@ export function countsPeople(s: Summary, type: StudyType): Summary {
   return (enrolsNobody(type) || INVENTED_PEOPLE.test(s.sampleSize ?? "")) && s.participants !== null ? { ...s, participants: null } : s;
 }
 
+/** A count larger than the text gives as randomised, or as analysed where nobody was randomised, so it holds people who were left out. */
+export function countsTooMany(s: { participants: number | null; sampleSize: string | null; studyDesign: string; tldr: string }): boolean {
+  const kept = (word: string) => [...`${s.sampleSize ?? ""} ; ${s.tldr}`.matchAll(new RegExp(`(?<![\\d-])(\\d[\\d,]*)(?: (?!not\\b|non-)[a-z-]+){0,2}? (?:were |was )?${word}\\b`, "gi"))].map((m) => Number(m[1].replace(/,/g, "")));
+  const drawn = kept("randomi[sz]ed"), known = drawn.length || /(?<!non-?)randomi[sz]ed/i.test(s.studyDesign) ? drawn : kept("analy[sz]ed");
+  return s.participants !== null && known.length > 0 && known.every((n) => n < s.participants!);
+}
+
 const EMPTY = /^\s*(null|none|n\/a|not (stated|given|named|specified|described|reported|applicable))\b[^;:,]{0,60}$/i;
 const ATTRIBUTED = /\b(authors?|report(s|ed|ing)?|(study|trial|review|analysis|survey|researchers) (found|concluded|describes?)|argues?|proposes?|retracted)\b/i;
 /** Talk about our copy of a paper. A reader would take it for a fault of the paper. "The abstract does not state" is fair. */
@@ -105,6 +112,7 @@ export function checkSummary(raw: unknown): Draft {
   if (!s.studyDesign.trim() || !s.limitations.length) throw new Error("no study design or no limitations");
   if (/\bplacebo effect of\b/i.test(`${s.tldr} ${s.findings}`)) throw new Error("calls a difference from placebo a placebo effect");
   if (s.tldr.split(/\s+/).length > 45) throw new Error("the one-line summary is too long");
+  if (countsTooMany(s)) throw new Error("participants counts people who were not randomised or analysed");
   const ours = [s.tldr, s.studyDesign, s.sampleSize, s.blinding, s.control, s.primaryOutcome, s.question, s.methods, s.findings, ...s.limitations].flatMap((x) => (x ? aboutOurCopy(x) ?? [] : []));
   if (ours.length) throw new Error(`it speaks of the text you were given instead of the paper: "${[...new Set(ours)].join('", "')}". Write about the paper, and leave out what only your text lacks`);
   if (!["not-applicable", "unclear"].includes(s.reportedResult) && !ATTRIBUTED.test(s.tldr)) throw new Error("the one-line summary does not say whose result it is");

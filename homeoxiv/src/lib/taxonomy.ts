@@ -168,13 +168,33 @@ export const TOPICS: TopicDef[] = [
 
 export const TOPIC_BY_ID = new Map(TOPICS.map((t) => [t.id, t]));
 
+const CHILD = /\bchild(?!birth|[- ]?bearing)|p(a)?ediatric|\binfan(t|cy)|adolescen|neonat|newborn|teething|\botitis\b|\b(boys?|girls?|teenage(rs?)?|toddlers?|bab(y|ies))\b/gi;
+/** "An 11-year-old girl", "aged 5 to 75 years", "6-60 years", "patients of all ages". */
+const YOUNG = /\b(?:[1-9]|1[0-7])[- ]year[- ]old|\bage[ds]?:? (?:between |from |range,? |of )*(?:[1-9]|1[0-5]) ?(?:-|–|to|and|years|months)|[(\s](?:[1-9]|1[0-5]) ?(?:-|–|to) ?\d+ (?:years|y)\b|\b\d{1,2} ?mo(?:nths?)? (?:to|-|–)|\b(?:all ages|all age groups)\b/i;
+/**
+ * Whether a paper is about children, as far as its own words go. Indexers add "Adolescent" to most studies of adults, because it
+ * covers people of 18, so their heading alone does not put a paper under child health. One passing mention does not either.
+ */
+export function aboutChildren(title: string, abstract: string): boolean {
+  // "Women of reproductive age (12-45 years)" says who can have a condition, not who was studied.
+  const own = `${title} ${abstract}`.replace(/\breproductive[- ]aged? (?:women )?\([^)]*\)/gi, "");
+  return title.search(CHILD) >= 0 || YOUNG.test(own) || (abstract.match(CHILD)?.length ?? 0) > 1;
+}
+
+/** Takes the child-health topic off a paper that is not about children. If that was the only one, the abstract decides. */
+export function recheckTopics(topics: string[], title: string, abstract: string): string[] {
+  if (!topics.includes("child-health") || aboutChildren(title, abstract)) return topics;
+  const rest = topics.filter((t) => t !== "child-health");
+  return rest.length ? rest : TOPICS.filter((t) => t.id !== "child-health" && t.re.test(`${title} ; ${abstract}`)).map((t) => t.id).slice(0, 4);
+}
+
 /** Title, keywords and MeSH decide the topics. The abstract is used only when they say nothing. */
 export function classifyTopics(title: string, terms: string[], abstract: string): string[] {
   // Every paper is indexed under homeopathy itself, so those headings carry no information.
   const head = [title, ...terms.filter((t) => !/^(homeopathy|homoeopathy|complementary therapies|humans?|animals|materia medica)$/i.test(t))].join(" ; ");
   const hit = (s: string) => TOPICS.filter((t) => t.re.test(s)).map((t) => t.id);
   const main = hit(head);
-  return (main.length ? main : hit(abstract)).slice(0, 4);
+  return recheckTopics((main.length ? main : hit(abstract)).slice(0, 4), title, abstract);
 }
 
 export type Outcome = Exclude<Summary["reportedResult"], "not-applicable">;
@@ -186,13 +206,49 @@ export const OUTCOMES: Record<Outcome, { label: string; short: string }> = {
   "favours-comparator": { label: "Authors report the comparison did better", short: "The comparison did better" },
   unclear: { label: "Result unclear from the source", short: "Unclear" },
 };
+/** The paper was retracted, or another report of the same trial was. No list puts such a paper forward, and no label repeats its result. */
+export const underRetraction = (p: { isRetracted: boolean; retractedTrial?: unknown }) => p.isRetracted || !!p.retractedTrial;
+
+/** A study that can compare a treatment with something else, and that nothing speaks against. */
+const comparable = (p: Paper) => !underRetraction(p) && p.aboutHomeopathy && (p.studyType === "rct" || p.studyType === "systematic-review") && !noComparison(p);
+/** The second model left a doubt about the result label of the summary. */
+const disputed = (s: Summary) => !!s.check?.notes.some((n) => /^result label\b/i.test(n));
+/** A result label that would be shown, had the check not left a doubt about it. */
+export const resultDisputed = (p: Paper) => comparable(p) && !!p.summary && disputed(p.summary);
 /**
  * What the authors report is labelled only where a study can compare a treatment with something else: randomised trials and systematic
- * reviews on homeopathy, with a comparison group, not retracted, and with a summary that a second model has checked. On any other
- * paper the label would read as a verdict that the study cannot give.
+ * reviews on homeopathy, with a comparison group, not retracted, and with a summary that a second model has checked and whose label
+ * it did not question. On any other paper the label would read as a verdict that the study cannot give.
  */
 export const resultOf = (p: Paper): Outcome | null =>
-  !p.summary?.check || p.isRetracted || !p.aboutHomeopathy || !(p.studyType === "rct" || p.studyType === "systematic-review") || noComparison(p) || p.summary.reportedResult === "not-applicable" ? null : p.summary.reportedResult;
+  !p.summary?.check || !comparable(p) || disputed(p.summary) || p.summary.reportedResult === "not-applicable" ? null : p.summary.reportedResult;
+
+/** What sets a randomised trial apart from a double-blind one against placebo. It says nothing about the result, and stands beside every result alike. */
+export type Caveat = "open" | "single" | "no-placebo" | "unstated";
+export const CAVEATS: Record<Caveat, { label: string; note: string }> = {
+  open: { label: "Open label", note: "People knew which treatment they were given" },
+  single: { label: "Single-blind", note: "Only one side did not know who was given what, such as the patients or those who judged the result" },
+  "no-placebo": { label: "No placebo", note: "Compared with another treatment, or with none, and not with a dummy that looks the same" },
+  unstated: { label: "Blinding not stated", note: "What we hold of the paper does not say who knew which treatment was given" },
+};
+const FULLY = /\b(double|triple|quadruple)[- ]?(blind|mask)|\b(participants?|patients?|subjects?)\b[^.;]{0,30}\b(and|,) (practitioners?|investigators?|homeopaths?|physicians?|doctors?|clinicians?)\b[^.;]{0,30}\bblind|\bblinded: participants, investigators\b/i;
+const OPENLY = /\bopen[- ]label|\b(non|not|un)[- ]?(blind|mask)|(^|\| )open\b|\bno blinding\b/i;
+export function caveatOf(p: Paper): Caveat | null {
+  if (p.studyType !== "rct" || p.isRetracted || noComparison(p) || !(p.summary || p.abstract.length)) return null;
+  // Without a summary only the title and the abstract can say it, and what they leave out may still be in the paper.
+  const s = p.summary, own = [p.title, ...p.abstract.map((x) => x.text)].join(" ");
+  const how = s ? `${s.blinding ?? ""} | ${s.studyDesign}` : own, against = s ? `${s.control ?? ""} | ${/\bplacebo-controlled\b/i.exec(s.studyDesign)?.[0] ?? ""}` : own;
+  if (!FULLY.test(how) && OPENLY.test(how)) return "open";
+  if (s && !/\b(placebo|sham|dummy)\b/i.test(against.replace(/\b(no|without( a)?) (placebo|sham)\b[^;,.)]*/gi, ""))) return "no-placebo";
+  return FULLY.test(how) ? null : /\b(single|observer|assessor|investigator|partly|partial)|\bblind/i.test(how) ? "single" : "unstated";
+}
+/** A study type in the words a reader sees. A treatment study in which everybody had the same treatment is not called a trial. */
+export const studyLabel = (type: StudyType, alone: boolean) => (type === "clinical-trial" && alone ? "Uncontrolled study" : STUDY_TYPES[type].label);
+type Design = { studyType: StudyType; alone: boolean; caveat?: Caveat | null; isRetracted: boolean; retractedTrial?: unknown };
+/** The same in plain text, for places without labels: "Randomised trial", "open label". */
+export const designWords = (p: Design): string[] => [studyLabel(p.studyType, p.alone), ...(p.caveat ? [CAVEATS[p.caveat].label.toLowerCase()] : []), ...(p.alone ? ["no comparison group"] : [])];
+/** Whether the study type is drawn without its colour, so that it does not look like a double-blind trial against placebo, or a paper to rely on. */
+export const isPlain = (p: Design) => !!p.caveat || (p.studyType === "clinical-trial" && p.alone) || underRetraction(p);
 
 const ALONE = /\b(single[- ]arm|one[- ]arm|uncontrolled (study|trial|pilot|cohort|observational|clinical|open)|(no|without an?|without any|lack of an?|absence of an?) (control|comparison|comparator)( group| arm)?s?\b)/i;
 /** "No treatment" is not here: people who went untreated are a comparison group. */
@@ -201,6 +257,8 @@ const NONE = /^\s*(none\b|uncontrolled|not controlled|single[- ]arm|(no|without|
 const ALIKE = /^\s*no (?:[\w-]+ ){0,4}(?:comparison|control) (?:group|arm)s?\b[^.]*\b(?:both|all)\b[^.]*\b(?:received|were given|had)\b/i;
 /** The groups of a randomised study are often compared with each other without a placebo. */
 const EACH_OTHER = /\bcompared\b|\bversus\b|\bvs\b|\beach other\b/i;
+/** Everybody was given homeopathy, and earlier or later cases do not change that. */
+const ALL_TREATED = /^\s*no (non-homeopath(y|ic)|placebo or untreated) (comparison|comparator|control)/i;
 /** True when people were treated and nobody was treated differently, so the change cannot be put down to the treatment. */
 export function noComparison(p: Paper): boolean {
   if (p.isRetracted) return false;
@@ -210,5 +268,5 @@ export function noComparison(p: Paper): boolean {
     return /^\s*no group without homeopathy\b/i.test(c) ? !/each other|regimen|remed|potenc|dose/i.test(c) : (NONE.test(c) || ALIKE.test(c)) && !EACH_OTHER.test(c);
   }
   if (!["clinical-trial", "observational", "other"].includes(p.studyType)) return false;
-  return p.summary?.control ? NONE.test(p.summary.control) : p.studyType !== "other" && ALONE.test([p.title, ...p.abstract.map((s) => s.text)].join(" "));
+  return p.summary?.control ? NONE.test(p.summary.control) || ALL_TREATED.test(p.summary.control) : p.studyType !== "other" && ALONE.test([p.title, ...p.abstract.map((s) => s.text)].join(" "));
 }

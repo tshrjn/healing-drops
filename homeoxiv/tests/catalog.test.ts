@@ -172,6 +172,19 @@ function contract(name: string, make: () => Promise<Catalog>) {
 
 contract("seed file", async () => memoryCatalog(fixturePapers));
 
+/** 9004 as another report of a trial that a retraction was about. It is the most cited paper, on skin, with a result label. */
+const second = fixturePapers.map((p) => (p.id === "9004" ? { ...p, retractedTrial: { number: "NCT09999991", report: "9005" } } : p));
+async function keepsBack(c: Catalog) {
+  const list = async (q: Parameters<Catalog["list"]>[0]) => { const r = await c.list(q); return { ids: r.items.map((p) => p.id), last: r.last }; };
+  expect((await list({ sort: "cited" })).ids).not.toContain("9004");
+  expect((await list({ sort: "new", outcome: "no-difference" })).ids).toEqual([]);
+  expect((await c.facets({ sort: "new" })).outcome).toEqual({});
+  expect((await c.related((await c.get("9003"))!, 9)).map((p) => p.id)).toEqual([]);
+  expect(await list({ sort: "relevance", q: "eczema", about: true })).toEqual({ ids: ["9004"], last: 1 }); // found, but counted with those listed last
+  expect((await list({ sort: "new" })).ids).toContain("9004");
+}
+it("keeps other reports of a retracted trial out of the same lists, from the seed file", () => keepsBack(memoryCatalog(second)));
+
 if (url) {
   const db = connect(url);
   contract("postgres", async () => {
@@ -188,6 +201,11 @@ if (url) {
     expect((await activityOf(db, null, ["9001"])).get("9001")).toEqual({ stars: 7, comments: 0, starred: false });
     expect((await db.select().from(loads)).length).toBe(2); // each load tells the site to drop what it kept
     await db.execute(sql`update papers set star_count = 0 where id = '9001'`);
+  });
+  it("keeps other reports of a retracted trial out of the same lists, from postgres", async () => {
+    await loadCatalogue(db, second);
+    await keepsBack(postgresCatalog(db));
+    await loadCatalogue(db, fixturePapers);
   });
   it("finds papers with a discussion as soon as there is one", async () => {
     const c = postgresCatalog(db);

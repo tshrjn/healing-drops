@@ -11,7 +11,7 @@ import { Discussion } from "@/components/discussion";
 import { Figures } from "@/components/figures";
 import { FollowSheet } from "@/components/follow";
 import { NO_THREAD, threadAt } from "@/lib/params";
-import { AloneChip, Notices, PaperLine, ResultChip, SampleChip } from "@/components/paper-card";
+import { AloneChip, CaveatChip, Notices, PaperLine, ResultChip, SampleChip } from "@/components/paper-card";
 import { Notes, ReadingTools } from "@/components/notes";
 import { followState } from "@/components/people";
 import { Quotable, QuotingProvider } from "@/components/quoting";
@@ -26,7 +26,7 @@ import { figuresOf } from "@/lib/figures";
 import { authorHref, day, doiHref, institutionHref, num, paperHref, param } from "@/lib/format";
 import { notesOn } from "@/lib/notes";
 import { activityOf, NO_ACTIVITY, thread } from "@/lib/social";
-import { noComparison, resultOf, STUDY_TYPES, TOPIC_BY_ID } from "@/lib/taxonomy";
+import { caveatOf, isPlain, noComparison, resultOf, studyLabel, TOPIC_BY_ID } from "@/lib/taxonomy";
 import { getViewer } from "@/lib/viewer";
 
 type Props = { params: Promise<{ id: string }>; searchParams?: Promise<{ thread?: string | string[]; comment?: string | string[] }> };
@@ -48,7 +48,7 @@ export default async function PaperPage({ params, searchParams }: Props) {
   if (!p) notFound();
   const me = await getViewer();
   const [report, related, discussion, activity, notes, { mine }] = await Promise.all([p.retractedTrial ? catalog.get(p.retractedTrial.report) : null, catalog.related(p, 5), db ? thread(db, p.id, me?.id ?? null, threadAt(await searchParams)) : NO_THREAD, activityOf(db, me?.id, [p.id]), db && me ? notesOn(db, me.id, p) : [], followState()]);
-  const readers = activity.get(p.id) ?? NO_ACTIVITY;
+  const readers = activity.get(p.id) ?? NO_ACTIVITY, alone = noComparison(p), caveat = caveatOf(p);
   const institutions = new Map(p.institutions.map((i, n) => [i.id, n + 1]));
   const source = p.doi ? doiHref(p.doi) : p.sourceUrl;
   const Authors = ({ from, to }: { from: number; to?: number }) => <>{p.authors.slice(from, to).map((a, i) => <span key={a.id}>{from + i > 0 && ", "}<Link href={authorHref(a.id)} className="name pointer-coarse:py-2">{a.name}</Link>{p.institutions.length > 1 && a.institutionIds.some((x) => institutions.has(x)) && <sup className="ml-0.5 text-muted">{a.institutionIds.map((x) => institutions.get(x)).filter(Boolean).join(",")}</sup>}</span>)}</>;
@@ -71,7 +71,7 @@ export default async function PaperPage({ params, searchParams }: Props) {
           {p.retractedTrial && report && <p role="note" className="mb-5 rounded-xl border border-warn bg-warn-soft px-4 py-3"><strong className="text-warn">Another report of this trial was retracted.</strong> Both belong to the trial registered as {p.retractedTrial.number}. Read <Link className="link" href={paperHref(report.id)}>{report.isRetracted ? "the retracted report and its notice" : "the retraction notice"}</Link> before you rely on this one.</p>}
           <p className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted sm:mb-1.5"><span className="flex max-w-full"><span className="truncate">{p.journal}</span><span className="shrink-0">, {day(p.publishedAt)}</span></span><Notices paper={{ ...p, retractedTrial: null }} /></p>
           <h1 className={`max-w-[34ch] font-display text-[1.375rem] leading-[1.22] font-semibold sm:max-w-[46ch] sm:text-[2.125rem] ${p.isRetracted ? "line-through decoration-warn decoration-2" : ""}`}>{p.title}</h1>
-          <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm sm:mt-3"><StudyTag type={p.studyType} label={STUDY_TYPES[p.studyType].label} />{noComparison(p) && <AloneChip />}<ResultChip result={resultOf(p)} /><SampleChip n={p.summary?.participants} /></p>
+          <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm sm:mt-3"><StudyTag type={p.studyType} label={studyLabel(p.studyType, alone)} plain={isPlain({ ...p, alone, caveat })} />{alone && <AloneChip />}<CaveatChip caveat={caveat} /><ResultChip result={resultOf(p)} /><SampleChip n={p.summary?.participants} /></p>
           {/* A phone shows three names. The other names and the institutions open together. */}
           <div className="mt-1.5 sm:hidden">
             <Authors from={0} to={3} />

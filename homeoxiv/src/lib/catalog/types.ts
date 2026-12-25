@@ -28,7 +28,7 @@ export type PeopleQuery = { q?: string; ids?: string[]; institution?: string; to
 export type PlaceQuery = { q?: string; ids?: string[]; country?: string; /** Most papers (the default) or by name. */ sort?: "papers" | "name"; limit: number; offset?: number };
 
 export interface Catalog {
-  /** `last` is how many retracted papers and passing mentions come after everything else, which only the best match order does. What a study found never matters. */
+  /** `last` is how many papers under a retraction and passing mentions come after everything else, which only the best match order does. What a study found never matters. */
   list(q: ListQuery): Promise<{ items: Card[]; total: number; last: number }>;
   facets(q: ListQuery): Promise<Facets>;
   /** How many papers of the list have a comment. Apart from the other counts, because it changes at any moment. */
@@ -39,7 +39,7 @@ export interface Catalog {
   cards(ids: string[]): Promise<Card[]>;
   /** The same, with everything we hold of each. */
   full(ids: string[]): Promise<Paper[]>;
-  /** Never a retracted paper. */
+  /** Never a retracted paper, or another report of the same trial. */
   related(p: Paper, n: number): Promise<Card[]>;
   /** Also finds an author by an id their page used to have. */
   author(id: string): Promise<AuthorEntry | null>;
@@ -67,7 +67,8 @@ export interface Catalog {
 /**
  * Trending is reader activity only: stars and comments from the last 30 days, fading with a 7-day decay. Each reader counts
  * once per paper, and not until their account is a day old. It says nothing about quality, and study results never affect it.
- * A retracted paper is in none of the lists ordered by what readers or other papers did with it.
+ * A retracted paper, or another report of a trial that a retraction was about, is in none of the lists ordered by what readers
+ * or other papers did with it.
  */
 export const POPULAR: Sort[] = ["trending", "starred", "cited"];
 export const TRENDING = { windowDays: 30, decayDays: 7, accountHours: 24 };

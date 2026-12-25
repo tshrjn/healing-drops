@@ -6,7 +6,7 @@ import { BRAND } from "@/lib/brand";
 import { catalog } from "@/lib/catalog";
 import { day, plural } from "@/lib/format";
 import { EDIT_MINUTES } from "@/lib/social";
-import { STUDY_TYPES } from "@/lib/taxonomy";
+import { CAVEATS, STUDY_TYPES, type Caveat } from "@/lib/taxonomy";
 import { TRENDING } from "@/lib/catalog/types";
 
 export const metadata: Metadata = { title: "How this site works", description: `Where the papers on ${BRAND.name} come from, how summaries are written, and what the numbers mean.`, alternates: { canonical: "/about" } };
@@ -31,8 +31,11 @@ export default async function About() {
       <p>Summaries are written by Claude, an AI model made by Anthropic, from the abstract, or from the full paper where its licence allows. Each one says which it used. They are written once, in advance, and dropped if the abstract changes or the paper is retracted.</p>
       <p>The model is told to report only what the paper says, including the study type, the sample size, the limits and results that showed no difference. A second, stronger AI model then compares each statement with the same text and has to quote the passage behind it. The site makes sure that the passage is really there. If the second model finds something wrong, the summary is written again once, and left out if it still fails.</p>
       <p>Summaries that have been through this say “checked by a second AI model” at the end. Some older ones, written from an abstract, have not been yet. Both models can still make mistakes, and nobody has checked every summary by hand, so read the abstract beside it, and the paper itself, before relying on one.</p>
-      <p>“Outcome reported by the authors” is the authors&rsquo; own conclusion as the model read it. It does not say whether the treatment works, and it is not our view. Only randomised trials and systematic reviews with a comparison group have this label, and only when the second model has checked the summary.</p>
-      <p>“No comparison group” means that nobody was treated differently, so a change cannot be put down to the treatment. A few randomised studies carry it too, when everyone in them had the same treatment.</p>
+      <p>“Outcome reported by the authors” is the authors&rsquo; own conclusion as the model read it. It does not say whether the treatment works, and it is not our view. Only randomised trials and systematic reviews with a comparison group have this label, and only when the second model has checked the summary and did not question the label. A paper has none if it was retracted, or if another report of the same trial was.</p>
+      <p>Where the second model found no error but still had a doubt, the summary says how many points are open and shows them. It then does not count as a clean check.</p>
+      <p>A randomised trial that was not double-blind against placebo says so beside its result, whatever the result was: {(Object.keys(CAVEATS) as Caveat[]).map((k, i, all) => <span key={k}>{i > 0 && (i === all.length - 1 ? " and " : ", ")}“{CAVEATS[k].label}”</span>)}.</p>
+      <p>“No comparison group” means that nobody was treated differently, so a change cannot be put down to the treatment. A few randomised studies carry it too, when everyone in them had the same treatment. A treatment study like that is called “Uncontrolled study”, and not a trial.</p>
+      <p>“n =” is the number of people who were randomised or, where nobody was, the number who were analysed. People who were only invited, screened or left out are not in it.</p>
     </Part>
     <Part id="numbers" title="What the numbers mean">
       <p>Stars and comments count what readers of this site do. Trending uses only the stars and comments of the last {TRENDING.windowDays} days. None of these measures the quality of a study or the strength of its evidence.</p>

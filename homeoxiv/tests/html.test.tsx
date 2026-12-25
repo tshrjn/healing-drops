@@ -18,9 +18,10 @@ const full: Paper = {
   abstract: [{ label: "Aim", text: "Invented." }, { label: "Results", text: "Invented." }], funding: "Invented.", conflicts: SAID, figure: { url: "https://example.org/x.png", caption: "Flow diagram of invented people.", license: "CC BY", attribution: "Invented" },
 };
 const again: Paper = { ...fixturePapers[0], id: "9102", pmid: "9102", title: "Second report fixture", retractedTrial: { number: "NCT09999991", report: "9101" } };
+const doubted: Paper = { ...fixturePapers[1], id: "9103", pmid: "9103", title: "Doubted fixture", aboutHomeopathy: true, studyType: "rct", summary: { ...fixturePapers[1].summary!, tldr: "FIXTURE: an invented trial.", studyDesign: "Trial", check: { ...fixturePapers[1].summary!.check!, notes: ["Result label: The authors do not say so.", "Findings: One detail is missing."] } } };
 vi.mock("../src/lib/catalog", async (original) => {
   const { memoryCatalog } = await import("../src/lib/catalog/memory");
-  return { ...(await original<object>()), catalog: memoryCatalog([full, gone, again, ...fixturePapers]) };
+  return { ...(await original<object>()), catalog: memoryCatalog([full, gone, again, doubted, ...fixturePapers]) };
 });
 
 const VOID = /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/;
@@ -131,6 +132,17 @@ describe("page markup", () => {
   it("points from a paper to the retracted report of its trial", async () => {
     const page = await paperPage("9102");
     expect(page).toMatch(/Another report of this trial was retracted\.<\/strong>.*NCT09999991.*href="\/paper\/9101"/s);
+    expect(page).toMatch(/<dialog.*Another report of this trial was retracted\.<\/strong> If you cite this paper, say so/s);
+  });
+
+  it("shows what the check left open, and then does not call the summary checked", async () => {
+    const page = await paperPage("9103"), sound = await paperPage("9100");
+    expect(page).toMatch(/2 open points in this summary<\/h3>.*Result label: <\/strong>The authors do not say so\..*Findings: <\/strong>One detail is missing\./s);
+    expect(page).toMatch(/Main result<\/dt>.*Not labelled/s);
+    expect(page).toContain("A second AI model compared it with the abstract and left 2 points open, shown above.");
+    expect(page).not.toContain("checked against the abstract by a second AI model");
+    expect(sound).toContain("AI-generated, checked against the abstract by a second AI model.");
+    expect(sound).not.toMatch(/open points? in this summary/);
   });
 
   it("puts the headings of a paper in order", async () => {

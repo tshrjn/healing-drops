@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blurb, description, partialSample, parts } from "../src/lib/blurb";
+import { blurb, description, partialSample } from "../src/lib/blurb";
 import { withheld } from "../src/lib/store";
 import { noComparison, resultOf } from "../src/lib/taxonomy";
 import type { Paper, StudyType } from "../src/lib/types";
@@ -27,14 +27,7 @@ describe("short text about a paper", () => {
 });
 
 describe("a card", () => {
-  const lead = "Randomised trial of Arnica in 40 adults. ", rest = "The authors report no difference from placebo.";
-  it("leaves out the opening on a phone only when its tags give the design and the sample", () => {
-    expect(parts("rct", 40, lead + rest)).toEqual([lead, rest]);
-    expect(parts("rct", null, lead + rest)).toEqual(["", lead + rest]); // no tag shows the 40
-    expect(parts("systematic-review", null, `Review of nine trials. ${rest}`)).toEqual(["", `Review of nine trials. ${rest}`]);
-    expect(parts("laboratory", null, `Study of wheat seedlings. ${rest}`)).toEqual(["Study of wheat seedlings. ", rest]);
-    expect(parts("rct", 40, "Arnica did no better than placebo in 40 adults.")).toEqual(["", "Arnica did no better than placebo in 40 adults."]);
-  });
+  const rest = "The authors report no difference from placebo.";
   it("gives the part of a sample that is known, unless the summary has it", () => {
     const of = (sampleSize: string | null, tldr = rest, participants: number | null = null) => partialSample({ ...long, summary: { ...long.summary!, sampleSize, tldr, participants } });
     expect(of("30 in the homeopathy group; total not stated")).toBe("30 in the homeopathy group; total not stated");

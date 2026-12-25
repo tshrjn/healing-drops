@@ -1,6 +1,8 @@
 import { facts, silent } from "@/lib/quotes";
-import type { Paper } from "@/lib/types";
+import type { Paper, Summary } from "@/lib/types";
 import { Quotable } from "./quoting";
+
+const sourceName = (p: Paper) => (p.summary?.basis === "full-text" ? "paper" : "abstract");
 
 const Part = ({ title, children }: { title: string; children: React.ReactNode }) => <div><h3 className="font-bold">{title}</h3><div className="font-read text-[1.0625rem] leading-relaxed text-soft">{children}</div></div>;
 
@@ -17,6 +19,23 @@ const Declared = ({ paper: p }: { paper: Paper }) => <Rows rows={[
   ["Conflicts of interest, as declared", <Statement key="c" text={p.conflicts} none="The record we hold does not state them" />],
 ]} />;
 
+/** What the second model still questions, for the reader to weigh. In its own words, with the part of the summary that each is about. */
+function OpenPoints({ paper: p, summary: s }: { paper: Paper; summary: Summary }) {
+  const n = s.check?.notes.length ?? 0, points = (s.check?.notes ?? []).map((note) => note.match(/^([A-Z][^:]{2,60}): ([^]+)$/)?.slice(1) ?? ["", note]);
+  if (!n) return null;
+  return <div role="note" className="rounded-lg bg-warn-soft px-3 py-2.5 text-[0.9375rem]">
+    <h3 className="font-bold">{n === 1 ? "One open point" : `${n} open points`} in this summary</h3>
+    <p className="text-sm">A second AI model compared the summary with the {sourceName(p)} and still questions {n === 1 ? "this" : "these"}. {n === 1 ? "It is" : "They are"} shown as the model wrote {n === 1 ? "it" : "them"}.</p>
+    <ul className={`mt-1.5 space-y-1.5 ${n > 1 ? "list-disc pl-5" : ""}`}>{points.map(([about, text]) => <li key={text}>{about && <strong className="font-semibold">{about === "People in the study, shown as a number" ? "Number of people" : about}: </strong>}{text}</li>)}</ul>
+  </div>;
+}
+
+/** The check never reads as a clean pass while a point is open. */
+function checkedBy(p: Paper, s: Summary): string {
+  const n = s.check?.notes.length ?? 0;
+  return !s.check ? "AI-generated." : n ? `AI-generated. A second AI model compared it with the ${sourceName(p)} and left ${n === 1 ? "one point" : `${n} points`} open, shown above.` : `AI-generated, checked against the ${sourceName(p)} by a second AI model.`;
+}
+
 export function SummaryBlock({ paper: p }: { paper: Paper }) {
   const s = p.summary;
   return (
@@ -27,12 +46,13 @@ export function SummaryBlock({ paper: p }: { paper: Paper }) {
       </div>
       {s ? <div className="space-y-4">
         <Quotable anchor="summary" className="space-y-4"><p className="font-read text-[1.25rem] leading-normal">{s.tldr}</p><Facts paper={p} /></Quotable>
+        <OpenPoints paper={p} summary={s} />
         <Declared paper={p} />
         <Quotable anchor="summary" className="space-y-4">
           {s.limitations.length > 0 && <Part title="Limits"><ul className="list-disc space-y-1 pl-5">{s.limitations.map((l) => <li key={l}>{l}</li>)}</ul></Part>}
           <Part title="Question">{s.question}</Part><Part title="Methods">{s.methods}</Part><Part title="Findings">{s.findings}</Part>
         </Quotable>
-        <p className="border-t border-rule pt-3 text-sm text-muted">AI-generated{s.check && `, checked against the ${s.basis === "full-text" ? "paper" : "abstract"} by a second AI model`}. Written by {s.model.startsWith("claude") ? "Claude" : "an AI model"} from the {s.basis === "full-text" ? "full paper" : "abstract only"}. It can contain mistakes, so check it against the source before relying on it. Funding and conflicts are copied from the paper&apos;s record.</p>
+        <p className="border-t border-rule pt-3 text-sm text-muted">{checkedBy(p, s)} Written by {s.model.startsWith("claude") ? "Claude" : "an AI model"} from the {s.basis === "full-text" ? "full paper" : "abstract only"}. It can contain mistakes, so check it against the source before relying on it. Funding and conflicts are copied from the paper&apos;s record.</p>
       </div> : <><Facts paper={p} /><Declared paper={p} /><p className="border-t border-rule pt-3 text-sm text-muted">{p.isRetracted ? "There is no summary, because this paper has been retracted." : p.abstractIsExcerpt ? "There is no summary, because this record holds only an excerpt of the abstract." : "There is no summary of this paper yet."}</p></>}
     </section>
   );

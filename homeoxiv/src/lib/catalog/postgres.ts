@@ -34,6 +34,8 @@ function wanted(q: string): SQL {
 
 export function postgresCatalog(db: Db): Catalog {
   const about = eq(papers.aboutHomeopathy, true), listed = eq(papers.listed, true), readable = sql`(${papers.card}->>'hasPdf')::boolean`;
+  /** Not retracted, and no other report of the same trial was. Papers loaded before that was known have no mark. */
+  const stands = sql`(not ${papers.isRetracted} and ${papers.card}->>'retractedTrial' is null)`;
   /** The page with this id, or the one it became part of. */
   const at = (kind: "paper" | "institution", col: typeof papers.id | typeof institutions.id, id: string) => or(eq(col, id), eq(col, sql`(select ${pageAliases.targetId} from ${pageAliases} where ${pageAliases.kind} = ${kind} and ${pageAliases.id} = ${id})`));
 
@@ -57,14 +59,14 @@ export function postgresCatalog(db: Db): Catalog {
       pdf: q.pdf ? readable : undefined,
       discussed: q.discussed ? gt(papers.commentCount, 0) : undefined,
       years: and(q.from ? gte(papers.publishedAt, `${q.from}-01-01`) : undefined, q.to ? lte(papers.publishedAt, `${q.to}-12-31`) : undefined),
-      stands: POPULAR.includes(q.sort) ? eq(papers.isRetracted, false) : undefined,
+      stands: POPULAR.includes(q.sort) ? stands : undefined,
       sort: q.sort === "starred" ? gt(papers.starCount, 0) : q.sort === "trending" ? sql`${papers.id} in (select paper_id from ${recent} r)` : undefined,
       words: query ? or(sql`${papers.search} @@ ${query}`, byNumber) : undefined,
       follows: follows && (follows.length ? or(...follows) : sql`false`),
     };
     const where = (but?: keyof typeof parts) => and(listed, ...Object.entries(parts).filter(([k]) => k !== but).map(([, v]) => v))!;
     // The paper whose number was typed, then papers on homeopathy, then retracted ones and passing mentions. What a study found is never part of this.
-    const rank = sql`(case ${byNumber ? sql`when ${byNumber} then 0` : sql``} when ${papers.isRetracted} or not ${papers.aboutHomeopathy} then 2 else 1 end)`;
+    const rank = sql`(case ${byNumber ? sql`when ${byNumber} then 0` : sql``} when not ${stands} or not ${papers.aboutHomeopathy} then 2 else 1 end)`;
     return { where, last: sql`${rank} = 2`, match: query && [asc(rank), desc(sql`ts_rank(${papers.search}, ${query})`)] };
   };
 
@@ -117,7 +119,7 @@ export function postgresCatalog(db: Db): Catalog {
         ids.length ? sql`cardinality(array(select unnest(${col}) intersect select unnest(${sql.param(ids)}::text[])))` : sql`0`;
       const score = sql`${overlap(papers.topics, p.topics)} * 2 + ${overlap(papers.authorIds, mine)} * 3 + case when ${papers.studyType} = ${p.studyType} then 0.5 else 0 end`;
       const rows = await db.select(cols).from(papers).where(and(
-        listed, sql`${papers.id} <> ${p.id}`, eq(papers.isRetracted, false),
+        listed, sql`${papers.id} <> ${p.id}`, stands,
         or(p.topics.length ? arrayOverlaps(papers.topics, p.topics) : undefined, mine.length ? arrayOverlaps(papers.authorIds, mine) : undefined),
       )).orderBy(desc(papers.aboutHomeopathy), desc(score), desc(papers.publishedAt)).limit(n);
       return rows.map(read);

@@ -9,6 +9,8 @@ const link = (p: Paper) => (p.doi ? doiHref(p.doi) : p.sourceUrl);
 const volume = (p: Paper) => p.volume && `${p.volume}${p.issue ? `(${p.issue})` : ""}`;
 /** No full stop after a title that already ends with a mark. */
 const stop = (s: string) => (/[.?!]["”’)]?$/.test(s) ? s : `${s}.`);
+/** Travels with the reference as a note, because the paper itself does not say it. */
+const warning = (p: Paper) => (p.isRetracted ? "Retracted" : p.retractedTrial ? `Another report of this trial (${p.retractedTrial.number}) was retracted.` : null);
 const marked = (p: Paper) => `${p.isRetracted ? "[Retracted] " : ""}${p.title}`;
 
 export function ama(p: Paper): string {
@@ -40,7 +42,7 @@ export function bibtex(p: Paper): string {
   const f: [string, string | null][] = [
     ["title", `{${tex(marked(p))}}`], ["author", p.authors.map((a) => { const { given, family } = splitName(a); return given ? tex(`${family}, ${given}`) : `{${tex(family)}}`; }).join(" and ") || null],
     ["journal", tex(p.journal)], ["year", p.publishedAt.slice(0, 4)], ["volume", p.volume], ["number", p.issue],
-    ["pages", p.pages?.replace(/-+/g, "--") ?? null], ["doi", p.doi], ["pmid", p.pmid], ["url", link(p)], ["note", p.isRetracted ? "Retracted" : null],
+    ["pages", p.pages?.replace(/-+/g, "--") ?? null], ["doi", p.doi], ["pmid", p.pmid], ["url", link(p)], ["note", warning(p) && tex(warning(p)!)],
   ];
   return `@article{${citeKey(p)},\n${f.filter(([, v]) => v).map(([k, v]) => `  ${k} = {${v}}`).join(",\n")}\n}`;
 }
@@ -57,7 +59,7 @@ export function ris(p: Paper): string {
   const [from, to] = range(p.pages);
   const f: [string, string | null | undefined][] = [
     ["TY", p.isPreprint ? "UNPB" : "JOUR"], ["TI", marked(p)], ...p.authors.map((a): [string, string] => { const { given, family } = splitName(a); return ["AU", given ? `${family}, ${given}` : family]; }),
-    ["JO", p.journal], ["PY", p.publishedAt.slice(0, 4)], ["DA", p.publishedAt.replaceAll("-", "/")], ["VL", p.volume], ["IS", p.issue], ["SP", from], ["EP", to], ["DO", p.doi], ["AN", p.pmid], ["UR", link(p)], ["DP", BRAND.name], ["N1", p.isRetracted ? "Retracted" : null],
+    ["JO", p.journal], ["PY", p.publishedAt.slice(0, 4)], ["DA", p.publishedAt.replaceAll("-", "/")], ["VL", p.volume], ["IS", p.issue], ["SP", from], ["EP", to], ["DO", p.doi], ["AN", p.pmid], ["UR", link(p)], ["DP", BRAND.name], ["N1", warning(p)],
   ];
   return [...f.filter(([, v]) => v).map(([k, v]) => `${k}  - ${v}`), "ER  - ", ""].join("\r\n");
 }

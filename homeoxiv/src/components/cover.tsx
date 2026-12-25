@@ -1,12 +1,12 @@
 import type { StudyType } from "@/lib/types";
 
-/** Colours come from the Healing Drops palette: background and drawing for a light page, then for a dark one. Green is for randomised trials only. */
+/** Colours come from the Healing Drops palette: background and drawing for a light page, then for a dark one. Green is only for randomised trials that were double-blind and against placebo. */
 const TINT: Record<StudyType, [string, string, string, string]> = {
   "systematic-review": ["#dfe8f6", "#193e8a", "#1b2b52", "#9db8f5"], rct: ["#dcefe0", "#13773a", "#17382f", "#74cf93"], "clinical-trial": ["#d9ecf3", "#0f6785", "#143647", "#74c4e0"],
   observational: ["#fbecd0", "#a56a12", "#3b2f1c", "#e6b45c"], "case-report": ["#fde3dc", "#c04733", "#432722", "#f59c88"], laboratory: ["#e9e4f3", "#5d4a94", "#2c2749", "#b9a8ee"],
   review: ["#efe9dc", "#6b5a3c", "#312d28", "#cdb98f"], protocol: ["#f1e3d6", "#855028", "#382a1f", "#ddb08a"], commentary: ["#f3e3ea", "#8a4163", "#3a2431", "#e29dbd"], other: ["#e6eae9", "#4f6468", "#22303a", "#a3b8bf"],
 };
-const colours = (type: StudyType) => { const [bg, fg, dbg, dfg] = TINT[type]; return { "--bg": bg, "--fg": fg, "--dbg": dbg, "--dfg": dfg } as React.CSSProperties; };
+const colours = (type: StudyType, plain?: boolean) => { const [bg, fg, dbg, dfg] = TINT[plain ? "other" : type]; return { "--bg": bg, "--fg": fg, "--dbg": dbg, "--dfg": dfg } as React.CSSProperties; };
 
 /** `x`, `y` is the middle of its round end. */
 const Drop = ({ x, s }: { x: number; s: number }) => <path d="M0-50C10-28 30-12 30 8A30 30 0 1 1-30 8C-30-12-10-28 0-50Z" transform={`translate(${x} 11) scale(${s})`} strokeWidth={1.5 / s} />;
@@ -27,6 +27,7 @@ const MARK: Record<StudyType, React.ReactNode> = {
   other: <Drop x={10} s={0.14} />,
 };
 
-export function StudyTag({ type, label }: { type: StudyType; label: string }) {
-  return <span className="inline-flex items-center gap-1.5 font-semibold text-ink"><svg viewBox="0 0 20 20" aria-hidden className="tint size-4.5 shrink-0 rounded-[0.3rem]" style={colours(type)}><g fill="none" stroke="currentColor" strokeWidth={1.5}>{MARK[type]}</g></svg>{label}</span>;
+/** `plain` draws the mark in grey. */
+export function StudyTag({ type, label, plain }: { type: StudyType; label: string; plain?: boolean }) {
+  return <span className="inline-flex items-center gap-1.5 font-semibold text-ink"><svg viewBox="0 0 20 20" aria-hidden className="tint size-4.5 shrink-0 rounded-[0.3rem]" style={colours(type, plain)}><g fill="none" stroke="currentColor" strokeWidth={1.5}>{MARK[type]}</g></svg>{label}</span>;
 }
