@@ -4,6 +4,7 @@ import { deleteSignIn } from "@/auth/session";
 import { db, type Db } from "@/db";
 import type { Result } from "@/lib/act";
 import { catalog } from "@/lib/catalog";
+import { fromThisSite, readBody } from "@/lib/origin";
 import * as social from "@/lib/social";
 import { TOPIC_BY_ID } from "@/lib/taxonomy";
 import { getViewer, type Viewer } from "@/lib/viewer";
@@ -40,15 +41,13 @@ const reply = (status: number, r: Result) => Response.json(r, { status, headers:
 export async function POST(req: Request, { params }: { params: Promise<{ action: string }> }) {
   const { action: name } = await params;
   if (!Object.hasOwn(ACTIONS, name)) return reply(404, { ok: false, error: "There is no such action." });
-  // A JSON body cannot be sent from another site without a CORS check, which this site never grants.
-  const from = req.headers.get("sec-fetch-site");
-  if ((from && from !== "same-origin") || !req.headers.get("content-type")?.startsWith("application/json")) return reply(403, { ok: false, error: "That request did not come from this site." });
+  if (!fromThisSite(req)) return reply(403, { ok: false, error: "That request did not come from this site." });
   if (!accountsOpen || !db) return reply(503, { ok: false, error: "Accounts are not open yet, so this is unavailable." });
   const me = await getViewer(true).catch((e) => { console.error("who is signed in could not be checked", e); return undefined; });
   if (me === undefined) return reply(503, { ok: false, error: "The sign-in service is not answering, so nothing was saved. Try again in a moment." });
   if (!me) return reply(401, { ok: false, error: "Sign in to do that.", signIn: true });
   try {
-    return reply(200, { ok: true, id: (await ACTIONS[name](db, me, await req.json().catch(() => null))) || undefined });
+    return reply(200, { ok: true, id: (await ACTIONS[name](db, me, await readBody(req))) || undefined });
   } catch (e) {
     if (e instanceof social.UserError) return reply(e.status, { ok: false, error: e.message });
     console.error(`${name} failed`, e);

@@ -2,10 +2,13 @@ import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { beforeAll, describe, expect, it } from "vitest";
 import { connect } from "../src/db";
+import { loads } from "../src/db/schema";
 import { memoryCatalog } from "../src/lib/catalog/memory";
 import { postgresCatalog } from "../src/lib/catalog/postgres";
 import type { Catalog } from "../src/lib/catalog/types";
+import { respell } from "../src/lib/find";
 import { loadCatalogue } from "../src/lib/load";
+import { activityOf } from "../src/lib/social";
 import { fixturePapers } from "./fixtures/papers";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -18,14 +21,14 @@ function contract(name: string, make: () => Promise<Catalog>) {
     const ids = async (q: Parameters<Catalog["list"]>[0]) => (await c.list(q)).items.map((p) => p.id);
 
     it("sorts by date and by citations", async () => {
-      expect(await ids({ sort: "new" })).toEqual(["9001", "9002", "9003", "9005", "9004"]);
+      expect(await ids({ sort: "new" })).toEqual(["9001", "9002", "9003", "9005", "9006", "9004"]);
       expect((await ids({ sort: "cited" })).slice(0, 3)).toEqual(["9004", "9002", "9001"]);
     });
     it("filters", async () => {
       expect(await ids({ sort: "new", topic: "skin" })).toEqual(["9003", "9005", "9004"]);
       expect(await ids({ sort: "new", study: "rct" })).toEqual(["9001"]);
       expect(await ids({ sort: "new", from: 2024 })).toEqual(["9001", "9002"]);
-      expect(await ids({ sort: "new", from: 2010, to: 2022 })).toEqual(["9005", "9004"]);
+      expect(await ids({ sort: "new", from: 2010, to: 2022 })).toEqual(["9005", "9006", "9004"]);
       expect(await ids({ sort: "new", openAccess: true })).toEqual(["9001"]);
       expect(await ids({ sort: "new", institution: "beta-hospital" })).toEqual(["9001", "9003", "9004"]);
       expect(await ids({ sort: "starred" })).toEqual([]);
@@ -33,30 +36,87 @@ function contract(name: string, make: () => Promise<Catalog>) {
       expect(await ids({ sort: "new", outcome: "no-difference" })).toEqual(["9002"]);
     });
     it("can leave out papers that only mention homeopathy, whatever they found", async () => {
-      expect(await ids({ sort: "new", about: true })).toEqual(["9001", "9005", "9004"]); // title, keyword, subject heading
-      expect(await ids({ sort: "cited", about: true })).toEqual(["9004", "9001", "9005"]);
-      expect(await c.stats()).toMatchObject({ papers: 3, mentions: 2, outcomes: {} });
-      expect(await c.stats(true)).toMatchObject({ papers: 5, mentions: 2, outcomes: { "no-difference": 1 } });
+      expect(await ids({ sort: "new", about: true })).toEqual(["9001", "9005", "9006", "9004"]); // title, keyword, subject heading
+      expect(await ids({ sort: "cited", about: true })).toEqual(["9004", "9001", "9005", "9006"]);
+      expect(await c.stats()).toMatchObject({ papers: 4, mentions: 2, topics: { skin: 2 } });
     });
     it("pages", async () => {
       const r = await c.list({ sort: "new", page: 2, pageSize: 2 });
-      expect([r.total, r.items.map((p) => p.id)]).toEqual([5, ["9003", "9005"]]);
+      expect([r.total, r.items.map((p) => p.id)]).toEqual([6, ["9003", "9005"]]);
     });
     it("searches titles, people and either spelling of homeopathy", async () => {
       expect(await ids({ sort: "relevance", q: "homeopathy asthma" })).toEqual(["9001"]);
-      expect(await ids({ sort: "relevance", q: "homoeopathy" })).toEqual(["9001"]);
+      expect((await ids({ sort: "relevance", q: "homoeopathy" })).slice(0, 2).sort()).toEqual(["9001", "9006"]);
       expect((await ids({ sort: "relevance", q: "muster" }))).toEqual(["9003"]);
       expect(await ids({ sort: "relevance", q: "nothingmatches" })).toEqual([]);
       for (const q of ["'", "a & | !", "((", "%", "\\", ":*"]) await expect(c.list({ sort: "relevance", q })).resolves.toBeDefined();
+    });
+    it("finds a paper while the last word is still being typed", async () => {
+      expect(await ids({ sort: "relevance", q: "homeopathy asth" })).toEqual(["9001"]);
+      expect(await ids({ sort: "relevance", q: "ecz" })).toEqual(["9004", "9003"]);
+      expect(await ids({ sort: "relevance", q: "czema" })).toEqual([]); // only from the start of a word
+    });
+    it("finds a paper by its numbers, whole or in part", async () => {
+      for (const q of ["PMC7001", "pmc7001", "PMCID: PMC7001", "10.9999/hx.9001", "https://doi.org/10.9999/hx.9001", "doi:10.9999/HX.9001", "10.9999/hx.90"]) expect((await ids({ sort: "relevance", q }))[0], q).toBe("9001");
+    });
+    it("finds an institution by its initials", async () => {
+      expect((await c.institutions({ q: "ccrh", limit: 5 })).items.map((i) => i.name)).toEqual(["Central Council for Research in Homoeopathy"]);
+      expect(await ids({ sort: "relevance", q: "CCRH" })).toEqual(["9006"]);
+    });
+    it("lists retracted papers and passing mentions lower, whatever a paper found", async () => {
+      expect(await ids({ sort: "relevance", q: "eczema" })).toEqual(["9004", "9003"]); // 9003 only mentions homeopathy
+      expect((await ids({ sort: "relevance", q: "dilution" })).at(-1)).toBe("9005"); // retracted
+    });
+    it("shows the part of the abstract that matched", async () => {
+      const [p] = (await c.list({ sort: "relevance", q: "invented 9003" })).items;
+      expect(p.blurb).toEqual({ label: "From the abstract", text: "Invented abstract number 9003." });
+      const [s] = (await c.list({ sort: "relevance", q: "number 9002" })).items; // its card shows an AI summary without these words
+      expect([s.blurb!.label, s.match]).toEqual(["AI summary", "Invented abstract number 9002."]);
+    });
+    it("counts what each filter would show in the current list", async () => {
+      const all = await c.facets({ sort: "new" });
+      expect(all.study).toEqual({ rct: 1, "case-report": 1, "systematic-review": 1, observational: 1, other: 2 });
+      expect([all.openAccess, all.mentions, all.outcome]).toEqual([1, 2, { "no-difference": 1 }]);
+      const skin = await c.facets({ sort: "new", topic: "skin", study: "case-report" });
+      expect(skin.study).toEqual({ "case-report": 1, "systematic-review": 1, other: 1 }); // the other study types stay on offer
+      expect(skin.topic.skin).toBe(1);
+      expect(skin.institution).toEqual([{ id: "beta-hospital", name: "Beta Hospital", n: 1 }]);
+      for (const q of [{ q: "eczema" }, { about: true }, { from: 2020 }, { author: "cy-muster" }] as const) {
+        const f = await c.facets({ sort: "relevance", ...q }), base = { sort: "relevance" as const, ...q };
+        for (const [k, n] of Object.entries(f.study)) expect((await c.list({ ...base, study: k as "rct" })).total, `${JSON.stringify(q)} ${k}`).toBe(n);
+        for (const [k, n] of Object.entries(f.topic)) expect((await c.list({ ...base, topic: k })).total, `${JSON.stringify(q)} ${k}`).toBe(n);
+        for (const i of f.institution) expect((await c.list({ ...base, institution: i.id })).total, `${JSON.stringify(q)} ${i.id}`).toBe(i.n);
+      }
+    });
+    it("lists people by papers, by recent papers and by name, in pages", async () => {
+      const names = async (o: Omit<Parameters<Catalog["authors"]>[0], "limit">) => (await c.authors({ limit: 3, ...o })).items.map((a) => a.name);
+      expect((await names({}))[0]).toBe("Ana Exemplo");
+      expect((await c.authors({ sort: "recent", limit: 1 })).items[0]).toMatchObject({ recentCount: 1 });
+      const byName = [...await names({ sort: "name" }), ...await names({ sort: "name", offset: 3 })];
+      expect(byName).toEqual([...byName].sort((a, b) => a.localeCompare(b)));
+      expect((await c.authors({ limit: 1 })).total).toBe(byName.length);
+      expect((await c.authors({ topic: "skin", limit: 9 })).items.map((a) => a.name).sort()).toEqual(["Ana Exemplo", "Cy Muster"]);
+      expect(await names({ q: "exem" })).toEqual(["Ana Exemplo", "Ana Exemplo"]);
+      expect(await names({ q: "xemplo" })).toEqual([]);
+    });
+    it("says who shares papers", async () => {
+      expect(await c.partners("author", "0000-0000-0000-0001", 5)).toEqual([{ id: "bo-sample-9001", name: "Bo Sample", shared: 1 }]);
+      expect(await c.partners("institution", "alpha-university", 5)).toEqual([{ id: "beta-hospital", name: "Beta Hospital", shared: 1 }]);
+    });
+    it("knows the words it holds, for spelling", async () => {
+      const known = await c.vocabulary();
+      expect(respell("homeopahty astma", known)).toBe("homeopathy asthma");
+      expect(respell("exemplo asthma", known)).toBeNull();
+      expect(respell("zzzzzzzz", known)).toBeNull();
     });
     it("joins one person's records only when the institution also matches", async () => {
       expect((await c.author("0000-0000-0000-0001"))?.paperCount).toBe(2); // 9001 and 9002, same university
       expect((await c.author("ana-exemplo-9004"))?.paperCount).toBe(1); // 9004, a different institution
     });
     it("finds people and places, treating % as text", async () => {
-      expect((await c.institutions({ q: "beta", limit: 5 })).map((i) => [i.name, i.country, i.paperCount])).toEqual([["Beta Hospital", "India", 3]]);
-      expect(await c.authors({ q: "%", limit: 5 })).toEqual([]);
-      expect((await c.authors({ institution: "beta-hospital", limit: 9 })).map((a) => a.name).sort()).toEqual(["Ana Exemplo", "Bo Sample", "Cy Muster"]);
+      expect((await c.institutions({ q: "beta", limit: 5 })).items.map((i) => [i.name, i.country, i.paperCount])).toEqual([["Beta Hospital", "India", 3]]);
+      expect(await c.authors({ q: "%", limit: 5 })).toEqual({ items: [], total: 0 });
+      expect((await c.authors({ institution: "beta-hospital", limit: 9 })).items.map((a) => a.name).sort()).toEqual(["Ana Exemplo", "Bo Sample", "Cy Muster"]);
     });
     it("relates papers by topic and author, never to themselves", async () => {
       const r = (await c.related((await c.get("9001"))!, 5)).map((p) => p.id);
@@ -65,9 +125,7 @@ function contract(name: string, make: () => Promise<Catalog>) {
     });
     it("counts", async () => {
       expect((await c.ids()).map((p) => p.id)).toEqual((await c.list({ sort: "new" })).items.map((p) => p.id));
-      const s = await c.stats(true);
-      expect(s).toMatchObject({ papers: 5, institutions: 2, newest: "2025-01-10" });
-      expect(s.topics.skin).toBe(3);
+      expect(await c.stats()).toMatchObject({ institutions: 3, newest: "2025-01-10" });
     });
     it("returns null for unknown ids", async () => {
       expect([await c.get("x"), await c.author("x"), await c.institution("x")]).toEqual([null, null, null]);
@@ -89,8 +147,9 @@ if (url) {
   });
   it("a second load adds nothing and keeps counts", async () => {
     await db.execute(sql`update papers set star_count = 7 where id = '9001'`);
-    expect(await loadCatalogue(db, fixturePapers)).toEqual({ added: 0, total: 5 });
-    expect((await postgresCatalog(db).get("9001"))?.stars).toBe(7);
+    expect(await loadCatalogue(db, fixturePapers)).toEqual({ added: 0, total: 6 });
+    expect((await activityOf(db, null, ["9001"])).get("9001")).toEqual({ stars: 7, comments: 0, starred: false });
+    expect((await db.select().from(loads)).length).toBe(2); // each load tells the site to drop what it kept
     await db.execute(sql`update papers set star_count = 0 where id = '9001'`);
   });
 } else it.skip("postgres (set TEST_DATABASE_URL to run)", () => {});

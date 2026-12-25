@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { localPath, signInPath } from "@/lib/format";
+import { siteOrigin } from "@/lib/origin";
 import { accountsOpen, devAuth } from "./config";
 import { auth, googleEnabled } from "./neon";
 
@@ -72,8 +73,7 @@ export async function askReset(_: FormState, form: FormData): Promise<FormState>
   if (!auth || !accountsOpen) return CLOSED;
   const address = email.safeParse(text(form, "email"));
   if (!address.success) return { error: BAD_EMAIL, email: text(form, "email") };
-  // A server action always carries the page's own origin, which Next has checked against the host.
-  const { error } = await auth.requestPasswordReset({ email: address.data, redirectTo: `${(await headers()).get("origin")}/reset-password` });
+  const { error } = await auth.requestPasswordReset({ email: address.data, redirectTo: `${siteOrigin((await headers()).get("origin"))}/reset-password` });
   // The same answer whether or not the address has an account.
   return error ? { email: address.data, error: explain(error, "We could not send the email. Try again.") } : { step: "sent", email: address.data };
 }
@@ -89,7 +89,7 @@ export async function setPassword(_: FormState, form: FormData): Promise<FormSta
 
 export async function signInWithGoogle(form: FormData) {
   if (!auth || !googleEnabled || !accountsOpen) redirect("/sign-in");
-  const origin = (await headers()).get("origin"), back = `${origin}${to(form)}`;
+  const origin = siteOrigin((await headers()).get("origin")), back = `${origin}${to(form)}`;
   const { data, error } = await auth.signIn.social({ provider: "google", callbackURL: back, errorCallbackURL: `${origin}/sign-in?done=google-failed` });
   redirect(error || !data.url ? "/sign-in?done=google-failed" : data.url);
 }

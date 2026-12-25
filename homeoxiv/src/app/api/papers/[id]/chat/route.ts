@@ -5,6 +5,7 @@ import { catalog } from "@/lib/catalog";
 import { CHAT_DAILY_LIMIT, chatEnabled } from "@/lib/env";
 import { param } from "@/lib/format";
 import { hasFullText, openArticle } from "@/lib/ingest/pmc-oa";
+import { fromThisSite, readBody } from "@/lib/origin";
 import { takeChatTurn } from "@/lib/social";
 import { getViewer } from "@/lib/viewer";
 
@@ -22,10 +23,11 @@ async function fullText(pmcid: string | null): Promise<string | null> {
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   if (!chatEnabled || !db) return say(404, "Questions are switched off on this site.");
+  if (!fromThisSite(req)) return say(403, "That request did not come from this site.");
   const me = await getViewer(true).catch(() => undefined);
   if (me === undefined) return say(503, "The sign-in service is not answering. Try again in a moment.");
   if (!me) return say(401, "Sign in to ask a question.");
-  const input = AskInput.safeParse(await req.json().catch(() => null));
+  const input = AskInput.safeParse(await readBody(req));
   if (!input.success) return say(400, "Questions can be up to 1,000 characters.");
   const p = await catalog.get(param((await params).id));
   if (!p) return say(404, "That paper is not in the catalogue.");

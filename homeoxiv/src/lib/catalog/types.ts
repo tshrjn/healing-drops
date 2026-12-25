@@ -1,7 +1,9 @@
+import type { Card } from "../card";
 import type { AuthorEntry, InstitutionEntry } from "../people";
 import type { Outcome } from "../taxonomy";
 import type { Paper, StudyType } from "../types";
 
+export type { Card };
 export const PAGE_SIZE = 20;
 export type Sort = "new" | "trending" | "starred" | "cited" | "relevance";
 export type Follows = { author: string[]; institution: string[]; topic: string[] };
@@ -14,31 +16,42 @@ export type ListQuery = {
   /** Leaves out papers that only mention homeopathy. */
   about?: boolean;
 };
-export type Listed = Paper & { stars: number; comments: number };
+/** For each filter, how many papers of the current list each choice would show. The filter's own setting is left out, so the other choices keep their counts. */
+export type Facets = { study: Record<string, number>; outcome: Record<string, number>; topic: Record<string, number>; institution: { id: string; name: string; n: number }[]; openAccess: number; mentions: number };
 export type Stats = {
-  /** Papers counted here, and how many papers in the whole catalogue only mention homeopathy. */
+  /** Papers about homeopathy, and papers that only mention it. */
   papers: number; mentions: number; authors: number; institutions: number; newest: string | null;
-  topics: Record<string, number>; studyTypes: Record<string, number>; outcomes: Record<string, number>;
+  /** Papers about homeopathy under each topic. */
+  topics: Record<string, number>;
 };
+export type PeopleQuery = { q?: string; ids?: string[]; institution?: string; topic?: string; /** Most papers (the default), most papers in the last two years, or by name. */ sort?: "papers" | "recent" | "name"; limit: number; offset?: number };
+export type PlaceQuery = { q?: string; ids?: string[]; limit: number; offset?: number };
 
 export interface Catalog {
-  list(q: ListQuery): Promise<{ items: Listed[]; total: number }>;
-  get(id: string): Promise<Listed | null>;
-  many(ids: string[]): Promise<Listed[]>;
-  related(p: Paper, n: number): Promise<Listed[]>;
+  list(q: ListQuery): Promise<{ items: Card[]; total: number }>;
+  facets(q: ListQuery): Promise<Facets>;
+  get(id: string): Promise<Paper | null>;
+  /** In the order asked for. Unknown ids are left out. */
+  cards(ids: string[]): Promise<Card[]>;
+  related(p: Paper, n: number): Promise<Card[]>;
   /** Also finds an author by an id their page used to have. */
   author(id: string): Promise<AuthorEntry | null>;
   institution(id: string): Promise<InstitutionEntry | null>;
-  authors(o: { q?: string; ids?: string[]; institution?: string; limit: number }): Promise<AuthorEntry[]>;
-  institutions(o: { q?: string; ids?: string[]; limit: number }): Promise<InstitutionEntry[]>;
-  /** Paper, topic, study type and outcome counts cover papers about homeopathy, or every paper when `all` is set. */
-  stats(all?: boolean): Promise<Stats>;
+  authors(o: PeopleQuery): Promise<{ items: AuthorEntry[]; total: number }>;
+  institutions(o: PlaceQuery): Promise<{ items: InstitutionEntry[]; total: number }>;
+  /** Who, or which institutions, share the most papers with this one. */
+  partners(kind: "author" | "institution", id: string, limit: number): Promise<{ id: string; name: string; shared: number }[]>;
+  stats(): Promise<Stats>;
+  /** Every word of titles and names with its count, for "Did you mean". */
+  vocabulary(): Promise<[string, number][]>;
   /** Every paper's address, newest first, for the sitemap. */
   ids(): Promise<{ id: string; publishedAt: string }[]>;
 }
 
 /**
  * Trending is reader activity only: stars and comments from the last 30 days, fading with a 7-day decay. Each reader counts
- * once per paper. It says nothing about quality, and study results never affect it.
+ * once per paper, and not until their account is a day old. It says nothing about quality, and study results never affect it.
  */
-export const TRENDING = { windowDays: 30, decayDays: 7 };
+export const TRENDING = { windowDays: 30, decayDays: 7, accountHours: 24 };
+/** In a search, a retracted paper or one that only mentions homeopathy counts for this much of its match. What a study found never matters. */
+export const LOWERED = 0.15;

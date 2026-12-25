@@ -1,4 +1,4 @@
-import type { Listed } from "@/lib/catalog";
+import type { Card } from "@/lib/catalog";
 import type { StudyType } from "@/lib/types";
 
 /** Colours come from the Healing Drops palette. */
@@ -33,11 +33,11 @@ function Motif({ type, seed }: { type: StudyType; seed: string }) {
   }
 }
 
-export function Cover({ paper, className = "" }: { paper: Pick<Listed, "id" | "studyType" | "figure">; className?: string }) {
+export function Cover({ paper, className = "" }: { paper: Pick<Card, "id" | "studyType" | "figure">; className?: string }) {
   if (paper.figure) {
     // Plain <img>: the files are already small and sit on a public CDN-backed bucket.
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={paper.figure.url} alt="" loading="lazy" decoding="async" className={`rounded-md border border-rule bg-white object-cover ${className}`} />;
+    return <img src={paper.figure} alt="" loading="lazy" decoding="async" className={`rounded-md border border-rule bg-white object-cover ${className}`} />;
   }
   const [bg, fg] = TINT[paper.studyType];
   return (

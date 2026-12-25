@@ -1,8 +1,10 @@
 import { eq, sql } from "drizzle-orm";
 import type { Db } from "../db";
-import { authorAliases, authors, institutions, papers } from "../db/schema";
+import { authorAliases, authors, institutions, loads, papers } from "../db/schema";
+import { cardOf } from "./card";
+import { acronym } from "./find";
 import { institution } from "./institutions";
-import { directory, nameSearch, renamedAuthors, resolveAuthors, searchable } from "./people";
+import { directory, idsOf, nameSearch, placeSearch, renamedAuthors, resolveAuthors, searchable } from "./people";
 import { resultOf, TOPIC_BY_ID } from "./taxonomy";
 import type { Paper } from "./types";
 
@@ -18,14 +20,14 @@ export async function loadCatalogue(db: Db, input: Paper[]): Promise<{ added: nu
       await tx.insert(papers).values(part.map((p) => {
         const w = (text: string, weight: string) => sql`setweight(to_tsvector('english', ${searchable(text)}), ${sql.raw(`'${weight}'`)})`;
         return {
-          id: p.id, data: p, publishedAt: p.publishedAt, studyType: p.studyType, aboutHomeopathy: p.aboutHomeopathy, topics: p.topics,
+          id: p.id, data: p, card: cardOf(p), ids: idsOf(p), isRetracted: p.isRetracted, publishedAt: p.publishedAt, studyType: p.studyType, aboutHomeopathy: p.aboutHomeopathy, topics: p.topics,
           authorIds: p.authors.map((a) => a.id), institutionIds: p.institutions.map((i) => i.id),
           citedBy: p.citedBy, isOpenAccess: p.isOpenAccess, reportedResult: resultOf(p),
-          search: sql`${w(p.title, "A")} || ${w([...p.authors.map((a) => a.name), ...p.topics.map((t) => TOPIC_BY_ID.get(t)?.name ?? "")].join(" "), "B")} || ${w([p.journal, ...p.institutions.map((i) => i.name), p.doi ?? "", p.id].join(" "), "C")} || ${w([p.summary?.tldr ?? "", ...p.abstract.map((s) => s.text)].join(" "), "D")}`,
+          search: sql`${w(p.title, "A")} || ${w([...p.authors.map((a) => a.name), ...p.topics.map((t) => TOPIC_BY_ID.get(t)?.name ?? "")].join(" "), "B")} || ${w([p.journal, ...p.institutions.map((i) => `${i.name} ${acronym(i.name)}`), p.doi ?? "", p.id].join(" "), "C")} || ${w([p.summary?.tldr ?? "", ...p.abstract.map((s) => s.text)].join(" "), "D")}`,
         };
       })).onConflictDoUpdate({
         target: papers.id,
-        set: Object.fromEntries((["data", "publishedAt", "studyType", "aboutHomeopathy", "topics", "authorIds", "institutionIds", "citedBy", "isOpenAccess", "reportedResult", "search"] as const).map((k) => [k, sql.raw(`excluded."${papers[k].name}"`)])),
+        set: Object.fromEntries((["data", "card", "ids", "isRetracted", "publishedAt", "studyType", "aboutHomeopathy", "topics", "authorIds", "institutionIds", "citedBy", "isOpenAccess", "reportedResult", "search"] as const).map((k) => [k, sql.raw(`excluded."${papers[k].name}"`)])),
       });
     }
 
@@ -35,7 +37,7 @@ export async function loadCatalogue(db: Db, input: Paper[]): Promise<{ added: nu
     await tx.delete(authors);
     await tx.delete(institutions);
     for (const part of chunks([...a.values()], 1000)) await tx.insert(authors).values(part.map((e) => ({ ...e, search: nameSearch(e.name) })));
-    for (const part of chunks([...i.values()], 1000)) await tx.insert(institutions).values(part.map((e) => ({ ...e, search: searchable(`${e.name} ${e.country ?? ""}`) })));
+    for (const part of chunks([...i.values()], 1000)) await tx.insert(institutions).values(part.map((e) => ({ ...e, search: placeSearch(e) })));
 
     // Links and follows made under an author's old id carry over to the new one.
     for (const [old, now] of moved) {
@@ -61,6 +63,7 @@ export async function loadCatalogue(db: Db, input: Paper[]): Promise<{ added: nu
         join follows f on (f.kind = 'author' and f.target_id = any(p.author_ids)) or (f.kind = 'institution' and f.target_id = any(p.institution_ids))
         where p.id in ${added} and p.published_at > current_date - 90`);
     }
+    await tx.insert(loads).values({}); // tells the site that what it has cached is out of date
     return { added: added.length, total: list.length };
   });
 }

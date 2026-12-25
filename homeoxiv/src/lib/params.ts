@@ -1,4 +1,4 @@
-import type { ListQuery, Sort } from "./catalog/types";
+import type { Follows, ListQuery, PeopleQuery, Sort } from "./catalog/types";
 import { OUTCOMES, STUDY_TYPES, TOPIC_BY_ID, type Outcome } from "./taxonomy";
 import type { Thread } from "./social";
 import type { StudyType } from "./types";
@@ -49,7 +49,23 @@ export const narrows = (f: FeedState, scope?: Partial<ListQuery>) => (f.sort ===
 export const toQuery = (f: FeedState): ListQuery => ({
   sort: f.sort === "following" ? "new" : f.sort, page: f.page, q: f.q, topic: f.topic, study: f.study, outcome: f.outcome, institution: f.institution, openAccess: f.oa || undefined, from: f.from, to: f.to,
 });
+/** Everything a list shows, from the address bar, the page it is on and who the reader follows. */
+export const listQuery = (f: FeedState, scope?: Partial<ListQuery>, follows?: Follows): ListQuery => ({ ...toQuery(f), ...scope, follows, about: (narrows(f, scope) && !f.mentions) || undefined });
 export const NO_FILTERS = { topic: undefined, study: undefined, outcome: undefined, institution: undefined, from: undefined, to: undefined, oa: false, mentions: false } satisfies Partial<FeedState>;
+
+export type PeopleState = { q?: string; topic?: string; sort: NonNullable<PeopleQuery["sort"]>; page: number };
+export function readPeople(s: Search): PeopleState {
+  const { q, topic, page } = readFeed(s, "new"), sort = one(s.sort);
+  return { q, topic, page, sort: sort === "recent" || sort === "name" ? sort : "papers" };
+}
+export function peopleHref(state: PeopleState, change: Partial<PeopleState>): string {
+  const n = { ...state, page: 1, ...change }, p = new URLSearchParams();
+  if (n.q) p.set("q", n.q);
+  if (n.topic) p.set("topic", n.topic);
+  if (n.sort !== "papers") p.set("sort", n.sort);
+  if (n.page > 1) p.set("page", String(n.page));
+  return p.size ? `/people?${p}` : "/people";
+}
 
 /** Which part of a long discussion to show: a page, or the page that holds one comment. */
 export function threadAt(q: { thread?: string | string[]; comment?: string | string[] } = {}) {

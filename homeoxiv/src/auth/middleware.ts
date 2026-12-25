@@ -7,7 +7,7 @@ import { neon } from "./neon";
  * Someone who is signed out costs no call to the provider.
  */
 export async function authMiddleware(request: NextRequest) {
-  if (!neon) return NextResponse.next();
+  if (!neon) return NextResponse.next({ request: { headers: request.headers } });
   const r = await processAuthMiddleware({ request, pathname: "/", skipRoutes: ["/"], loginUrl: "/sign-in", baseUrl: neon.baseUrl, cookieSecret: neon.cookieSecret });
   const set = r.cookies ?? [];
   // The page being rendered must see the renewed copy too, or it would ask the provider a second time.

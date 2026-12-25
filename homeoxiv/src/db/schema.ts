@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, customType, date, index, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import type { Card } from "../lib/card";
 import type { Paper } from "../lib/types";
 
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
@@ -9,6 +10,10 @@ const at = (name: string) => timestamp(name, { withTimezone: true });
 export const papers = pgTable("papers", {
   id: text().primaryKey(),
   data: jsonb().$type<Paper>().notNull(),
+  /** The parts a list shows. Null until the first load after this column was added. */
+  card: jsonb().$type<Card>(),
+  /** PubMed, PMC and DOI numbers in lower case, with spaces around each. */
+  ids: text().notNull().default(""),
   publishedAt: date("published_at").notNull(),
   studyType: text("study_type").notNull(),
   aboutHomeopathy: boolean("about_homeopathy").notNull().default(true),
@@ -17,6 +22,7 @@ export const papers = pgTable("papers", {
   institutionIds: text("institution_ids").array().notNull(),
   citedBy: integer("cited_by").notNull().default(0),
   isOpenAccess: boolean("is_open_access").notNull().default(false),
+  isRetracted: boolean("is_retracted").notNull().default(false),
   /** From the AI summary. Null when there is no summary, or the paper made no comparison. */
   reportedResult: text("reported_result"),
   starCount: integer("star_count").notNull().default(0),
@@ -37,6 +43,8 @@ export const papers = pgTable("papers", {
 export const authors = pgTable("authors", {
   id: text().primaryKey(), name: text().notNull(), orcid: text(),
   institutionIds: text("institution_ids").array().notNull(), paperCount: integer("paper_count").notNull(), search: text().notNull(),
+  /** Papers in the two years before the newest one in the catalogue, and the topics written about most. */
+  recentCount: integer("recent_count").notNull().default(0), topics: text().array().notNull().default(sql`'{}'::text[]`),
 }, (t) => [index("authors_count_idx").on(t.paperCount.desc())]);
 
 /** Ids an author page used to have. An id changes when an ORCID is added or two records turn out to be one person. */
@@ -46,6 +54,9 @@ export const institutions = pgTable("institutions", {
   id: text().primaryKey(), name: text().notNull(), country: text(),
   paperCount: integer("paper_count").notNull(), search: text().notNull(),
 }, (t) => [index("institutions_count_idx").on(t.paperCount.desc())]);
+
+/** One row for each load. Pages keep what they read until this changes. */
+export const loads = pgTable("catalogue_loads", { id: integer().primaryKey().generatedAlwaysAsIdentity(), at: at("at").notNull().defaultNow() });
 
 export const users = pgTable("users", {
   id: text().primaryKey(), handle: text().notNull().unique(), name: text().notNull(), imageUrl: text("image_url"),
@@ -85,6 +96,10 @@ export const notifications = pgTable("notifications", {
   paperId: paperId(), commentId: uuid("comment_id").references(() => comments.id, { onDelete: "cascade" }),
   createdAt: at("created_at").notNull().defaultNow(), readAt: at("read_at"),
 }, (t) => [index("notifications_user_idx").on(t.userId, t.createdAt.desc())]);
+
+/** How often a reader did something on one day, so that nobody can flood the site. */
+export const actionUsage = pgTable("action_usage", { userId: userId(), action: text().notNull(), day: date().notNull(), count: integer().notNull().default(0) },
+  (t) => [primaryKey({ columns: [t.userId, t.action, t.day] })]);
 
 export const chatUsage = pgTable("chat_usage", { userId: userId(), day: date().notNull(), count: integer().notNull().default(0) },
   (t) => [primaryKey({ columns: [t.userId, t.day] })]);

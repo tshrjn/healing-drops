@@ -57,7 +57,7 @@ describe("page markup", () => {
     ["a paper with 13 authors", async () => (await import("../src/app/paper/[id]/page")).default(params("9100")), /and 3 more/],
     ["a retracted paper", async () => (await import("../src/app/paper/[id]/page")).default(params("9101")), /This paper has been retracted/],
     ["a paper with little known about it", async () => (await import("../src/app/paper/[id]/page")).default(params("9005")), /warts/],
-    ["the feed", async () => (await import("../src/app/page")).default(search({ mentions: "1" })), /Fixture Person 0/],
+    ["the feed", async () => (await import("../src/app/(home)/page")).default(search({ mentions: "1" })), /Fixture Person 0/],
     ["search", async () => (await import("../src/app/search/page")).default(search({ q: "fixture" })), /Fixture Place/],
     ["an author", async () => (await import("../src/app/author/[id]/page")).default({ ...params("0000-0000-0000-0001"), ...search() }), /Ana Exemplo/],
     ["an institution", async () => (await import("../src/app/institution/[id]/page")).default({ ...params("beta-hospital"), ...search() }), /Beta Hospital/],
@@ -96,7 +96,7 @@ describe("page markup", () => {
   });
 
   it("labels AI text, and repeats nothing from a retracted paper but its record", async () => {
-    const feed = await html(await (await import("../src/app/page")).default(search({ mentions: "1" })));
+    const feed = await html(await (await import("../src/app/(home)/page")).default(search({ mentions: "1" })));
     expect(feed).toMatch(/>AI summary<\/span>FIXTURE/);
     expect(feed).toMatch(/>From the abstract<\/span>Invented abstract/);
     const card = feed.split("<article").find((a) => a.includes("Withdrawn fixture"))!;
@@ -106,7 +106,7 @@ describe("page markup", () => {
   });
 
   it("says who publishes the site and that it is not medical advice, on every page that lists results", async () => {
-    for (const page of [(await import("../src/app/page")).default(search()), (await import("../src/app/search/page")).default(search({ q: "fixture" })), (await import("../src/app/topic/[id]/page")).default({ ...params("skin"), ...search() })])
+    for (const page of [(await import("../src/app/(home)/page")).default(search()), (await import("../src/app/search/page")).default(search({ q: "fixture" })), (await import("../src/app/topic/[id]/page")).default({ ...params("skin"), ...search() })])
       expect(await html(await page)).toMatch(/Not medical advice\.<\/strong> This site is published by Dr Sheetal Jain(&#x27;|')s homeopathy clinic\./);
   });
 

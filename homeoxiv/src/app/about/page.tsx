@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "How this site works", description: `
 const Part = ({ id, title, children }: { id: string; title: string; children: React.ReactNode }) => <section aria-labelledby={id} className="border-t border-rule py-6"><h2 id={id} className="font-display text-2xl font-semibold">{title}</h2><div className="mt-2 space-y-3 font-read text-[1.0625rem] leading-relaxed">{children}</div></section>;
 
 export default async function About() {
-  const stats = await catalog.stats(true);
+  const stats = await catalog.stats();
   return <div className="max-w-[68ch]">
     <PageHead title="How this site works"><p>{BRAND.name} collects published research on homeopathy so that it can be found, read and discussed in one place. It is part of {BRAND.parent}, the website of Dr Sheetal Jain, a homeopathic doctor. You should know that when you judge what is here.</p></PageHead>
     <Part id="papers" title="Which papers are here">

@@ -18,6 +18,8 @@ describe.skipIf(!base)("community (postgres)", () => {
   url.pathname = `/${name}`;
   const db = connect(url.toString());
   const cat = postgresCatalog(db);
+  const counts = async (id: string) => (await s.activityOf(db, null, [id])).get(id)!;
+  const starsOf = async (id: string) => (await counts(id)).stars, commentsOn = async (id: string) => (await counts(id)).comments;
   const user = (id: string, name: string | null = id) => s.ensureUser(db, id, async () => ({ name, imageUrl: null }));
 
   beforeAll(async () => {
@@ -40,12 +42,12 @@ describe.skipIf(!base)("community (postgres)", () => {
   it("counts one star per person and lists it in their library", async () => {
     for (const id of ["9002", "9002", "9003"]) await s.setStar(db, "ana", id, true);
     await s.setStar(db, "bo", "9002", true);
-    expect((await cat.get("9002"))!.stars).toBe(2);
+    expect(await starsOf("9002")).toBe(2);
     expect((await cat.list({ sort: "starred" })).items.map((p) => p.id)).toEqual(["9002", "9003"]);
     expect(await s.library(db, "ana", 1, 10)).toEqual({ ids: ["9003", "9002"], total: 2 });
-    expect([...(await s.starredAmong(db, "bo", ["9002", "9003"]))]).toEqual(["9002"]);
+    expect(Object.fromEntries(await s.activityOf(db, "bo", ["9002", "9003"]))).toEqual({ 9002: { stars: 2, comments: 0, starred: true }, 9003: { stars: 1, comments: 0, starred: false } });
     await s.setStar(db, "bo", "9002", false);
-    expect((await cat.get("9002"))!.stars).toBe(1);
+    expect(await starsOf("9002")).toBe(1);
     await expect(s.setStar(db, "ana", "nope", true)).rejects.toThrow(s.UserError);
   });
 
@@ -54,30 +56,58 @@ describe.skipIf(!base)("community (postgres)", () => {
     for (const u of crowd) await user(u);
     for (let round = 0; round < 3; round++) {
       await Promise.all(crowd.map((u) => s.setStar(db, u, "9005", true)));
-      expect((await cat.get("9005"))!.stars).toBe(crowd.length);
+      expect(await starsOf("9005")).toBe(crowd.length);
       await Promise.all(crowd.map((u) => s.setStar(db, u, "9005", false)));
-      expect((await cat.get("9005"))!.stars).toBe(0);
+      expect(await starsOf("9005")).toBe(0);
     }
     const ids = await Promise.all(crowd.map((u) => s.addComment(db, u, { paperId: "9005", body: u })));
-    expect((await cat.get("9005"))!.comments).toBe(crowd.length);
+    expect(await commentsOn("9005")).toBe(crowd.length);
     await Promise.all(crowd.slice(1).map((u) => s.setCommentVote(db, u, ids[0], true)));
     expect((await s.thread(db, "9005", null)).items.find((c) => c.id === ids[0])!.votes).toBe(crowd.length - 1);
     await Promise.all(ids.map((id) => s.hideComment(db, id, true)));
-    expect((await cat.get("9005"))!.comments).toBe(0);
+    expect(await commentsOn("9005")).toBe(0);
     await Promise.all(ids.map((id) => s.hideComment(db, id, false)));
-    expect((await cat.get("9005"))!.comments).toBe(crowd.length);
+    expect(await commentsOn("9005")).toBe(crowd.length);
     await Promise.all(ids.map((id, i) => s.deleteComment(db, crowd[i], id)));
-    expect((await cat.get("9005"))!.comments).toBe(0);
+    expect(await commentsOn("9005")).toBe(0);
     for (const u of crowd) await s.eraseUser(db, u);
   });
 
   it("ranks trending by distinct recent readers", async () => {
+    expect((await cat.list({ sort: "trending" })).total).toBe(0); // every account here is minutes old
+    await db.execute(sql`update users set created_at = now() - interval '2 days'`);
     await db.execute(sql`update stars set created_at = now() - interval '40 days' where paper_id = '9003'`);
     expect((await cat.list({ sort: "trending" })).items.map((p) => p.id)).toEqual(["9002"]);
     for (const b of ["a", "b", "c"]) await s.addComment(db, "cy", { paperId: "9005", body: b }); // one reader, three times
     await s.setStar(db, "bo", "9004", true);
     await s.setStar(db, "cy", "9004", true);
     expect((await cat.list({ sort: "trending" })).items[0].id).toBe("9004");
+    for (const u of ["new1", "new2", "new3"]) { await user(u); await s.setStar(db, u, "9002", true); }
+    expect((await cat.list({ sort: "trending" })).items[0].id).toBe("9004"); // new accounts do not count for a day
+    for (const u of ["new1", "new2", "new3"]) await s.eraseUser(db, u);
+    await db.execute(sql`delete from comments`);
+    await db.execute(sql`update papers set comment_count = 0`);
+  });
+
+  it("stops one account from flooding the site", async () => {
+    await user("busy");
+    const used = (action: string, n: number) => db.execute(sql`insert into action_usage values ('busy', ${action}, current_date, ${n}) on conflict (user_id, action, day) do update set count = ${n}`);
+    await used("star", s.DAILY.star - 1);
+    const tries = await Promise.allSettled(["9002", "9003", "9004", "9005"].map((id) => s.setStar(db, "busy", id, true)));
+    expect(tries.filter((t) => t.status === "fulfilled").length).toBe(1);
+    expect((tries.find((t) => t.status === "rejected") as PromiseRejectedResult).reason).toMatchObject({ status: 429 });
+    for (const id of ["9002", "9003", "9004", "9005"]) await s.setStar(db, "busy", id, false); // taking a star back is always allowed
+    await used("follow", s.DAILY.follow);
+    await expect(s.setFollow(db, "busy", "topic", "skin", true)).rejects.toMatchObject({ status: 429 });
+    await s.setFollow(db, "busy", "topic", "skin", false);
+    await used("comment", s.DAILY.comment);
+    await expect(s.addComment(db, "busy", { paperId: "9004", body: "one more" })).rejects.toMatchObject({ status: 429 });
+    const id = await s.addComment(db, "ana", { paperId: "9004", body: "x" });
+    await used("report", s.DAILY.report);
+    await expect(s.reportComment(db, "busy", id, "spam")).rejects.toMatchObject({ status: 429 });
+    await db.execute(sql`update action_usage set day = current_date - 1`);
+    await s.reportComment(db, "busy", id, "spam");
+    await s.eraseUser(db, "busy");
     await db.execute(sql`delete from comments`);
     await db.execute(sql`update papers set comment_count = 0`);
   });
@@ -86,7 +116,7 @@ describe.skipIf(!base)("community (postgres)", () => {
     const top = await s.addComment(db, "ana", { paperId: "9003", body: " Hello ", anchor: "abstract", quote: "Invented abstract number 9003", page: 2 });
     const reply = await s.addComment(db, "bo", { paperId: "9003", parentId: top, body: "Hi" });
     await s.addComment(db, "ana", { paperId: "9003", parentId: top, body: "Note to self" });
-    expect((await cat.get("9003"))!.comments).toBe(3);
+    expect(await commentsOn("9003")).toBe(3);
     expect(await s.unreadCount(db, "ana")).toBe(1);
     expect((await s.inbox(db, "ana"))[0]).toMatchObject({ kind: "reply", actor: "bo", commentId: reply });
     const t = (await s.thread(db, "9003", "ana")).items;
@@ -107,7 +137,7 @@ describe.skipIf(!base)("community (postgres)", () => {
     await expect(s.deleteComment(db, "ana", t[0].id)).rejects.toMatchObject({ status: 404 });
     expect((await s.thread(db, "9003", "ana")).items[0]).toMatchObject({ removed: "deleted", body: "", quote: null, author: null }); // kept, because it has replies
     expect((await db.execute(sql`select body from comments where id = ${t[0].id}`)).rows[0].body).toBe("");
-    expect((await cat.get("9003"))!.comments).toBe(2);
+    expect(await commentsOn("9003")).toBe(2);
   });
 
   it("hides a comment everywhere, and can show it again", async () => {
@@ -116,7 +146,7 @@ describe.skipIf(!base)("community (postgres)", () => {
     await s.hideComment(db, id, true);
     expect(JSON.stringify([await s.thread(db, "9002", "ana"), await s.publicProfile(db, "ana"), await s.inbox(db, "bo")])).not.toContain("Rude words");
     expect((await s.thread(db, "9002", null)).items[0].removed).toBe("hidden");
-    expect((await cat.get("9002"))!.comments).toBe(1);
+    expect(await commentsOn("9002")).toBe(1);
     await expect(s.editComment(db, "ana", id, "Still rude")).rejects.toThrow(s.UserError);
     expect((await s.hiddenComments(db)).map((c) => c.body)).toEqual(["Rude words"]);
     await s.hideComment(db, id, false);
@@ -219,7 +249,7 @@ describe.skipIf(!base)("community (postgres)", () => {
   it("erases an account and corrects the counts", async () => {
     await s.setCommentVote(db, "ana", (await s.thread(db, "9004", null)).items[0].id, true);
     await s.eraseUser(db, "ana");
-    expect((await cat.get("9002"))!.stars).toBe(0);
+    expect(await starsOf("9002")).toBe(0);
     expect((await s.thread(db, "9004", null)).items[0].votes).toBe(1);
     expect((await db.execute(sql`select count(*)::int n from comments where user_id = 'ana'`)).rows[0].n).toBe(0);
     expect(await s.publicProfile(db, "ana")).toBeNull();

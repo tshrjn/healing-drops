@@ -64,8 +64,8 @@ describe("different spellings of one name", () => {
     const all = [...directory(resolveAuthors([paper("1", 2020, ["Corina Güthlin", null, "Alpha University"]), paper("2", 2021, ["C Guethlin", null, "Beta University"]), paper("3", 2022, ["Carl Güthlin", null, "Gamma University"])])).authors.values()];
     expect(maybeSame(all[0], all).map((a) => a.name)).toEqual(["C Guethlin"]);
     expect(maybeSame(all[1], all).map((a) => a.name)).toEqual(["Corina Güthlin", "Carl Güthlin"]);
-    expect(nameSearch("Corina Güthlin")).toBe("corina guthlin");
-    expect(nameSearch("C Guethlin")).toBe("c guethlin c guthlin");
+    expect(nameSearch("Corina Güthlin")).toBe(" corina guthlin"); // each word starts after a space
+    expect(nameSearch("C Guethlin")).toBe(" c guethlin c guthlin");
   });
 });
 

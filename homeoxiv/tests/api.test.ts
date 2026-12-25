@@ -9,6 +9,8 @@ const base = process.env.TEST_DATABASE_URL;
 const session = vi.hoisted(() => ({ id: null as string | null }));
 vi.mock("../src/auth/session", () => ({ sessionUser: async () => (session.id ? { id: session.id, profile: async () => ({ name: session.id === "evil" ? "<img src=x onerror=alert(1)>" : session.id, imageUrl: null }) } : null) }));
 
+vi.mock("next/cache", () => ({ unstable_cache: (run: unknown) => run })); // only works inside Next
+
 const send = async (post: (r: Request, c: { params: Promise<{ action: string }> }) => Promise<Response>, action: string, body: unknown, headers: Record<string, string> = {}) => {
   const r = await post(new Request(`http://x/api/social/${action}`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) }), { params: Promise.resolve({ action }) });
   return { status: r.status, ...((await r.json()) as { ok: boolean; id?: string; error?: string }) };
@@ -65,6 +67,15 @@ describe.skipIf(!base)("write endpoints", () => {
     expect((await call("delete-comment", { id: "' or 1=1" })).status).toBe(400);
     expect((await call("constructor", {})).status).toBe(404);
     expect((await call("star", null)).status).toBe(400);
+  });
+  it("keeps text that holds a null byte, without the byte", async () => {
+    session.id = "bo";
+    const r = await call("comment", { paperId: "9001", body: "a\u0000b" });
+    expect(r.status).toBe(200);
+    expect((await db.execute(sql`select body from comments where id = ${r.id}`)).rows[0].body).toBe("ab");
+    expect((await call("star", { id: "9001\u0000x", on: true })).status).toBe(404);
+    await db.execute(sql`delete from comments`);
+    await db.execute(sql`update papers set comment_count = 0`);
   });
   it("refuses requests from other sites", async () => {
     session.id = "bo";

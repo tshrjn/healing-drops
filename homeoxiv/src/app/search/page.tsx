@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import Link from "@/components/link";
 import { Feed, Filters } from "@/components/feed";
+import { Marked } from "@/components/marked";
 import { PageHead, Publisher } from "@/components/page-head";
 import { catalog } from "@/lib/catalog";
-import { authorHref, institutionHref, plural } from "@/lib/format";
+import { respell, terms, type Term } from "@/lib/find";
+import { authorHref, institutionHref, num, plural } from "@/lib/format";
 import { readFeed, type Search } from "@/lib/params";
+import { topicsFor } from "@/lib/suggest";
 import { TOPICS } from "@/lib/taxonomy";
 
 type Props = { searchParams: Promise<Search> };
@@ -13,22 +16,31 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   return { title: q ? `Search: ${q}` : "Search", robots: { index: false } };
 }
 
-const Group = ({ title, items }: { title: string; items: { id: string; href: string; name: string; n: number }[] }) => items.length > 0 && (
-  <section><h2 className="rail-title">{title}</h2><ul className="flex flex-wrap gap-2">{items.map((i) => <li key={i.id}><Link href={i.href} className="btn">{i.name}<span className="font-normal text-muted tabular-nums">{i.n}<span className="sr-only"> papers</span></span></Link></li>)}</ul></section>
+const Group = ({ title, items, terms: mark, more }: { title: string; items: { id: string; href: string; name: string; n?: number }[]; terms: Term[]; more?: { href: string; label: string } }) => items.length > 0 && (
+  <section><h2 className="rail-title">{title}</h2><ul className="flex flex-wrap items-center gap-2">{items.map((i) => <li key={i.id}><Link href={i.href} className="btn"><span><Marked text={i.name} terms={mark} /></span>{i.n !== undefined && <span className="font-normal text-muted tabular-nums">{num(i.n)}<span className="sr-only"> papers</span></span>}</Link></li>)}{more && <li><Link className="link px-2 text-sm" href={more.href}>{more.label}</Link></li>}</ul></section>
 );
 const Topics = () => <ul className="mt-3 flex flex-wrap justify-center gap-2">{TOPICS.slice(0, 9).map((t) => <li key={t.id}><Link className="btn" href={`/topic/${t.id}`}>{t.name}</Link></li>)}</ul>;
 
 export default async function SearchPage({ searchParams }: Props) {
   const state = readFeed(await searchParams, "relevance");
-  if (!state.q) return <div className="mx-auto max-w-2xl py-16 text-center"><h1 className="font-display text-2xl font-semibold">Search the catalogue</h1><p className="mt-2 text-soft">Type a condition, a remedy, an author or an institution in the box at the top. You can also start from a topic.</p><Publisher className="mt-2" /><Topics /></div>;
-  const [people, places] = await Promise.all([catalog.authors({ q: state.q, limit: 6 }), catalog.institutions({ q: state.q, limit: 6 })]);
-  const found = people.length + places.length > 0;
+  if (!state.q) return <div className="mx-auto max-w-2xl py-16 text-center"><h1 className="font-display text-2xl font-semibold">Search the catalogue</h1><p className="mt-2 text-soft">Type a condition, a remedy, an author, an institution or its initials, a DOI, or a PubMed or PMC number in the box at the top. You can also start from a topic.</p><Publisher className="mt-2" /><Topics /></div>;
+  const [people, places, { total }] = await Promise.all([catalog.authors({ q: state.q, limit: 6 }), catalog.institutions({ q: state.q, limit: 6 }), catalog.list({ sort: "relevance", q: state.q, pageSize: 1 })]);
+  const names = people.total + places.total, topics = topicsFor(state.q);
+  // Offered only when few papers were found and the other spelling finds more.
+  const spelled = total + names < 4 ? respell(state.q, await catalog.vocabulary()) : null;
+  const better = spelled && (await Promise.all([catalog.list({ sort: "relevance", q: spelled, pageSize: 1 }), catalog.authors({ q: spelled, limit: 1 }), catalog.institutions({ q: spelled, limit: 1 })])).reduce((n, r) => n + r.total, 0) > total + names ? spelled : null;
+  const mark = terms(state.q);
   return <>
     <PageHead title={`Results for “${state.q}”`}><Publisher /></PageHead>
-    {found && state.page === 1 && <div className="mb-5 space-y-4"><Group title="People" items={people.map((a) => ({ id: a.id, href: authorHref(a.id), name: a.name, n: a.paperCount }))} /><Group title="Institutions" items={places.map((i) => ({ id: i.id, href: institutionHref(i.id), name: i.name, n: i.paperCount }))} /></div>}
+    {better && <p className="mb-4 text-lg">Did you mean <Link className="link" href={`/search?q=${encodeURIComponent(better)}`}>{better}</Link>?</p>}
+    {names + topics.length > 0 && state.page === 1 && <div className="mb-5 space-y-4">
+      <Group title="Topics" terms={mark} items={topics.map((t) => ({ id: t.id, href: `/topic/${t.id}`, name: t.name }))} />
+      <Group title="People" terms={mark} more={people.total > 6 ? { href: `/people?q=${encodeURIComponent(state.q)}`, label: `All ${num(people.total)} people` } : undefined} items={people.items.map((a) => ({ id: a.id, href: authorHref(a.id), name: a.name, n: a.paperCount }))} />
+      <Group title="Institutions" terms={mark} items={places.items.map((i) => ({ id: i.id, href: institutionHref(i.id), name: i.name, n: i.paperCount }))} />
+    </div>}
     <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-10">
       <div className="lg:order-2 lg:pt-3"><Filters path="/search" state={state} fallback="relevance" /></div>
-      <Feed path="/search" state={state} fallback="relevance" empty={<><p>No papers mention {/\s/.test(state.q!.trim()) && "every word of "}“{state.q}”{found && `, but ${plural(people.length + places.length, "name")} above ${people.length + places.length === 1 ? "matches" : "match"}`}.</p><p className="mt-1">Try fewer words, or the Latin name of a remedy. You can also start from a topic.</p><Topics /></>} />
+      <Feed path="/search" state={state} fallback="relevance" empty={<><p>No papers mention {/\s/.test(state.q) && "every word of "}“{state.q}”{names > 0 && `, but ${plural(names, "name")} above ${names === 1 ? "matches" : "match"}`}.</p><p className="mt-1">Try fewer words, or the Latin name of a remedy. You can also start from a topic.</p><Topics /></>} />
     </div>
   </>;
 }

@@ -1,15 +1,26 @@
-import { directory, nameSearch, resolveAuthors, searchable } from "../people";
+import { cardOf, type Card } from "../card";
+import { acronym, begins, excerpt, identifier, marks, terms, vocabulary, words, wordsOf } from "../find";
+import { directory, idsOf, nameSearch, placeSearch, resolveAuthors } from "../people";
 import { withheld } from "../store";
 import { resultOf, TOPIC_BY_ID } from "../taxonomy";
 import type { Paper } from "../types";
-import { PAGE_SIZE, type Catalog, type Listed, type ListQuery } from "./types";
+import { LOWERED, PAGE_SIZE, type Catalog, type Facets, type ListQuery } from "./types";
 
-const listed = (p: Paper): Listed => ({ ...p, stars: 0, comments: 0 });
+/** Shows why a paper was found: its abstract from the part that matched, or that part beside an AI summary that does not have the words. */
+export function explain(card: Card, abstract: Paper["abstract"], q: string): Card {
+  const list = terms(q);
+  if (card.isRetracted || !list.length) return card;
+  const match = excerpt(abstract.map((s) => s.text).join(" "), list);
+  if (!match) return card;
+  if (card.blurb?.label === "From the abstract") return { ...card, blurb: { ...card.blurb, text: match } };
+  return [card.title, card.blurb?.text ?? ""].some((s) => marks(s, list).some((m) => m.hit)) ? card : { ...card, match };
+}
 
 /** Read-only catalogue from the seed file, used when there is no database. */
 export function memoryCatalog(input: Paper[]): Catalog {
   const papers = resolveAuthors(input.map(withheld));
-  const byId = new Map(papers.map((p) => [p.id, p]));
+  const byId = new Map(papers.map((p) => [p.id, p])), cards = new Map<string, Card>();
+  const card = (p: Paper) => cards.get(p.id) ?? cards.set(p.id, cardOf(p)).get(p.id)!;
   const dir = directory(papers);
   const text = new Map<string, [string, number][]>();
   const fields = (p: Paper) => {
@@ -17,68 +28,90 @@ export function memoryCatalog(input: Paper[]): Catalog {
     if (!f) text.set(p.id, f = ([
       [p.title, 8],
       [[...p.authors.map((a) => a.name), ...p.topics.map((t) => TOPIC_BY_ID.get(t)?.name ?? "")].join(" "), 4],
-      [[p.journal, ...p.institutions.map((i) => i.name), p.doi ?? "", p.id].join(" "), 2],
+      [[p.journal, ...p.institutions.map((i) => `${i.name} ${acronym(i.name)}`), p.doi ?? "", p.id].join(" "), 2],
       [[p.summary?.tldr ?? "", ...p.abstract.map((s) => s.text)].join(" "), 1],
-    ] as [string, number][]).map(([s, w]) => [searchable(s), w]));
+    ] as [string, number][]).map(([s, w]) => [words(s), w]));
     return f;
   };
   /** 0 means no match. Every word has to appear somewhere. */
-  const score = (p: Paper, words: string[]) => {
+  const score = (p: Paper, list: string[], number: string | null) => {
+    if (number && found(p, number)) return 100;
     let total = 0;
-    for (const w of words) {
-      const s = fields(p).reduce((n, [t, weight]) => n + (t.includes(w) ? weight : 0), 0);
+    for (const w of list) {
+      const s = fields(p).reduce((n, [t, weight]) => n + (t.includes(` ${w}`) ? weight : 0), 0);
       if (!s) return 0;
       total += s;
     }
-    return total;
+    return total * (p.isRetracted || !p.aboutHomeopathy ? LOWERED : 1);
   };
-  const list = async (q: ListQuery) => {
-    const words = searchable(q.q ?? "").replace(/"/g, " ").split(/\s+/).filter(Boolean);
-    const scores = new Map<string, number>();
-    const found = papers.filter((p) => {
-      if (q.topic && !p.topics.includes(q.topic)) return false;
-      if (q.study && p.studyType !== q.study) return false;
-      if (q.about && !p.aboutHomeopathy) return false;
-      if (q.author && !p.authors.some((a) => a.id === q.author)) return false;
-      if (q.institution && !p.institutions.some((i) => i.id === q.institution)) return false;
-      if (q.outcome && resultOf(p) !== q.outcome) return false;
+  const found = (p: Paper, number: string) => idsOf(p).includes(/^(pmc)?\d+$/.test(number) ? ` ${number}` : number);
+
+  /** The papers that pass every filter but one. */
+  const pick = (q: ListQuery, but?: keyof ListQuery) => {
+    if (q.sort === "starred" || q.sort === "trending" || q.follows) return []; // these need accounts, which need a database
+    const on = (k: keyof ListQuery) => k !== but && q[k];
+    return papers.filter((p) => {
+      if (on("topic") && !p.topics.includes(q.topic!)) return false;
+      if (on("study") && p.studyType !== q.study) return false;
+      if (on("about") && !p.aboutHomeopathy) return false;
+      if (on("author") && !p.authors.some((a) => a.id === q.author)) return false;
+      if (on("institution") && !p.institutions.some((i) => i.id === q.institution)) return false;
+      if (on("outcome") && resultOf(p) !== q.outcome) return false;
       const year = Number(p.publishedAt.slice(0, 4));
       if ((q.from && year < q.from) || (q.to && year > q.to)) return false;
-      if (q.openAccess && !p.isOpenAccess) return false;
-      if (q.sort === "starred" || q.sort === "trending" || q.follows) return false; // both need accounts, which need a database
-      if (words.length) { const s = score(p, words); if (!s) return false; scores.set(p.id, s); }
-      return true;
+      return !(on("openAccess") && !p.isOpenAccess);
     });
-    const newest = (a: Paper, b: Paper) => b.publishedAt.localeCompare(a.publishedAt) || a.id.localeCompare(b.id);
-    found.sort((a, b) =>
-      (q.sort === "cited" ? b.citedBy - a.citedBy : q.sort === "relevance" ? (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) : 0) || newest(a, b));
-    const size = q.pageSize ?? PAGE_SIZE, start = ((q.page ?? 1) - 1) * size;
-    return { items: found.slice(start, start + size).map(listed), total: found.length };
   };
+  const matching = (list: Paper[], q: ListQuery): [Paper, number][] => {
+    const w = wordsOf(q.q ?? ""), number = identifier(q.q ?? "");
+    return w.length ? list.map((p): [Paper, number] => [p, score(p, w, number)]).filter(([, s]) => s > 0) : list.map((p) => [p, 0]);
+  };
+  const tally = (keys: string[]) => { const n: Record<string, number> = {}; for (const k of keys) n[k] = (n[k] ?? 0) + 1; return n; };
+  const names = (id: string) => dir.institutions.get(id)?.name ?? id;
+  const page = <T,>(all: T[], o: { limit: number; offset?: number }) => ({ items: all.slice(o.offset ?? 0, (o.offset ?? 0) + o.limit), total: all.length });
+  const newest = (a: Paper, b: Paper) => b.publishedAt.localeCompare(a.publishedAt) || a.id.localeCompare(b.id);
 
   return {
-    list,
-    get: async (id) => { const p = byId.get(id); return p ? listed(p) : null; },
-    many: async (ids) => ids.flatMap((id) => { const p = byId.get(id); return p ? [listed(p)] : []; }),
+    list: async (q) => {
+      const all = matching(pick(q), q).sort(([a, x], [b, y]) => (q.sort === "cited" ? b.citedBy - a.citedBy : q.sort === "relevance" ? y - x : 0) || newest(a, b));
+      const size = q.pageSize ?? PAGE_SIZE, start = ((q.page ?? 1) - 1) * size;
+      return { items: all.slice(start, start + size).map(([p]) => (q.q ? explain(card(p), p.abstract, q.q) : card(p))), total: all.length };
+    },
+    facets: async (q): Promise<Facets> => {
+      const of = (but: keyof ListQuery) => matching(pick(q, but), q).map(([p]) => p);
+      const places = tally(of("institution").flatMap((p) => p.institutions.map((i) => i.id)));
+      return {
+        study: tally(of("study").map((p) => p.studyType)), outcome: tally(of("outcome").flatMap((p) => resultOf(p) ?? [])), topic: tally(of("topic").flatMap((p) => p.topics)),
+        institution: Object.entries(places).map(([id, n]) => ({ id, name: names(id), n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).slice(0, 40),
+        openAccess: of("openAccess").filter((p) => p.isOpenAccess).length, mentions: of("about").filter((p) => !p.aboutHomeopathy).length,
+      };
+    },
+    get: async (id) => byId.get(id) ?? null,
+    cards: async (ids) => ids.flatMap((id) => { const p = byId.get(id); return p ? [card(p)] : []; }),
     related: async (p, n) => papers
       .map((o) => ({ o, s: o.id === p.id ? 0 : o.topics.filter((t) => p.topics.includes(t)).length * 2 + o.authors.filter((a) => p.authors.some((b) => b.id === a.id)).length * 3 + (o.studyType === p.studyType ? 0.5 : 0) }))
-      .filter((x) => x.s >= 2).sort((a, b) => Number(b.o.aboutHomeopathy) - Number(a.o.aboutHomeopathy) || b.s - a.s || b.o.publishedAt.localeCompare(a.o.publishedAt)).slice(0, n).map((x) => listed(x.o)),
+      .filter((x) => x.s >= 2).sort((a, b) => Number(b.o.aboutHomeopathy) - Number(a.o.aboutHomeopathy) || b.s - a.s || b.o.publishedAt.localeCompare(a.o.publishedAt)).slice(0, n).map((x) => card(x.o)),
     author: async (id) => dir.authors.get(id) ?? null,
     institution: async (id) => dir.institutions.get(id) ?? null,
-    authors: async (o) => [...dir.authors.values()]
-      .filter((a) => (!o.q || nameSearch(a.name).includes(searchable(o.q).trim())) && (!o.ids || o.ids.includes(a.id)) && (!o.institution || a.institutionIds.includes(o.institution)))
-      .sort((a, b) => b.paperCount - a.paperCount || a.name.localeCompare(b.name)).slice(0, o.limit),
-    institutions: async (o) => [...dir.institutions.values()]
-      .filter((i) => (!o.q || searchable(`${i.name} ${i.country ?? ""}`).includes(searchable(o.q).trim())) && (!o.ids || o.ids.includes(i.id)))
-      .sort((a, b) => b.paperCount - a.paperCount || a.name.localeCompare(b.name)).slice(0, o.limit),
-    ids: async () => [...papers].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || a.id.localeCompare(b.id)).map(({ id, publishedAt }) => ({ id, publishedAt })),
-    stats: async (all) => {
-      const seen = all ? papers : papers.filter((p) => p.aboutHomeopathy);
-      const count = (keys: string[]) => keys.reduce<Record<string, number>>((m, k) => ({ ...m, [k]: (m[k] ?? 0) + 1 }), {});
+    authors: async (o) => page([...dir.authors.values()]
+      .filter((a) => (!o.q?.trim() || begins(nameSearch(a.name), o.q)) && (!o.ids || o.ids.includes(a.id)) && (!o.institution || a.institutionIds.includes(o.institution)) && (!o.topic || a.topics.includes(o.topic)))
+      .sort((a, b) => (o.sort === "name" ? 0 : (o.sort === "recent" ? b.recentCount - a.recentCount : 0) || b.paperCount - a.paperCount) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)), o),
+    institutions: async (o) => page([...dir.institutions.values()]
+      .filter((i) => (!o.q?.trim() || begins(placeSearch(i), o.q)) && (!o.ids || o.ids.includes(i.id)))
+      .sort((a, b) => b.paperCount - a.paperCount || a.name.localeCompare(b.name)), o),
+    partners: async (kind, id, limit) => {
+      const of = (p: Paper) => (kind === "author" ? p.authors : p.institutions).map((x) => x.id);
+      const shared = tally(papers.filter((p) => of(p).includes(id)).flatMap((p) => of(p).filter((x) => x !== id)));
+      const from = kind === "author" ? dir.authors : dir.institutions;
+      return Object.entries(shared).map(([x, n]) => ({ id: x, name: from.get(x)!.name, shared: n })).sort((a, b) => b.shared - a.shared || a.name.localeCompare(b.name)).slice(0, limit);
+    },
+    ids: async () => [...papers].sort(newest).map(({ id, publishedAt }) => ({ id, publishedAt })),
+    vocabulary: async () => vocabulary([...papers.map((p) => p.title), ...[...dir.authors.values()].map((a) => a.name), ...[...dir.institutions.values()].map((i) => i.name)]),
+    stats: async () => {
+      const about = papers.filter((p) => p.aboutHomeopathy);
       return {
-        papers: seen.length, mentions: papers.filter((p) => !p.aboutHomeopathy).length, authors: dir.authors.size, institutions: dir.institutions.size,
-        newest: papers.reduce<string | null>((m, p) => (!m || p.publishedAt > m ? p.publishedAt : m), null),
-        topics: count(seen.flatMap((p) => p.topics)), studyTypes: count(seen.map((p) => p.studyType)), outcomes: count(seen.flatMap((p) => resultOf(p) ?? [])),
+        papers: about.length, mentions: papers.length - about.length, authors: dir.authors.size, institutions: dir.institutions.size,
+        newest: papers.reduce<string | null>((m, p) => (!m || p.publishedAt > m ? p.publishedAt : m), null), topics: tally(about.flatMap((p) => p.topics)),
       };
     },
   };

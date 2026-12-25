@@ -1,0 +1,96 @@
+import { searchable } from "./text";
+
+/** Every word of a text, folded for searching, with a space before each. */
+export const words = (s: string) => ` ${searchable(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim()}`;
+export const wordsOf = (s: string) => words(s).trim().split(" ").filter(Boolean);
+/** True when every word of the query begins a word of the text. The last one may still be half typed. */
+export const begins = (text: string, query: string) => { const w = wordsOf(query); return w.length > 0 && w.every((x) => text.includes(` ${x}`)); };
+
+/** A DOI, PubMed number or PMC number, whole or in part, as people paste them. Null for ordinary words. */
+export function identifier(q: string): string | null {
+  const s = q.trim().toLowerCase().replace(/^(https?:\/\/)?((dx\.)?doi\.org\/|pubmed\.ncbi\.nlm\.nih\.gov\/|(www\.ncbi\.nlm\.nih\.gov|pmc\.ncbi\.nlm\.nih\.gov)\/(pmc\/)?articles\/)/, "").replace(/^(doi|pmid|pmcid)\s*:?\s*/, "").replace(/[/.,]+$/, "");
+  return /^(pmc\d{2,}|\d{5,9}|10\.\d{4,}\S*|(?=\S*\d)(?=\S*[./])[a-z][\w.()/:;-]{4,})$/.test(s) ? s : null;
+}
+
+const SMALL = new Set("of for the and in de do da di und für at on to y e la le et des du in an a".split(" "));
+/** "Central Council for Research in Homoeopathy" is found by CCRH, and "All India Institute of Medical Sciences, Bhopal" by AIIMS. */
+export function acronym(name: string): string {
+  const w = name.replace(/\(.*?\)/g, " ").split(",")[0].split(/[^\p{L}]+/u).filter((x) => x && !SMALL.has(x.toLowerCase()));
+  const made = w.length > 2 && w.every((x) => /^\p{Lu}/u.test(x)) ? w.map((x) => x[0]).join("") : "";
+  return [...new Set([made, ...(name.match(/(?<=\()[A-Z]{2,8}(?=\))/g) ?? [])])].filter(Boolean).join(" ").toLowerCase();
+}
+
+/* What to mark in a result. */
+
+const STOP = new Set("a an and are as at be by for from in is it not of on or that the to was were with".split(" "));
+export type Term = { word: string; /** The reader may still have been typing it. */ open: boolean };
+export function terms(q: string): Term[] {
+  const plain = q.replace(/(^|\s)-\S+/g, " "), list = wordsOf(plain).filter((w) => w.length > 1 && !STOP.has(w));
+  return [...new Set(list)].map((word) => ({ word, open: word === list.at(-1) && !/["\s]$/.test(q) }));
+}
+const stem = (w: string) => { const s = w.replace(/(?:ations?|ically|ings?|ied|ies|ical|ic|ed|es|s|y|e)$/, ""); return s.length > 3 || (s.length > 2 && w === `${s}s`) ? s : w; };
+const hits = (word: string, list: Term[]) => list.some((t) => word === t.word || (t.open && word.startsWith(t.word)) || stem(word) === stem(t.word));
+
+/** Cuts a text into parts, saying which ones match. */
+export function marks(text: string, list: Term[]): { text: string; hit: boolean }[] {
+  if (!list.length) return [{ text, hit: false }];
+  const out: { text: string; hit: boolean }[] = [];
+  let at = 0;
+  for (const m of text.matchAll(/[\p{L}\p{N}\p{M}]+/gu)) if (hits(searchable(m[0]), list)) {
+    if (m.index > at) out.push({ text: text.slice(at, m.index), hit: false });
+    out.push({ text: m[0], hit: true });
+    at = m.index + m[0].length;
+  }
+  if (at < text.length) out.push({ text: text.slice(at), hit: false });
+  return out;
+}
+
+/** The part of a text with the most matches in it, about two lines long. Null when nothing matches. */
+export function excerpt(text: string, list: Term[], size = 220): string | null {
+  const at = [...text.matchAll(/[\p{L}\p{N}\p{M}]+/gu)].filter((m) => hits(searchable(m[0]), list)).map((m) => ({ at: m.index, word: stem(searchable(m[0])) }));
+  if (!at.length) return null;
+  const best = at.map((m) => ({ from: m.at, n: new Set(at.filter((x) => x.at >= m.at && x.at < m.at + size - 40).map((x) => x.word)).size })).sort((a, b) => b.n - a.n || a.from - b.from)[0].from;
+  const from = best < 60 ? 0 : text.indexOf(" ", best - 50) + 1, to = from + size >= text.length ? text.length : text.lastIndexOf(" ", from + size);
+  return `${from ? "... " : ""}${text.slice(from, to)}${to < text.length ? " ..." : ""}`;
+}
+
+/* "Did you mean". */
+
+/** Letters to add, drop, change or swap to turn one word into another. Stops counting above `max`. */
+function distance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let older: number[] = [], last = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(last[j] + 1, row[j - 1] + 1, last[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j], older[j - 2] + 1);
+    }
+    if (Math.min(...row) > max) return max + 1;
+    older = last; last = row;
+  }
+  return last[b.length];
+}
+
+/** How often each word appears, for spelling. */
+export function vocabulary(texts: Iterable<string>): [string, number][] {
+  const n = new Map<string, number>();
+  for (const t of texts) for (const w of wordsOf(t)) if (w.length > 3 && !/\d/.test(w)) n.set(w, (n.get(w) ?? 0) + 1);
+  return [...n];
+}
+
+/** The query with each unknown word replaced by the closest known one, or null when there is nothing to suggest. */
+export function respell(q: string, known: [string, number][]): string | null {
+  const have = new Map(known);
+  let changed = false;
+  const out = q.trim().replace(/[\p{L}\p{M}\p{N}]+/gu, (typed) => {
+    const w = searchable(typed);
+    if (w.length < 4 || /\d/.test(w) || have.has(w) || known.some(([k]) => k.startsWith(w))) return typed;
+    const max = w.length < 6 ? 1 : 2;
+    let best: { k: string; d: number; n: number } | null = null;
+    for (const [k, n] of known) { const d = distance(w, k, max) + (k[0] === w[0] ? 0 : 0.5); if (d <= max && (!best || d < best.d || (d === best.d && n > best.n))) best = { k, d, n }; }
+    if (best) changed = true;
+    return best?.k ?? typed;
+  });
+  return changed ? out : null;
+}

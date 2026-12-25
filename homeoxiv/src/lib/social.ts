@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db";
-import { chatUsage, comments, commentVotes, follows, notifications, papers, reports, stars, users } from "../db/schema";
+import { actionUsage, chatUsage, comments, commentVotes, follows, notifications, papers, reports, stars, users } from "../db/schema";
 import type { Follows } from "./catalog/types";
 import { isQuoted, type Anchor } from "./quotes";
 import { withheld } from "./store";
@@ -15,6 +15,16 @@ export class UserError extends Error {
 export type FollowKind = keyof Follows;
 export const EDIT_MINUTES = 15;
 const PER_MINUTE = 5;
+/** How often one reader can do each of these in a day. Far above real use, and low enough that one account cannot flood the site. */
+export const DAILY = { star: 200, follow: 200, comment: 50, report: 20 };
+const OVER: Record<keyof typeof DAILY, string> = { star: "starred", follow: "followed", comment: "commented", report: "reported" };
+
+/** Counts one action against today's limit, in the same transaction as the action itself. */
+async function spend(tx: Pick<Db, "insert">, userId: string, action: keyof typeof DAILY) {
+  const [row] = await tx.insert(actionUsage).values({ userId, action, day: sql`current_date`, count: 1 })
+    .onConflictDoUpdate({ target: [actionUsage.userId, actionUsage.action, actionUsage.day], set: { count: sql`${actionUsage.count} + 1` }, setWhere: sql`${actionUsage.count} < ${DAILY[action]}` }).returning({ n: actionUsage.count });
+  if (!row) throw new UserError(`You have ${OVER[action]} ${DAILY[action]} times today, which is the limit. It resets at midnight UTC.`, 429);
+}
 
 type Tx = Pick<Db, "update">;
 // The counts are recomputed from the rows, but under READ COMMITTED a statement only sees what was committed when it began.
@@ -51,6 +61,7 @@ export async function ensureUser(db: Db, id: string, profile: () => Promise<{ na
 export async function setStar(db: Db, userId: string, paperId: string, on: boolean) {
   await paperExists(db, paperId);
   await db.transaction(async (tx) => {
+    if (on) await spend(tx, userId, "star");
     await lockPapers(tx, [paperId]);
     if (on) await tx.insert(stars).values({ userId, paperId }).onConflictDoNothing();
     else await tx.delete(stars).where(and(eq(stars.userId, userId), eq(stars.paperId, paperId)));
@@ -59,7 +70,7 @@ export async function setStar(db: Db, userId: string, paperId: string, on: boole
 }
 
 export async function setFollow(db: Db, userId: string, kind: FollowKind, targetId: string, on: boolean) {
-  if (on) await db.insert(follows).values({ userId, kind, targetId }).onConflictDoNothing();
+  if (on) await db.transaction(async (tx) => { await spend(tx, userId, "follow"); await tx.insert(follows).values({ userId, kind, targetId }).onConflictDoNothing(); });
   else await db.delete(follows).where(and(eq(follows.userId, userId), eq(follows.kind, kind), eq(follows.targetId, targetId)));
 }
 
@@ -73,10 +84,17 @@ export async function followerCount(db: Db, kind: FollowKind, targetId: string) 
   return (await db.select({ n: count() }).from(follows).where(and(eq(follows.kind, kind), eq(follows.targetId, targetId))))[0].n;
 }
 
-/** Which of these papers the reader has starred. */
-export async function starredAmong(db: Db, userId: string, ids: string[]) {
-  if (!ids.length) return new Set<string>();
-  return new Set((await db.select({ id: stars.paperId }).from(stars).where(and(eq(stars.userId, userId), inArray(stars.paperId, ids)))).map((r) => r.id));
+export type Activity = { stars: number; comments: number; /** By this reader. */ starred: boolean };
+export const NO_ACTIVITY: Activity = { stars: 0, comments: 0, starred: false };
+/** What readers have done with these papers. The rest of a paper is cached, and this never is. */
+export async function activityOf(db: Db | null, userId: string | null | undefined, ids: string[]): Promise<Map<string, Activity>> {
+  if (!db || !ids.length) return new Map();
+  const [counts, mine] = await Promise.all([
+    db.select({ id: papers.id, stars: papers.starCount, comments: papers.commentCount }).from(papers).where(inArray(papers.id, ids)),
+    userId ? db.select({ id: stars.paperId }).from(stars).where(and(eq(stars.userId, userId), inArray(stars.paperId, ids))) : [],
+  ]);
+  const starred = new Set(mine.map((r) => r.id));
+  return new Map(counts.map(({ id, ...n }) => [id, { ...n, starred: starred.has(id) }]));
 }
 
 export async function library(db: Db, userId: string, page: number, size: number) {
@@ -172,6 +190,7 @@ export async function addComment(db: Db, userId: string, input: { paperId: strin
     await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("update");
     const [{ n }] = await tx.select({ n: count() }).from(comments).where(and(eq(comments.userId, userId), gt(comments.createdAt, sql`now() - interval '1 minute'`)));
     if (n >= PER_MINUTE) throw new UserError("You are commenting quickly. Wait a minute, then try again.", 429);
+    await spend(tx, userId, "comment");
     // Hiding or deleting a comment takes the same lock, so the check below cannot be overtaken.
     await lockPapers(tx, [input.paperId]);
     let parent: typeof comments.$inferSelect | undefined;
@@ -245,7 +264,7 @@ export async function setCommentVote(db: Db, userId: string, id: string, on: boo
 export async function reportComment(db: Db, userId: string, id: string, reason: string) {
   const [c] = await db.select({ id: comments.id }).from(comments).where(and(eq(comments.id, id), isNull(comments.deletedAt), isNull(comments.hiddenAt)));
   if (!c) throw new UserError("That comment is no longer there.", 404);
-  await db.insert(reports).values({ userId, commentId: id, reason: reason.trim().slice(0, 500) || "No reason given" }).onConflictDoNothing();
+  await db.transaction(async (tx) => { await spend(tx, userId, "report"); await tx.insert(reports).values({ userId, commentId: id, reason: reason.trim().slice(0, 500) || "No reason given" }).onConflictDoNothing(); });
 }
 
 export async function openReports(db: Db) {

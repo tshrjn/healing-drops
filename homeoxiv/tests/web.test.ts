@@ -1,0 +1,69 @@
+import { NextRequest } from "next/server";
+import { describe, expect, it, vi } from "vitest";
+import { policy } from "../src/lib/csp";
+import { acronym, excerpt, identifier, marks, respell, terms } from "../src/lib/find";
+import { readBody } from "../src/lib/origin";
+import proxy from "../src/proxy";
+
+const marked = (text: string, q: string) => marks(text, terms(q)).filter((m) => m.hit).map((m) => m.text);
+
+describe("search words", () => {
+  it("marks whole words, other forms of them, and the start of the last one", () => {
+    expect(marked("Homœopathic treatment of childhood asthma", "homeopathy asth")).toEqual(["Homœopathic", "asthma"]);
+    expect(marked("Randomised trials of the remedy", "randomized trial")).toEqual(["Randomised", "trials"]);
+    expect(marked("The rate of healing", "rat healing")).toEqual(["healing"]); // "rat" is finished, so "rate" is another word
+    expect(marked("of the and", "of the")).toEqual([]);
+    expect(marks("Größe & <b>", terms("grosse")).map((m) => m.text).join("")).toBe("Größe & <b>");
+  });
+  it("cuts the part of an abstract that matches best", () => {
+    const text = `${"Filler words here. ".repeat(30)}Then arnica was compared with placebo in surgery. ${"More filler. ".repeat(30)}`;
+    const cut = excerpt(text, terms("arnica placebo"))!;
+    expect(cut).toContain("arnica was compared with placebo");
+    expect(cut.length).toBeLessThan(240);
+    expect(cut).toMatch(/^\.\.\. .* \.\.\.$/);
+    expect(excerpt(text, terms("belladonna"))).toBeNull();
+  });
+  it("knows a number from a word", () => {
+    for (const [q, out] of [["PMC3183531", "pmc3183531"], ["https://pubmed.ncbi.nlm.nih.gov/21622302/", "21622302"], ["https://pmc.ncbi.nlm.nih.gov/articles/PMC12345/", "pmc12345"], ["https://dx.doi.org/10.1016/J.homp.2010.", "10.1016/j.homp.2010"], ["pmid: 21622302", "21622302"], ["j.homp.2010.11", "j.homp.2010.11"]]) expect(identifier(q), q).toBe(out);
+    for (const q of ["arnica", "covid-19", "2010", "arnica 30C", "St. John's", "back pain"]) expect(identifier(q), q).toBeNull();
+  });
+  it("makes initials from a name", () => {
+    expect(acronym("Central Council for Research in Homoeopathy")).toBe("ccrh");
+    expect(acronym("National Center for Complementary and Integrative Health (NCCIH)")).toBe("nccih");
+    expect(acronym("Charité")).toBe("");
+  });
+  it("suggests a spelling and keeps the other words as typed", () => {
+    const known: [string, number][] = [["belladonna", 5], ["arnica", 20], ["asthma", 9], ["manchanda", 3]];
+    expect(respell("Belladona in Asthma", known)).toBe("belladonna in Asthma");
+    expect(respell("manchnada", known)).toBe("manchanda");
+    expect(respell("arni", known)).toBeNull(); // the start of a word that is there
+  });
+});
+
+describe("requests", () => {
+  it("refuses a null byte and gives every page its own nonce", async () => {
+    expect((await proxy(new NextRequest("https://x.test/paper/a%00b"))).status).toBe(404);
+    expect((await proxy(new NextRequest("https://x.test/search?q=a%00"))).status).toBe(404);
+    const [a, b] = await Promise.all([1, 2].map(async () => (await proxy(new NextRequest("https://x.test/"))).headers.get("content-security-policy")!));
+    expect(a).toMatch(/script-src 'self' 'nonce-[\w+/=]+' 'strict-dynamic'/);
+    expect(a).not.toBe(b);
+  });
+  it("never allows inline scripts, plugins or framing by other sites", () => {
+    const csp = policy("n");
+    expect(csp).not.toMatch(/script-src[^;]*'unsafe-(inline|eval)'/);
+    for (const x of ["object-src 'none'", "frame-ancestors 'self'", "base-uri 'none'", "form-action 'self'"]) expect(csp).toContain(x);
+  });
+  it("drops null bytes from a body", async () => {
+    expect(await readBody(new Request("http://x", { method: "POST", body: JSON.stringify({ a: "x\u0000y", b: ["\u0000"] }) }))).toEqual({ a: "xy", b: [""] });
+    expect(await readBody(new Request("http://x", { method: "POST", body: "{" }))).toBeNull();
+  });
+  it("sends people back only to an address of this site", async () => {
+    vi.resetModules();
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://papers.test");
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_BRANCH_URL", "branch.vercel.test");
+    const { siteOrigin } = await import("../src/lib/origin");
+    expect(["https://papers.test", "https://branch.vercel.test", "https://evil.test", "http://localhost:3000", "https://papers.test.evil.test", null].map(siteOrigin)).toEqual(["https://papers.test", "https://branch.vercel.test", "https://papers.test", "https://papers.test", "https://papers.test", "https://papers.test"]);
+    vi.unstubAllEnvs();
+  });
+});

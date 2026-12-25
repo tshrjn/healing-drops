@@ -24,3 +24,11 @@ export function slug(s: string): string {
     .normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 90);
 }
+
+/** Lower case, no accents, one word for homeopathy, homoeopath and homœopathic, and one spelling where British and American English differ. */
+export function searchable(s: string): string {
+  return s.replace(/œ/gi, "oe").replace(/æ/gi, "ae").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/homoeo/g, "homeo").replace(/\bhomeopath(?:y|i[a-z]*|s)?\b/g, "homeopathy")
+    .replace(/rrhoea/g, "rrhea").replace(/\b(an|leuk|isch|hyperglyc|hypoglyc)aem/g, "$1em").replace(/haem/g, "hem").replace(/\b(ortho)?paed/g, "$1ped").replace(/oedema/g, "edema").replace(/tumour/g, "tumor").replace(/\boestr/g, "estr")
+    .replace(/\b(random|individual|hospital|standard|character|sensiti|util)is(e|ed|es|ing|ation)\b/g, "$1iz$2");
+}

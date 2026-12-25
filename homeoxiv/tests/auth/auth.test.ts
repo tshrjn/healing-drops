@@ -27,6 +27,7 @@ describe.each([["required by the provider", true], ["not required by the provide
     service = await standIn({ site: SITE, confirm });
     vi.resetModules();
     vi.stubEnv("NEON_AUTH_BASE_URL", service.url);
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", SITE);
     vi.stubEnv("NEON_AUTH_COOKIE_SECRET", "x".repeat(32));
     [a, s, m] = await Promise.all([import("../../src/auth/actions"), import("../../src/auth/session"), import("../../src/auth/middleware")]);
   });

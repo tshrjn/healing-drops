@@ -9,7 +9,7 @@ import { accountsOpen } from "@/auth/config";
 import { Closed } from "@/components/closed";
 import { authorHref, institutionHref, num, signInPath } from "@/lib/format";
 import { readFeed, type Search } from "@/lib/params";
-import { followsOf, library } from "@/lib/social";
+import { activityOf, followsOf, library } from "@/lib/social";
 import { TOPIC_BY_ID } from "@/lib/taxonomy";
 import { getViewer } from "@/lib/viewer";
 
@@ -21,14 +21,14 @@ export default async function Library({ searchParams }: { searchParams: Promise<
   if (!me) redirect(signInPath("/library"));
   const { page } = readFeed(await searchParams, "new");
   const [{ ids, total }, follows] = await Promise.all([library(db, me.id, page, PAGE_SIZE), followsOf(db, me.id)]);
-  const [papers, people, places] = await Promise.all([catalog.many(ids), catalog.authors({ ids: follows.author, limit: 200 }), catalog.institutions({ ids: follows.institution, limit: 200 })]);
+  const [papers, { items: people }, { items: places }, activity] = await Promise.all([catalog.cards(ids), catalog.authors({ ids: follows.author, limit: 200 }), catalog.institutions({ ids: follows.institution, limit: 200 }), activityOf(db, me.id, ids)]);
   const following = [...follows.topic.flatMap((t) => TOPIC_BY_ID.get(t) ?? []).map((t) => ({ href: `/topic/${t.id}`, name: t.name })), ...people.map((a) => ({ href: authorHref(a.id), name: a.name })), ...places.map((i) => ({ href: institutionHref(i.id), name: i.name }))];
   const pages = Math.ceil(total / PAGE_SIZE);
   return <>
     <PageHead title="Library"><p>Papers you starred, newest star first. Only you can see this page.</p></PageHead>
     <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-10">
       <section aria-label="Starred papers" className="border-t border-rule">
-        {papers.map((p) => <PaperCard key={p.id} paper={p} starred signedIn />)}
+        {papers.map((p) => <PaperCard key={p.id} paper={p} activity={activity.get(p.id)} signedIn />)}
         {!papers.length && <p className="py-14 text-center text-soft">{total ? <>There is no page {num(page)}. <Link className="link" href="/library">Go to the first page</Link>.</> : <>You have not starred any papers yet. <Link className="link" href="/">Browse the newest papers</Link> and star the ones you want to keep.</>}</p>}
         {pages > 1 && page <= pages && <nav aria-label="Pages" className="flex items-center justify-between py-6">{page > 1 ? <Link className="btn" href={`/library?page=${page - 1}`}>Previous</Link> : <span />}<span className="text-sm text-muted">Page {num(page)} of {num(pages)}</span>{page < pages ? <Link className="btn" href={`/library?page=${page + 1}`}>Next</Link> : <span />}</nav>}
       </section>

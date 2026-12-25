@@ -4,11 +4,13 @@ import "@fontsource-variable/plus-jakarta-sans/index.css";
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import Link from "@/components/link";
+import { headers } from "next/headers";
 import { Suspense } from "react";
 import { accountsOpen } from "@/auth/config";
 import { AccountButton } from "@/auth/ui";
 import { NavMenu, SignInLink } from "@/components/account";
 import { BellLink, HeaderSearch, SearchBox, Shortcuts, ThemeToggle } from "@/components/client";
+import { Progress } from "@/components/progress";
 import { db } from "@/db";
 import { BRAND } from "@/lib/brand";
 import { unreadCount } from "@/lib/social";
@@ -37,21 +39,22 @@ function Wordmark() {
 }
 
 export default async function Layout({ children }: { children: React.ReactNode }) {
-  const me = await getViewer();
+  const [me, nonce] = [await getViewer(), (await headers()).get("x-nonce") ?? undefined];
   const unread = db && me ? await unreadCount(db, me.id) : 0;
-  const links = [{ href: "/", label: "Papers" }, { href: "/explore", label: "Explore" }, { href: "/library", label: "Library" }];
+  const links = [{ href: "/", label: "Papers" }, { href: "/people", label: "People" }, { href: "/explore", label: "Explore" }, { href: "/library", label: "Library" }];
   const more = [...links, { href: "/about", label: "About" }, ...(me ? [{ href: `/u/${me.handle}`, label: "Your profile" }] : []), ...(me?.isAdmin ? [{ href: "/moderation", label: "Moderation" }] : [])];
   return (
     <html lang="en-GB" suppressHydrationWarning>
-      <head><script dangerouslySetInnerHTML={{ __html: THEME }} /></head>
+      <head><script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME }} /></head>
       <body className="flex min-h-dvh flex-col">
+        <Suspense><Progress /></Suspense>
         <a href="#main" className="btn btn-main fixed top-2 left-2 z-50 -translate-y-20 focus:translate-y-0">Skip to content</a>
         <header className="z-30 border-b border-rule bg-paper md:sticky md:top-0">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-2 gap-y-2 px-4 py-2 sm:px-6 md:h-14 md:flex-nowrap md:gap-x-6 md:py-0">
             <Wordmark />
             <div className="order-last w-full md:order-none md:w-auto md:max-w-xl md:flex-1"><Suspense fallback={<SearchBox />}><HeaderSearch /></Suspense></div>
-            <nav aria-label="Main" className="hidden items-center gap-1 md:ml-auto md:flex">{links.map((l) => <Link key={l.href} href={l.href} className="quiet">{l.label}</Link>)}</nav>
-            <div className="ml-auto flex items-center gap-0.5 md:ml-0">
+            <nav aria-label="Main" className="hidden items-center gap-1 lg:ml-auto lg:flex">{links.map((l) => <Link key={l.href} href={l.href} className="quiet">{l.label}</Link>)}</nav>
+            <div className="ml-auto flex items-center gap-0.5 lg:ml-0">
               <ThemeToggle />
               {me && <BellLink unread={unread} />}
               {me ? <AccountButton name={me.name} handle={me.handle} /> : <SignInLink />}

@@ -27,7 +27,7 @@ export function NavMenu({ links }: { links: { href: string; label: string }[] })
     document.addEventListener("click", close); document.addEventListener("keydown", close);
     return () => { document.removeEventListener("click", close); document.removeEventListener("keydown", close); };
   }, []);
-  return <details ref={ref} className="relative md:hidden"><summary className="quiet list-none px-2.5" aria-label="Menu"><MenuIcon size={19} aria-hidden /></summary>
+  return <details ref={ref} className="relative lg:hidden"><summary className="quiet list-none px-2.5" aria-label="Menu"><MenuIcon size={19} aria-hidden /></summary>
     <nav aria-label="Menu" className="absolute right-0 z-40 mt-2 w-52 rounded-xl border border-rule bg-card p-1.5 shadow-lg shadow-ink/10">{links.map((l) => <Link key={l.href} href={l.href} aria-current={path === l.href ? "page" : undefined} className="flex min-h-11 items-center rounded-md px-3 font-medium hover:bg-sunk aria-[current]:text-green">{l.label}</Link>)}</nav>
   </details>;
 }

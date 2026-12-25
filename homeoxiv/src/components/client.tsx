@@ -1,10 +1,13 @@
 "use client";
-import { Bell, Check, Copy, Download, Link2, Moon, Quote, Search, Share2, Star, Sun } from "lucide-react";
+import { Bell, Check, ChevronDown, Copy, Download, Link2, Moon, Quote, Search, Share2, Star, Sun } from "lucide-react";
 import Link from "@/components/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { follow, star, type Result } from "@/lib/act";
+import { terms } from "@/lib/find";
 import { signInPath } from "@/lib/format";
+import type { Suggestions } from "@/lib/suggest";
+import { Marked } from "./marked";
 
 const PENDING = "after-sign-in";
 /** What the reader was doing when asked to sign in. It is finished when they come back, if that is within 15 minutes. */
@@ -47,15 +50,15 @@ export function StarButton({ id, count, initial, signedIn, big }: { id: string; 
   const n = count + (t.on ? 1 : 0) - (initial ? 1 : 0);
   return <>
     <button type="button" onClick={t.toggle} disabled={t.busy} aria-pressed={t.on} data-star className={big ? `btn ${t.on ? "btn-on" : ""}` : `quiet ${t.on ? "text-green" : ""}`}>
-      <Star size={16} aria-hidden fill={t.on ? "currentColor" : "none"} /><span className={big ? "" : "sr-only"}>{t.on ? "Starred" : "Star"}</span>{n > 0 || !big ? <span className="tabular-nums">{n}</span> : null}<span className="sr-only">{n === 1 ? "reader has" : `${n > 0 || !big ? "" : "No "}readers have`} starred this</span>
+      <Star size={16} aria-hidden fill={t.on ? "currentColor" : "none"} /><span className={big ? "" : "sr-only"}>{t.on ? "Starred" : "Star"}</span>{n > 0 && <><span className="tabular-nums">{n}</span><span className="sr-only">{n === 1 ? "reader has" : "readers have"} starred this</span></>}
     </button><Problem text={t.error} />
   </>;
 }
 
-export function FollowButton({ kind, id, initial, name, signedIn }: { kind: "author" | "institution" | "topic"; id: string; initial: boolean; name: string; signedIn: boolean }) {
+export function FollowButton({ kind, id, initial, name, signedIn, quiet }: { kind: "author" | "institution" | "topic"; id: string; initial: boolean; name: string; signedIn: boolean; /** For lists, where many stand together. */ quiet?: boolean }) {
   const t = useToggle(`follow:${kind}:${id}`, initial, signedIn, (on) => follow({ kind, id, on }));
   return <span className="inline-flex items-center gap-2">
-    <button type="button" onClick={t.toggle} disabled={t.busy} aria-pressed={t.on} aria-label={`${t.on ? "Unfollow" : "Follow"} ${name}`} className={`btn ${t.on ? "btn-on" : "btn-main"}`}>{t.on && <Check size={15} aria-hidden />}{t.on ? "Following" : "Follow"}</button><Problem text={t.error} />
+    <button type="button" onClick={t.toggle} disabled={t.busy} aria-pressed={t.on} aria-label={`${t.on ? "Unfollow" : "Follow"} ${name}`} className={`btn ${t.on ? "btn-on" : quiet ? "" : "btn-main"} ${quiet ? "min-h-8 px-3 py-1 text-[0.8125rem]" : ""}`}>{t.on && <Check size={15} aria-hidden />}{t.on ? "Following" : "Follow"}</button><Problem text={t.error} />
   </span>;
 }
 
@@ -74,14 +77,15 @@ function CopyButton({ label, text }: { label: string; text: string }) {
   }}>{state === "done" ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}<span aria-live="polite">{state === "done" ? "Copied" : state === "failed" ? "Copying was blocked" : label}</span></button>;
 }
 
-/** Opens below its button, and moves left when it would run off the screen. */
-function Menu({ label, icon, up, children }: { label: string; icon: React.ReactNode; up?: boolean; children: React.ReactNode }) {
+/** Opens below its button, and moves left when it would run off the screen. It closes when something in it is chosen. */
+export function Menu({ label, icon, up, narrow, children }: { label: React.ReactNode; icon?: React.ReactNode; up?: boolean; narrow?: boolean; children: React.ReactNode }) {
   const ref = useRef<HTMLDetailsElement>(null), panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const close = (e: Event) => {
       const d = ref.current;
       if (!d?.open) return;
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !d.contains(e.target as Node)) { d.open = false; if (e instanceof KeyboardEvent) d.querySelector("summary")?.focus(); }
+      const t = e.target as Element;
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !d.contains(t) || t.closest("a")) { d.open = false; if (e instanceof KeyboardEvent) d.querySelector("summary")?.focus(); }
     };
     document.addEventListener("click", close); document.addEventListener("keydown", close);
     return () => { document.removeEventListener("click", close); document.removeEventListener("keydown", close); };
@@ -93,7 +97,7 @@ function Menu({ label, icon, up, children }: { label: string; icon: React.ReactN
     box.style.left = `${Math.min(0, room - left)}px`;
     box.scrollIntoView({ block: "nearest" });
   };
-  return <details ref={ref} className="relative" onToggle={place}><summary className="btn list-none">{icon}{label}</summary><div ref={panel} className={`absolute left-0 z-20 w-[min(27rem,calc(100vw-2rem))] rounded-xl border border-rule bg-card p-4 shadow-lg shadow-ink/10 ${up ? "bottom-full mb-2" : "mt-2"}`}>{children}</div></details>;
+  return <details ref={ref} className="relative" onToggle={place}><summary className="btn list-none">{icon}{label}{narrow && <ChevronDown size={15} aria-hidden />}</summary><div ref={panel} className={`absolute left-0 z-20 rounded-xl border border-rule bg-card shadow-lg shadow-ink/10 ${narrow ? "w-56 p-1.5" : "w-[min(27rem,calc(100vw-2rem))] p-4"} ${up ? "bottom-full mb-2" : "mt-2"}`}>{children}</div></details>;
 }
 
 export function CiteMenu({ path, up, ...p }: { path: string; up?: boolean; apa: string; ama: string; bibtex: string; ris: string }) {
@@ -126,35 +130,67 @@ export function ThemeToggle() {
   }}><Moon size={18} aria-hidden className="dark:hidden" /><Sun size={18} aria-hidden className="hidden dark:block" /></button>;
 }
 
+const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+type Choice = { href: string; label: string; note?: string };
+const GROUPS = [["topics", "Topics"], ["people", "People"], ["places", "Institutions"], ["papers", "Papers"]] as const;
+
+/** Suggests as the reader types. The arrow keys move through the list, Enter opens the chosen one, and Enter with none chosen searches. */
 export function SearchBox({ initial = "", autoFocus }: { initial?: string; autoFocus?: boolean }) {
-  const ref = useRef<HTMLInputElement>(null);
+  const ref = useRef<HTMLInputElement>(null), router = useRouter(), id = useId();
+  const [q, setQ] = useState(initial), [found, setFound] = useState<Suggestions | null>(null), [open, setOpen] = useState(false), [at, setAt] = useState(-1);
+  const typed = useRef(false);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      const slash = e.key === "/" && !e.metaKey && !e.ctrlKey && !t.isContentEditable && !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
+      const slash = e.key === "/" && !e.metaKey && !e.ctrlKey && !typing(e.target);
       if (!(slash || (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey))) || !ref.current?.offsetParent) return;
-      e.preventDefault(); ref.current.focus();
+      e.preventDefault(); ref.current.focus(); ref.current.select();
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, []);
-  return <form action="/search" role="search" className="relative w-full">
+  const words = q.trim();
+  useEffect(() => {
+    if (!typed.current || words.length < 2) return;
+    const stop = new AbortController();
+    const wait = setTimeout(async () => {
+      const r = await fetch(`/api/suggest?q=${encodeURIComponent(words)}`, { signal: stop.signal }).then((x) => (x.ok ? (x.json() as Promise<Suggestions>) : null)).catch(() => null);
+      if (!stop.signal.aborted) { setFound(r); setAt(-1); }
+    }, 140);
+    return () => { clearTimeout(wait); stop.abort(); };
+  }, [words]);
+  const groups = found && words.length > 1 ? GROUPS.flatMap(([k, title]) => (found[k].length ? [{ title, items: found[k] as Choice[] }] : [])) : [];
+  const flat = groups.flatMap((g) => g.items), all = `/search?q=${encodeURIComponent(words)}`, shown = open && flat.length > 0, mark = terms(words);
+  const go = (href: string) => { setOpen(false); setAt(-1); setFound(null); if (href !== all) setQ(""); ref.current?.blur(); dispatchEvent(new CustomEvent("nav:start", { detail: href })); router.push(href); };
+  const row = (n: number) => ({ id: `${id}-${n}`, role: "option" as const, "aria-selected": at === n, onMouseDown: (e: React.MouseEvent) => e.preventDefault(), onMouseMove: () => setAt(n), className: "flex min-h-9 cursor-pointer items-baseline justify-between gap-3 px-4 py-1.5 aria-selected:bg-sunk pointer-coarse:min-h-11 pointer-coarse:items-center" });
+  return <form action="/search" role="search" className="relative w-full" onSubmit={(e) => { e.preventDefault(); if (words) go(at >= 0 && at < flat.length && shown ? flat[at].href : all); }}>
     <Search size={17} aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted" />
-    <input ref={ref} name="q" type="search" defaultValue={initial} key={initial} autoFocus={autoFocus} maxLength={200} aria-label="Search papers, people and institutions" placeholder="Search papers, people, institutions" className="h-10 w-full rounded-full border border-rule-strong bg-card pr-4 pl-10 text-ink placeholder:text-muted" />
+    <input ref={ref} name="q" type="search" value={q} autoFocus={autoFocus} maxLength={200} autoComplete="off" role="combobox" aria-expanded={shown} aria-controls={`${id}-list`} aria-autocomplete="list" aria-activedescendant={shown && at >= 0 ? `${id}-${at}` : undefined}
+      aria-label="Search papers, people and institutions" placeholder="Search papers, people, institutions" className="h-10 w-full rounded-full border border-rule-strong bg-card pr-4 pl-10 text-ink placeholder:text-muted"
+      onChange={(e) => { typed.current = true; setQ(e.target.value); setOpen(true); setAt(-1); }} onFocus={() => setOpen(typed.current)} onBlur={() => setOpen(false)}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && shown) { e.preventDefault(); setOpen(false); }
+        else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && flat.length) { e.preventDefault(); if (!shown) return setOpen(true); const n = flat.length + 1; setAt((a) => (e.key === "ArrowDown" ? (a + 1) % n : (a < 0 ? n - 1 : a - 1))); }
+      }} />
+    <div id={`${id}-list`} role="listbox" aria-label="Suggestions" hidden={!shown} className="absolute inset-x-0 top-full z-40 mt-1.5 max-h-[70vh] overflow-y-auto rounded-2xl border border-rule bg-card py-2 text-sm shadow-lg shadow-ink/10">
+      {shown && groups.map((g, i) => { const before = groups.slice(0, i).reduce((n, x) => n + x.items.length, 0); return <div key={g.title} role="group" aria-label={g.title}><p aria-hidden className="px-4 pt-2 pb-0.5 text-[0.8125rem] font-bold text-muted">{g.title}</p>
+        {g.items.map((c, n) => <div key={c.href} {...row(before + n)} onClick={() => go(c.href)}><span className="line-clamp-2 min-w-0"><Marked text={c.label} terms={mark} /></span>{c.note && <span className="shrink-0 text-muted">{c.note}</span>}</div>)}
+      </div>; })}
+      {shown && <div {...row(flat.length)} onClick={() => go(all)}><span className="font-semibold text-royal">See all results for “{words}”</span></div>}
+    </div>
+    <span role="status" className="sr-only">{shown ? `${flat.length} suggestions` : ""}</span>
   </form>;
 }
 
 /** Shows the current search on the search page, and an empty box elsewhere. */
 export function HeaderSearch() {
-  const q = useSearchParams().get("q") ?? "";
-  return <SearchBox initial={usePathname() === "/search" ? q : ""} />;
+  const q = useSearchParams().get("q") ?? "", initial = usePathname() === "/search" ? q : "";
+  return <SearchBox key={initial} initial={initial} />;
 }
 
 export function BellLink({ unread }: { unread: number }) {
   return <Link href="/notifications" className="quiet relative px-2.5" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}><Bell size={18} aria-hidden />{unread > 0 && <span className="absolute top-0 right-0 grid min-w-4.5 place-items-center rounded-full bg-green px-1 text-[0.6875rem] leading-4.5 font-bold text-on-green">{unread > 99 ? "99+" : unread}</span>}</Link>;
 }
 
-const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 const KEYS = [["/ or Ctrl K", "Search"], ["j / k", "Next or previous paper"], ["Enter", "Open the selected paper"], ["s", "Star the selected paper"], ["?", "Show this list"]];
 
 /** j and k move real focus between paper titles, so Enter and screen readers work as usual. */

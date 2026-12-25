@@ -1,9 +1,11 @@
+import { acronym, words } from "./find";
 import { joinInstitutions } from "./institutions";
 import { compatible, fold, nameKey, type NameKey } from "./names";
 import { slug } from "./text";
+export { searchable } from "./text";
 import type { Paper } from "./types";
 
-export type AuthorEntry = { id: string; name: string; orcid: string | null; institutionIds: string[]; paperCount: number };
+export type AuthorEntry = { id: string; name: string; orcid: string | null; institutionIds: string[]; paperCount: number; /** Papers in the two years before the newest one here. */ recentCount: number; /** Topics written about most, up to three. */ topics: string[] };
 export type InstitutionEntry = { id: string; name: string; country: string | null; paperCount: number };
 
 /** Whether two printed names can be one person: "R van Haselen" and "Robbert van Haselen", but not "Subhas Singh" and "Navin Singh". */
@@ -160,13 +162,17 @@ export function renamedAuthors(before: Paper[], after: Paper[]): Map<string, str
 export function directory(papers: Paper[]) {
   const authors = new Map<string, AuthorEntry>();
   const institutions = new Map<string, InstitutionEntry>();
-  const names = new Map<string, Map<string, number>>();
+  const names = new Map<string, Map<string, number>>(), about = new Map<string, Map<string, number>>();
+  const since = papers.reduce((m, p) => (p.publishedAt > m ? p.publishedAt : m), "").replace(/^\d{4}/, (y) => String(Number(y) - 2));
   for (const p of papers) {
     for (const a of p.authors) {
       const printed = names.get(a.id) ?? names.set(a.id, new Map()).get(a.id)!;
       printed.set(a.name, (printed.get(a.name) ?? 0) + 1);
-      const e = authors.get(a.id) ?? authors.set(a.id, { id: a.id, name: a.name, orcid: a.orcid, institutionIds: [], paperCount: 0 }).get(a.id)!;
+      const e = authors.get(a.id) ?? authors.set(a.id, { id: a.id, name: a.name, orcid: a.orcid, institutionIds: [], paperCount: 0, recentCount: 0, topics: [] }).get(a.id)!;
       e.paperCount++;
+      if (p.aboutHomeopathy && p.publishedAt > since) e.recentCount++;
+      const t = about.get(a.id) ?? about.set(a.id, new Map()).get(a.id)!;
+      for (const x of p.topics) t.set(x, (t.get(x) ?? 0) + 1);
       for (const i of a.institutionIds) if (!e.institutionIds.includes(i)) e.institutionIds.push(i);
     }
     for (const i of p.institutions) {
@@ -175,16 +181,15 @@ export function directory(papers: Paper[]) {
       e.country ??= i.country;
     }
   }
+  for (const [id, t] of about) authors.get(id)!.topics = [...t].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).slice(0, 3).map(([x]) => x);
   // Shown under the name most papers print, or the fullest of them, but not under initials when a first name is known.
   const full = (name: string) => Number(nameKey({ name }).full);
   for (const [id, printed] of names) authors.get(id)!.name = [...printed].sort((x, y) => full(y[0]) - full(x[0]) || y[1] - x[1] || y[0].length - x[0].length)[0][0];
   return { authors, institutions };
 }
 
+/** Numbers a paper is found by, each with a space before it. */
+export const idsOf = (p: Paper) => ` ${[...new Set([p.id, p.pmid, p.pmcid, p.doi])].filter(Boolean).join(" ")} `.toLowerCase();
+export const placeSearch = (i: { name: string; country: string | null }) => words(`${i.name} ${acronym(i.name)} ${i.country ?? ""}`);
 /** What a name is found by: as printed, and with "oe" as "o", so "Guethlin" is found by "Güthlin". */
-export const nameSearch = (name: string) => [...new Set([searchable(name), fold(name)])].join(" ");
-
-/** Lower case, no accents, and one spelling for homeopathy, homoeopathy and homœopathy. */
-export function searchable(s: string): string {
-  return s.replace(/œ/gi, "oe").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/homoeo/g, "homeo");
-}
+export const nameSearch = (name: string) => [...new Set([words(name), words(fold(name))])].join("");

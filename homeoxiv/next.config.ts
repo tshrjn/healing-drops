@@ -5,6 +5,10 @@ const config: NextConfig = {
   outputFileTracingIncludes: { "/**": ["./data/papers.ndjson"], "/**/opengraph-image*": ["./node_modules/@fontsource/{fraunces,plus-jakarta-sans}/files/*-latin-600-normal.woff"] },
   turbopack: { root: import.meta.dirname },
   poweredByHeader: false,
+  // Google Scholar and reference managers read the tags in the head and do not run scripts, so those are never streamed in later.
+  htmlLimitedBots: /.*/,
+  // Part of every cache key, so a new version never reads what an old one kept.
+  env: { BUILD_STAMP: process.env.VERCEL_GIT_COMMIT_SHA ?? new Date().toISOString() },
   headers: async () => [{
     source: "/:path*",
     headers: [
