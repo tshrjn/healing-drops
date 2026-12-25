@@ -5,10 +5,10 @@ import { Feed, Filters, Shelf } from "@/components/feed";
 import { Marked } from "@/components/marked";
 import { PageHead, Publisher } from "@/components/page-head";
 import { catalog } from "@/lib/catalog";
-import { identifier, loose, parse, respell, terms, type Term } from "@/lib/find";
+import { identifier, loose, parse, terms, type Term } from "@/lib/find";
 import { authorHref, institutionHref, num, plural } from "@/lib/format";
 import { feedHref, filtersOn, listQuery, narrows, readFeed, type Search } from "@/lib/params";
-import { topicsFor } from "@/lib/suggest";
+import { didYouMean, topicsFor } from "@/lib/suggest";
 import { TOPICS } from "@/lib/taxonomy";
 
 /** Below this many papers, the closest others are offered too. */
@@ -38,9 +38,7 @@ export default async function SearchPage({ searchParams }: Props) {
   const none = !exact && !total && !passing && !(filtered && (await catalog.list({ sort: "relevance", q: state.q, pageSize: 1 })).total);
   const near = none ? await catalog.list(listQuery(state, { any: true })) : null, scope = near ? { any: true } : undefined;
   const others = !exact && total > 0 && total < FEW && state.page === 1 ? await Promise.all([listed, catalog.list({ ...listQuery(state, { any: true }), pageSize: FEW + total })]).then(([own, all]) => all.items.filter((p) => !own.items.some((o) => o.id === p.id)).slice(0, FEW)) : [];
-  // Offered only when few papers were found, not because of a filter, and the other spelling finds more.
-  const spelled = !filtered && total + passing + names < 4 ? respell(state.q, await catalog.vocabulary()) : null;
-  const better = spelled && (await Promise.all([catalog.list({ sort: "relevance", q: spelled, pageSize: 1, about: !wide }), catalog.authors({ q: spelled, limit: 1 }), catalog.institutions({ q: spelled, limit: 1 })])).reduce((n, r) => n + r.total, 0) > total + names ? spelled : null;
+  const better = filtered ? null : await didYouMean(catalog, state.q, { found: total + names, few: total + passing + names < 4, about: !wide });
   const mark = terms(state.q);
   return <>
     <div className="pt-2 md:hidden"><HeaderSearch hint={false} /></div>

@@ -14,7 +14,7 @@ export async function GET(req: Request) {
   const as = referenceFormat(new URL(req.url).searchParams.get("as")), me = await getViewer();
   if (!as) return new Response("Not found", { status: 404 });
   if (!db || !me) redirect(signInPath("/library"));
-  const file = referenceFile(await catalog.full((await library(db, me.id, 1, MOST)).ids), as, `${BRAND.name.toLowerCase()}-library`);
+  const file = referenceFile(await catalog.references((await library(db, me.id, 1, MOST)).ids), as, `${BRAND.name.toLowerCase()}-library`);
   file.headers.set("cache-control", "private, no-store");
   return file;
 }

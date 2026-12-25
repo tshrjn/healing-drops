@@ -10,7 +10,7 @@ import { countsPeople } from "./summary";
 import { aboutHomeopathy, otherMeaning, recheckStudy, recheckTopics } from "./taxonomy";
 import { journalName, sentenceCase, tidySections } from "./text";
 import { markRetractedTrials } from "./trials";
-import type { Paper, StudyType, Summary } from "./types";
+import type { Paper, Sources, StudyType, Summary } from "./types";
 
 /** Changes when a paper is retracted or its text is corrected. */
 export const sourceHash = (p: Paper) => createHash("sha256").update(JSON.stringify([p.title, p.abstract, p.isRetracted, p.isPreprint])).digest("hex").slice(0, 16);
@@ -85,6 +85,13 @@ export function readPapers(file: string): Paper[] {
     return withheld(tidied(current(p)));
   }));
 }
+
+export function readSources(file: string): Sources | null {
+  if (!existsSync(file)) return null;
+  const { checked, missed } = JSON.parse(readFileSync(file, "utf8")) as Partial<Sources>;
+  return checked && /^\d{4}-\d\d-\d\d$/.test(checked) ? { checked, missed: missed ?? 0 } : null;
+}
+export const writeSources = (file: string, { checked, missed }: Sources) => writeFileSync(file, `${JSON.stringify({ checked, missed })}\n`);
 
 /** Written to a temporary file first, so an interrupted run never leaves half a catalogue. */
 export function writePapers(file: string, papers: Paper[]) {

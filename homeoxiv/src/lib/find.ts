@@ -128,23 +128,31 @@ function distance(a: string, b: string, max: number): number {
   return last[b.length];
 }
 
-/** How often each word appears, for spelling. */
-export function vocabulary(texts: Iterable<string>): [string, number][] {
-  const n = new Map<string, number>();
-  for (const t of texts) for (const w of wordsOf(t)) if (w.length > 3 && !/\d/.test(w)) n.set(w, (n.get(w) ?? 0) + 1);
+/**
+ * How often each word appears, for spelling: in titles and names, and once for each abstract that has it. It is 0 for a word that stands
+ * in one abstract and nowhere else, because that can be a slip of its writer.
+ */
+export function vocabulary(names: Iterable<string>, abstracts: Iterable<string> = []): [string, number][] {
+  const n = new Map<string, number>(), told = new Map<string, number>(), fit = (t: string) => wordsOf(t).filter((w) => w.length > 3 && !/\d/.test(w));
+  for (const t of names) for (const w of fit(t)) n.set(w, (n.get(w) ?? 0) + 1);
+  for (const t of abstracts) for (const w of new Set(fit(t))) told.set(w, (told.get(w) ?? 0) + 1);
+  for (const [w, k] of told) n.set(w, n.has(w) || k > 1 ? (n.get(w) ?? 0) + k : 0);
   return [...n];
 }
 
-/** The query with each unknown word replaced by the closest known one, or null when there is nothing to suggest. */
-export function respell(q: string, known: [string, number][]): string | null {
-  const have = new Map(known);
+/**
+ * The query with each unknown word replaced by the closest known one, or null when there is nothing to suggest. When the search found
+ * few papers, a word that stands in one abstract only counts as unknown too. It is never what another word is replaced by.
+ */
+export function respell(q: string, words: [string, number][], few = true): string | null {
+  const good = words.filter(([, n]) => n > 0), known = few ? good : words, have = new Map(known);
   let changed = false;
   const out = q.trim().replace(/[\p{L}\p{M}\p{N}]+/gu, (typed) => {
     const w = searchable(typed);
     if (w.length < 4 || /\d/.test(w) || have.has(w) || known.some(([k]) => k.startsWith(w))) return typed;
     const max = w.length < 6 ? 1 : 2;
     let best: { k: string; d: number; n: number } | null = null;
-    for (const [k, n] of known) { const d = distance(w, k, max) + (k[0] === w[0] ? 0 : 0.5); if (d <= max && (!best || d < best.d || (d === best.d && n > best.n))) best = { k, d, n }; }
+    for (const [k, n] of good) { const d = distance(w, k, max) + (k[0] === w[0] ? 0 : 0.5); if (d <= max && (!best || d < best.d || (d === best.d && n > best.n))) best = { k, d, n }; }
     if (best) changed = true;
     return best?.k ?? typed;
   });

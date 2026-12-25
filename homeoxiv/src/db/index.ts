@@ -39,6 +39,20 @@ export class SteadyPool extends Pool {
   }) as Pool["query"];
 }
 
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+const code = (e: unknown): string | undefined => { const { code: own, cause } = (e ?? {}) as { code?: string; cause?: unknown }; return own ?? (cause && cause !== e ? code(cause) : undefined); };
+/**
+ * A transaction. When two wait for each other, Postgres stops one of them (40P01) and undoes all it did, so it is run again. The order in
+ * which rows are locked should keep that from happening, so each time is written to the log.
+ */
+export async function atomically<T>(db: Db, work: (tx: Tx) => Promise<T>, tries = 3): Promise<T> {
+  try { return await db.transaction(work); } catch (e) {
+    if (tries < 2 || code(e) !== "40P01") throw e;
+    console.warn("two transactions waited for each other, so one of them is run again");
+    return atomically(db, work, tries - 1);
+  }
+}
+
 export function connect(url: string): Db {
   return drizzle(new SteadyPool({ connectionString: url, max: 10, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 6_000 }), { schema });
 }

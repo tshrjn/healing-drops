@@ -3,7 +3,7 @@ import { unstable_cache } from "next/cache";
 import { join } from "node:path";
 import { db, type Db } from "../../db";
 import { loads } from "../../db/schema";
-import { readPapers } from "../store";
+import { readPapers, readSources } from "../store";
 import { memoryCatalog } from "./memory";
 import { postgresCatalog } from "./postgres";
 import type { Catalog, ListQuery } from "./types";
@@ -41,6 +41,8 @@ export function kept(c: Catalog, on: Db): Catalog {
     if (!last || Date.now() - last.at > CHECK_EVERY) last = { at: Date.now(), load: on.select({ id: loads.id }).from(loads).orderBy(desc(loads.id)).limit(1).then(([r]) => r?.id ?? null, () => null) };
     return last.load;
   };
+  // Every search looks at the words, so a server holds them itself as well.
+  let words: { load: number | null; list: Promise<[string, number][]> } | undefined;
   const searches = new Map<string, { at: number; found: Promise<unknown> }>();
   const forMinute = <R>(key: string, run: () => Promise<R>): Promise<R> => {
     const there = searches.get(key);
@@ -63,13 +65,21 @@ export function kept(c: Catalog, on: Db): Catalog {
   const author = keep("author", c.author), institution = keep("institution", c.institution);
   /** An address can name a person or place that does not exist, and its list still has counts for the other filters. */
   const list = async (q: ListQuery): Promise<Keep> => { const how = keepList(q); return how === "load" && ((q.institution && !(await institution(q.institution))) || (q.author && !(await author(q.author)))) ? "no" : how; };
+  const vocabulary = keep("vocabulary", c.vocabulary);
   return {
     ...c, author, institution,
+    // A list for a reference manager is longer than a page, and is kept when that list would be. What was typed is not: 200 of those would be heavy.
+    references: keep("references", c.references, async (of) => (!Array.isArray(of) && (await list({ ...of, pageSize: undefined })) === "load" ? "load" : "no")),
+    vocabulary: async () => {
+      const n = await load();
+      if (n === null || words?.load !== n) { const at = words = { load: n, list: vocabulary() }; at.list.catch(() => { if (words === at) words = undefined; }); }
+      return words!.list;
+    },
     list: keep("list", c.list, list), facets: keep("facets", c.facets, list), get: keep("get", c.get), related: keep("related", c.related, undefined, (p, n) => [p.id, n]),
     partners: keep("partners", c.partners), years: keep("years", c.years), counts: keep("counts", c.counts), authorsAt: keep("authorsAt", c.authorsAt),
     authors: keep("authors", c.authors, keepSearch), institutions: keep("institutions", c.institutions, keepSearch),
-    stats: keep("stats", c.stats), vocabulary: keep("vocabulary", c.vocabulary), ids: keep("ids", c.ids),
+    stats: keep("stats", c.stats), ids: keep("ids", c.ids),
   };
 }
 
-export const catalog: Catalog = db ? kept(postgresCatalog(db), db) : memoryCatalog(readPapers(join(process.cwd(), "data/papers.ndjson")));
+export const catalog: Catalog = db ? kept(postgresCatalog(db), db) : memoryCatalog(readPapers(join(process.cwd(), "data/papers.ndjson")), readSources(join(process.cwd(), "data/sources.json")));

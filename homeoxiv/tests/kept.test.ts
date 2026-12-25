@@ -13,7 +13,7 @@ const says = <T,>(name: string, found: (x: string) => T) => async (x: unknown) =
 const fake = {
   get: says("get", (id) => (id === "real" ? { id } : null)), author: says("author", (id) => (id === "real" ? { id } : null)), institution: says("institution", (id) => (id === "real" ? { id } : null)),
   list: says("list", (q) => ({ items: q === "nothing" ? [] : [{ id: "1" }], total: 1, last: 0 })), facets: says("facets", () => ({ pdf: 3 })),
-  authors: says("authors", () => ({ items: [{ id: "a" }], total: 1 })), institutions: says("institutions", () => ({ items: [], total: 0 })),
+  references: says("references", () => [{ id: "1" }]), authors: says("authors", () => ({ items: [{ id: "a" }], total: 1 })), institutions: says("institutions", () => ({ items: [], total: 0 })),
 } as unknown as Catalog;
 const missing = new Proxy(fake, { get: (t, k) => t[k as keyof Catalog] ?? (async () => null), ownKeys: () => Reflect.ownKeys(fake) });
 
@@ -34,6 +34,20 @@ describe("what the site keeps between visits", () => {
     for (const q of [{}, { topic: ["skin"] }, { topic: ["skin"], study: ["rct" as const] }, { institution: "x" }, { pdf: true, sort: "cited" as const }]) expect(keep(q), JSON.stringify(q)).toBe("load");
     for (const q of [{ from: 1900 }, { to: 1999 }, { topic: ["a", "b", "c"] }, { topic: ["a"], pdf: true, fullText: true }, { institution: "x", topic: ["skin"] }, { sort: "starred" as const }, { sort: "trending" as const }, { discussed: true }]) expect(keep(q), JSON.stringify(q)).toBe("no");
     expect(keep({ q: "asthma", topic: ["a", "b", "c"] })).toBe("minute");
+  });
+  it("keeps the file of a list when it keeps the list, and never that of a search or of someone's library", async () => {
+    const file = (q: Partial<ListQuery>) => c.references({ sort: "new", about: true, pageSize: 500, ...q });
+    for (let i = 0; i < 3; i++) expect(await file({ topic: ["skin"] })).toEqual([{ id: "1" }]);
+    expect(times("references")).toBe(1);
+    for (const q of [{ q: "asthma" }, { from: 1999 }, { sort: "starred" as const }, { author: "junk" }]) { asked.length = 0; await file(q); await file(q); expect(times("references"), JSON.stringify(q)).toBe(2); }
+    asked.length = 0; await c.references(["1"]); await c.references(["1"]);
+    expect(times("references")).toBe(2);
+  });
+  it("asks for the words of the catalogue once in this server, and again after a failure", async () => {
+    let ok = false; const d = kept(new Proxy(missing, { get: (t, k) => (k === "vocabulary" ? async () => { asked.push("vocabulary"); if (!ok) throw Error("down"); return [["asthma", 2]]; } : t[k as keyof Catalog]) }), loads);
+    await expect(d.vocabulary()).rejects.toThrow("down"); ok = true;
+    for (let i = 0; i < 3; i++) expect(await d.vocabulary()).toEqual([["asthma", 2]]);
+    expect(times("vocabulary")).toBe(2);
   });
   it("holds a search for a minute, and only the last 200", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });

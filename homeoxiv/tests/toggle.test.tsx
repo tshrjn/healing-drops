@@ -45,6 +45,20 @@ describe("The search box before anything is typed", async () => {
   });
 });
 
+describe("The picture on a card", async () => {
+  const { CardFigure } = await import("../src/components/card-figure");
+  const card = <CardFigure src="https://pictures.example/1.jpg"><p>The drawing</p></CardFigure>;
+  const as = (complete: boolean, naturalWidth: number) => { for (const [k, v] of Object.entries({ complete, naturalWidth })) vi.spyOn(HTMLImageElement.prototype, k as "complete", "get").mockReturnValue(v as never); };
+  afterEach(() => { vi.restoreAllMocks(); });
+  it("gives way to the drawing when its server does not answer", async () => {
+    as(false, 0); mount(card); await sees(() => box.querySelectorAll("img").length, 1); expect(box.textContent).toBe("");
+    box.querySelector("img")!.dispatchEvent(new Event("error")); await sees(() => [box.querySelectorAll("img").length, box.textContent], [0, "The drawing"]);
+  });
+  it("does so for one that failed before the scripts ran, and leaves one that is still to come", async () => {
+    for (const [complete, wide, left] of [[true, 0, 0], [false, 0, 1], [true, 640, 1]] as const) { as(complete, wide); mount(<div key={`${complete}${wide}`}>{card}</div>); await sees(() => [box.querySelectorAll("img").length, box.textContent], [left, left ? "" : "The drawing"]); }
+  });
+});
+
 describe("Star and Follow", async () => {
   const { FollowButton, pending, StarButton } = await import("../src/components/client");
   const star = <StarButton id="1" count={3} initial={false} signedIn />;

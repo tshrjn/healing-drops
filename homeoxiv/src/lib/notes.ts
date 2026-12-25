@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, isNull, max, sql } from "drizzle-orm";
-import type { Db } from "../db";
+import { atomically, type Db } from "../db";
 import { highlights, papers } from "../db/schema";
 import { isQuoted, type Anchor } from "./quotes";
 import { NO_PAPER, quoteFrom, spend, UserError } from "./social";
@@ -28,7 +28,7 @@ export async function addNote(db: Db, userId: string, input: { paperId: string; 
   if (!paper) throw new UserError(NO_PAPER, 404);
   const { quote, page, anchor } = quoteFrom(paper.data, input, MAX_QUOTE), nth = quote ? input.nth ?? 0 : 0;
   if (wanted && !quote) throw new UserError("Those words are not on the page any more. Reload it and select them again.");
-  return db.transaction(async (tx) => {
+  return atomically(db, async (tx) => {
     await spend(tx, userId, "note"); // It also makes two requests of one reader wait for each other.
     if (quote) {
       const same = and(eq(highlights.userId, userId), eq(highlights.paperId, input.paperId), eq(highlights.anchor, anchor as "abstract"), eq(highlights.quote, quote), eq(highlights.nth, nth), page === null ? isNull(highlights.page) : eq(highlights.page, page));
@@ -49,12 +49,16 @@ const own = (userId: string, id: string) => and(eq(highlights.id, id), eq(highli
 /** Emptying the note of a highlight leaves the highlight. */
 export async function editNote(db: Db, userId: string, id: string, raw: string) {
   const note = noteText(raw);
-  const [row] = await db.select({ quote: highlights.quote }).from(highlights).where(own(userId, id));
-  if (!row) throw new UserError(GONE, 404);
-  if (!note && !row.quote) throw new UserError("Write something first, or delete the note.");
-  await db.update(highlights).set({ note, editedAt: new Date() }).where(own(userId, id));
+  await atomically(db, async (tx) => {
+    await spend(tx, userId, "note"); // It is given back when the edit is refused.
+    const [row] = await tx.select({ quote: highlights.quote }).from(highlights).where(own(userId, id));
+    if (!row) throw new UserError(GONE, 404);
+    if (!note && !row.quote) throw new UserError("Write something first, or delete the note.");
+    await tx.update(highlights).set({ note, editedAt: new Date() }).where(own(userId, id));
+  });
 }
 
+/** Never counted or refused, like deleting a comment or the account: there is no more to delete than was written. */
 export async function deleteNote(db: Db, userId: string, id: string) {
   if (!(await db.delete(highlights).where(own(userId, id)).returning({ id: highlights.id })).length) throw new UserError(GONE, 404);
 }

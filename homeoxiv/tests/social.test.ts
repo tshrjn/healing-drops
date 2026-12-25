@@ -169,7 +169,7 @@ describe.skipIf(!base)("community (postgres)", () => {
     const tries = await Promise.allSettled(["9002", "9003", "9004", "9006"].map((id) => s.setStar(db, "busy", id, true)));
     expect(tries.filter((t) => t.status === "fulfilled").length).toBe(1);
     expect((tries.find((t) => t.status === "rejected") as PromiseRejectedResult).reason).toMatchObject({ status: 429 });
-    for (const id of ["9002", "9003", "9004", "9006"]) await s.setStar(db, "busy", id, false); // taking a star back is always allowed
+    for (const id of ["9002", "9003", "9004", "9006"]) await s.setStar(db, "busy", id, false); // taking back has a limit of its own
     await used("follow", s.DAILY.follow);
     await expect(s.setFollow(db, "busy", "topic", "skin", true)).rejects.toMatchObject({ status: 429 });
     await s.setFollow(db, "busy", "topic", "skin", false);
@@ -181,11 +181,24 @@ describe.skipIf(!base)("community (postgres)", () => {
     await used("vote", s.DAILY.vote);
     await expect(s.setCommentVote(db, "busy", id, true)).rejects.toMatchObject({ status: 429 });
     await s.setCommentVote(db, "busy", id, false);
+    // Stars, follows, marks and notices share one limit for everything that is taken back.
+    await used("undo", s.DAILY.undo - 1);
+    await s.markRead(db, "busy");
+    for (const undo of [() => s.setStar(db, "busy", "9002", false), () => s.setFollow(db, "busy", "topic", "skin", false), () => s.setCommentVote(db, "busy", id, false), () => s.markRead(db, "busy")]) await expect(undo()).rejects.toMatchObject({ status: 429, message: expect.stringMatching(/1,000 times today/) });
     await db.execute(sql`update action_usage set day = current_date - 1`);
+    const note = await n.addNote(db, "busy", { paperId: "9004", note: "First" });
+    await used("note", s.DAILY.note - 1);
+    await expect(n.editNote(db, "busy", note, "")).rejects.toMatchObject({ status: 400 }); // refused, so not counted
+    const edits = await Promise.allSettled(["a", "b", "c", "d"].map((x) => n.editNote(db, "busy", note, x)));
+    expect(edits.map((e) => (e.status === "fulfilled" ? 200 : e.reason.status)).sort()).toEqual([200, 429, 429, 429]);
     const own = await s.addComment(db, "busy", { paperId: "9004", body: "Mine" });
     await used("edit", s.DAILY.edit);
     await expect(s.editComment(db, "busy", own, "Still mine")).rejects.toMatchObject({ status: 429 });
     await s.reportComment(db, "busy", id, "spam");
+    // What a reader wrote can always go, however much they have done today: a note, a comment and the account.
+    for (const action of Object.keys(s.DAILY)) await used(action, 9999);
+    await n.deleteNote(db, "busy", note);
+    await s.deleteComment(db, "busy", own);
     await s.eraseUser(db, "busy");
     await db.execute(sql`delete from comments`);
     await db.execute(sql`update papers set comment_count = 0`);
@@ -395,6 +408,56 @@ describe.skipIf(!base)("community (postgres)", () => {
     const [a, b] = [await s.addComment(db, "left", { paperId: "9002", body: "A" }), await s.addComment(db, "right", { paperId: "9002", body: "B" })];
     for (let i = 0; i < 2; i++) expect((await Promise.allSettled([s.addComment(db, "left", { paperId: "9002", body: "To B", parentId: b }), s.addComment(db, "right", { paperId: "9002", body: "To A", parentId: a })])).map((r) => r.status)).toEqual(["fulfilled", "fulfilled"]);
     for (const u of ["left", "right"]) await s.eraseUser(db, u);
+  });
+
+  /** Runs `work` many times at once and counts how often two transactions had to wait for each other. That is mended by itself, but it should not happen. */
+  const waits = async (rounds: number, work: (round: number) => Promise<void>) => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try { for (let r = 0; r < rounds; r++) await work(r); return warned.mock.calls.length; } finally { warned.mockRestore(); }
+  };
+  const old = (id: string) => user(id).then(() => db.execute(sql`update users set created_at = now() - interval '3 days' where id = ${id}`));
+  const said = (r: PromiseSettledResult<unknown>) => (r.status === "fulfilled" ? "done" : (r.reason as Error).message);
+  const ON = ["9002", "9003", "9004", "9006"];
+
+  it("erases an account while others are answering it, and loses neither side to the other", async () => {
+    for (const u of ["w0", "w1", "w2", "w3"]) await old(u);
+    expect(await waits(25, async (r) => {
+      await db.execute(sql`delete from action_usage`); await old(`gone${r}`);
+      const theirs = await Promise.all(ON.map((paperId) => s.addComment(db, `gone${r}`, { paperId, body: "A question" })));
+      const [erased, ...replies] = (await Promise.allSettled([s.eraseUser(db, `gone${r}`), ...ON.map((paperId, i) => s.addComment(db, `w${i}`, { paperId, parentId: theirs[i], body: "An answer" }))])).map(said);
+      expect(erased).toBe("done");
+      for (const x of replies) expect(["done", "The comment you are replying to is no longer there."]).toContain(x);
+    })).toBe(0);
+    for (const u of ["w0", "w1", "w2", "w3"]) await s.eraseUser(db, u);
+    for (const id of ON) expect(await commentsOn(id)).toBe((await s.thread(db, id, null)).count);
+  });
+  it("answers an account that is erased in the same moment, with the reply first in line for the paper", async () => {
+    for (const u of ["leaving", "writing"]) await old(u);
+    const parent = await s.addComment(db, "leaving", { paperId: "9002", body: "A question" }), other = connect(url.toString());
+    // Somebody else has the paper for a moment, so that both stop half way. The reply gets it first, and then needs the account.
+    let free = () => {}; const held = new Promise<void>((done) => { free = done; });
+    const hold = other.transaction(async (tx) => { await tx.execute(sql`select 1 from papers where id = '9002' for update`); await held; });
+    const blocked = (n: number) => vi.waitFor(async () => expect(Number((await other.execute<{ n: string }>(sql`select count(*) as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)).rows[0].n)).toBe(n), { timeout: 5000 });
+    await vi.waitFor(async () => expect((await other.execute(sql`select 1 from pg_locks where mode = 'RowShareLock' and relation = 'papers'::regclass`)).rows.length).toBeGreaterThan(0));
+    expect(await waits(1, async () => {
+      const reply = s.addComment(db, "writing", { paperId: "9002", parentId: parent, body: "An answer" }); reply.catch(() => {}); await blocked(1);
+      const erased = s.eraseUser(db, "leaving"); erased.catch(() => {}); await blocked(2);
+      free(); await hold;
+      expect((await Promise.allSettled([reply, erased])).map(said)).toEqual(["done", "done"]);
+    })).toBe(0);
+    expect((await s.thread(db, "9002", null)).items.find((c) => c.id === parent)).toMatchObject({ body: "" }); // its place stays, for the answer
+    await s.eraseUser(db, "writing");
+  });
+  it("lets two readers answer each other at the same moment, and erase their accounts after marking each other", async () => {
+    expect(await waits(40, async (r) => {
+      const [a, b] = [`one${r}`, `two${r}`]; await old(a); await old(b);
+      const [mine, yours] = [await s.addComment(db, a, { paperId: "9002", body: "A" }), await s.addComment(db, b, { paperId: "9003", body: "B" })];
+      const both = [() => s.addComment(db, a, { paperId: "9003", body: "To B", parentId: yours }), () => s.addComment(db, b, { paperId: "9002", body: "To A", parentId: mine })];
+      // Without answers, neither account has anything on the other's paper, and only the marks tie the two together.
+      if (r % 2) expect((await Promise.allSettled([...both, ...both].map((f) => f()))).map(said)).toEqual(["done", "done", "done", "done"]);
+      await s.setCommentVote(db, a, yours, true); await s.setCommentVote(db, b, mine, true);
+      expect((await Promise.allSettled([s.eraseUser(db, a), s.eraseUser(db, b)])).map(said)).toEqual(["done", "done"]);
+    })).toBe(0);
   });
 
   it("keeps no run of empty lines and no comment that a reader would see as empty", async () => {

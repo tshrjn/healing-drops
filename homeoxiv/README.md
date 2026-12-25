@@ -34,9 +34,9 @@ Check a change with `npm run typecheck`, `npm run build` and `TEST_DATABASE_URL=
 
 Run `db:migrate` and `db:load` by hand, never from a build: previews and production share a database. When a change adds a migration, run `db:migrate` before or right after pushing it, because the new code needs the new columns.
 
-## Limit how often one visitor can read
+## Launch step: limit how often one visitor can read
 
-Writing has limits in the code. Reading has none, because the place for that is in front of the site, where a refused request costs nothing. In Vercel, open the project's Firewall, add a custom rule and publish it:
+Do this before the site opens to the public. Writing has limits in the code. Reading has none, because the place for that is in front of the site, where a refused request costs nothing. The file of a list (`/export`) is the heaviest thing that anybody can ask for without an account. In Vercel, open the project's Firewall, add a custom rule and publish it:
 
 | Field | Value |
 |---|---|
@@ -61,11 +61,25 @@ Then `npm run db:load` copies the file into the database.
 
 ## Refresh it
 
-Nothing runs on a schedule yet. To bring in new papers, corrections and retractions:
+### The weekly check
+
+The workflow **HomeoXiv sources** (`.github/workflows/homeoxiv-sources.yml`) asks Europe PMC and PubMed every Monday, and puts what has changed in one pull request, on the branch `homeoxiv-sources`. It never pushes to `main`. It uses no secret and no paid model, so new papers go in without a summary. A new retraction stands in capitals in the title and first in the text, with a link to the notice.
+
+- **It starts only once the workflow is on `main`.** GitHub runs schedules from the default branch and from no other. To run it at once, open *Actions*, *HomeoXiv sources*, *Run workflow*.
+- **One setting has to be on:** *Settings*, *Actions*, *General*, *Workflow permissions*, *Allow GitHub Actions to create and approve pull requests*. The run says so when it is off. Leave the choice above it at read only, because the workflow asks for what it needs.
+- GitHub starts no checks by itself on a pull request that an Action has opened, so the tests run in the workflow. When they fail on the new data, the pull request is still there, says so in its title, and the run is red.
+- An open pull request is written anew by the next run. If somebody has added a commit to its branch, summaries for example, the run leaves the branch alone, turns red and says what it found.
+- After merging, run `npm run db:load`. Until then readers see the old list, and /about the old date.
+
+"Sources last checked" on /about comes from `data/sources.json`, which `ingest` writes and `db:load` copies into the database. It is the day of the oldest answer that the run used, not the day of a build. Beside it stands the number of papers that neither source could tell anything about, because the searches no longer list them and they have no PubMed number or PubMed does not know it.
+
+### By hand
+
+To bring in new papers, corrections and retractions, and to write the summaries of new papers:
 
 1. `npm run ingest`. Papers already in the file stay and are updated. A summary is dropped when its paper's title, abstract or retraction status has changed.
 2. `npm run summarize -- --dry-run` says how many papers have no checked summary, and the same without `--dry-run` writes them. Papers that have one are left alone.
-3. Look at the change in `data/papers.ndjson`, which holds one paper per line, and at `data/summary-checks.json`, which says what the checker objected to. Commit both.
+3. Look at the change in `data/papers.ndjson`, which holds one paper per line, and at `data/summary-checks.json`, which says what the checker objected to. Commit them with `data/sources.json`.
 4. `npm run db:load`. Readers see the new list within half a minute, or a minute for a search, and the site needs no new build.
 
 ### What a load changes

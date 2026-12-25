@@ -1,11 +1,12 @@
 import { sql, type SQL } from "drizzle-orm";
-import type { Db } from "../db";
+import { atomically, type Db } from "../db";
+import { loads } from "../db/schema";
 import { cardOf } from "./card";
 import { acronym } from "./find";
 import { matches } from "./follows";
 import { directory, idsOf, nameSearch, placeSearch, renamedAuthors, renamedPlaces, resolveAuthors, searchable, type Stored } from "./people";
 import { resultOf, TOPIC_BY_ID } from "./taxonomy";
-import type { Paper } from "./types";
+import type { Paper, Sources } from "./types";
 
 /*
  * The database can be far away, so one statement can cost a quarter of a second. Everything here works on whole lists, and the
@@ -59,9 +60,9 @@ const rowOf = (p: Paper) => ({
  * Makes the site show what the file holds. A paper that has left the file is hidden and not deleted, so its stars and comments
  * come back with it. Losing many at once is more likely a broken file than a decision, so that needs `allowRemovals`.
  */
-export async function loadCatalogue(db: Db, input: Paper[], { allowRemovals = false } = {}): Promise<{ added: number; total: number; hidden: number; joined: number }> {
+export async function loadCatalogue(db: Db, input: Paper[], { allowRemovals = false, sources = null }: { allowRemovals?: boolean; sources?: Sources | null } = {}): Promise<{ added: number; total: number; hidden: number; joined: number }> {
   const list = resolveAuthors(input), { authors, institutions } = directory(list);
-  return db.transaction(async (tx) => {
+  return atomically(db, async (tx) => {
     const before = (await tx.execute<Stored & { listed: boolean }>(sql`select id, listed, data->>'publishedAt' as "publishedAt", data->'authors' as authors, data->'institutions' as institutions from papers`)).rows;
     const existing = new Set(before.map((p) => p.id));
     const also: Moves = list.flatMap((p) => (p.also ?? []).map((old): Moves[number] => [old, p.id])), joined = also.filter(([old]) => existing.has(old));
@@ -106,7 +107,7 @@ export async function loadCatalogue(db: Db, input: Paper[], { allowRemovals = fa
       insert into notifications (user_id, kind, paper_id)
       select distinct f.user_id, 'paper', p.id from papers p join follows f on ${matches(sql`p`)}
       where p.id = any(${sql.param(added)}::text[]) and p.published_at > current_date - 90`);
-    await tx.execute(sql`insert into catalogue_loads default values`); // tells the site that what it has cached is out of date
+    await tx.insert(loads).values({ sources }); // tells the site that what it has cached is out of date
     return { added: added.length, total: list.length, hidden: leaving, joined: joined.length };
   });
 }

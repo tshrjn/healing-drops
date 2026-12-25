@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, customType, date, index, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Card } from "../lib/card";
-import type { Paper } from "../lib/types";
+import type { Paper, Sources } from "../lib/types";
 
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
 const at = (name: string) => timestamp(name, { withTimezone: true });
@@ -61,8 +61,8 @@ export const institutions = pgTable("institutions", {
   paperCount: integer("paper_count").notNull(), search: text().notNull(),
 }, (t) => [index("institutions_count_idx").on(t.paperCount.desc())]);
 
-/** One row for each load. Pages keep what they read until this changes. */
-export const loads = pgTable("catalogue_loads", { id: integer().primaryKey().generatedAlwaysAsIdentity(), at: at("at").notNull().defaultNow() });
+/** One row for each load. Pages keep what they read until this changes. `sources` says when the papers were last looked up, for /about. */
+export const loads = pgTable("catalogue_loads", { id: integer().primaryKey().generatedAlwaysAsIdentity(), at: at("at").notNull().defaultNow(), sources: jsonb().$type<Sources>() });
 
 export const users = pgTable("users", {
   id: text().primaryKey(), handle: text().notNull().unique(), name: text().notNull(), imageUrl: text("image_url"),

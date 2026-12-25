@@ -1,7 +1,7 @@
 import { createServer, connect as open, type AddressInfo, type Server, type Socket } from "node:net";
 import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { connect, lostConnection } from "../src/db";
+import { atomically, connect, lostConnection } from "../src/db";
 
 const base = process.env.TEST_DATABASE_URL;
 
@@ -26,6 +26,32 @@ async function unsteady(drop: number, cut?: { at: RegExp; times: number }) {
   stop.push(() => { for (const s of sockets) s.destroy(); server.close(); });
   return { db: connect(url.toString()), seen };
 }
+describe.skipIf(!base)("two transactions that wait for each other", () => {
+  /** Each takes one lock, waits until the other has the other one, and then asks for it. `again` makes that happen on every try. */
+  const cross = async (again: boolean) => {
+    const db = connect(base!), warned = vi.spyOn(console, "warn").mockImplementation(() => {}), tries = [0, 0];
+    const run = (me: number) => atomically(db, async (tx) => {
+      const first = tries[me]++ === 0;
+      await tx.execute(sql`select pg_advisory_xact_lock(${7700 + me})`);
+      if (first || again) await new Promise((r) => setTimeout(r, 150));
+      await tx.execute(sql`select pg_advisory_xact_lock(${7700 + 1 - me})`);
+      return me;
+    });
+    try { return { ends: await Promise.allSettled([run(0), run(1)]), tries, warned: warned.mock.calls.length }; } finally { warned.mockRestore(); }
+  };
+  it("are both done in the end, and the log says that it happened", async () => {
+    const { ends, tries, warned } = await cross(false);
+    expect(ends).toEqual([{ status: "fulfilled", value: 0 }, { status: "fulfilled", value: 1 }]);
+    expect([tries[0] + tries[1], warned]).toEqual([3, 1]);
+  }, 20_000);
+  it("are not tried for ever, and nothing else is tried again", async () => {
+    const db = connect(base!); let tries = 0; const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const failing = (code: string) => atomically(db, async () => { tries++; throw Object.assign(new Error("outer"), { cause: { code } }); });
+    await expect(failing("40P01")).rejects.toThrow("outer"); expect(tries).toBe(3);
+    tries = 0; await expect(failing("23505")).rejects.toThrow("outer"); expect(tries).toBe(1);
+    warned.mockRestore();
+  });
+});
 const stop: (() => void)[] = [];
 afterEach(() => { for (const f of stop.splice(0)) f(); });
 

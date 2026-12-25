@@ -27,7 +27,8 @@ export function PlaceField({ here, chosen, to, clear }: { here: PlaceChoice[]; c
   const near = here.filter((p) => !text || begins(words(p.name), text)).slice(0, text ? 8 : 40), known = new Set(near.map((p) => p.id));
   const far = ask && all.q === ask ? (all.found ?? []).filter((p) => !known.has(p.id)) : [], list = [...near, ...far], mark = terms(text);
   const failed = !!ask && all.q === ask && !all.found, none = !!ask && all.q === ask && !!all.found && !list.length;
-  useEffect(() => setAt(-1), [text, all]);
+  const [of, setOf] = useState({ text, all });
+  if (of.text !== text || of.all !== all) { setOf({ text, all }); setAt(-1); }
   const choose = (p: PlaceChoice) => { setOpen(false); setQ(p.name); setTyped(false); ref.current?.blur(); go(to.replace("PLACE", encodeURIComponent(p.id))); };
   const row = (p: PlaceChoice, n: number) => <div key={p.id} id={`${id}-${n}`} role="option" aria-selected={at === n} onMouseDown={(e) => e.preventDefault()} onMouseMove={() => setAt(n)} onClick={() => choose(p)} className={`${OPTION} px-3`}><span className="min-w-0"><Marked text={p.name} terms={mark} /></span><span className="shrink-0 text-muted tabular-nums">{num(p.n)}</span></div>;
   return <div className="relative">

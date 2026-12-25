@@ -1,5 +1,5 @@
 import type { Catalog } from "./catalog/types";
-import { begins, words } from "./find";
+import { begins, identifier, respell, words } from "./find";
 import { authorHref, institutionHref, num, paperHref, plural } from "./format";
 import { CAVEATS, studyLabel, TOPICS } from "./taxonomy";
 
@@ -8,6 +8,17 @@ export type Suggestion = { href: string; label: string; note?: string; about?: s
 export type Suggestions = { topics: Suggestion[]; people: Suggestion[]; places: Suggestion[]; papers: Suggestion[] };
 
 export const topicsFor = (q: string) => TOPICS.filter((t) => begins(words(`${t.name} ${t.blurb}`), q)).sort((a, b) => Number(begins(words(b.name), q)) - Number(begins(words(a.name), q)));
+
+/**
+ * Another spelling of a search, when it finds more. A misspelt word can still match a few papers, because the database compares the
+ * stems of words, so a word that stands nowhere in the catalogue is enough, however many papers were found.
+ */
+export async function didYouMean(c: Catalog, q: string, { found, few, about }: { /** Papers and names. */ found: number; few: boolean; about: boolean }): Promise<string | null> {
+  const other = identifier(q) ? null : respell(q, await c.vocabulary(), few);
+  if (!other) return null;
+  const all = await Promise.all([c.list({ sort: "relevance", q: other, pageSize: 1, about }), c.authors({ q: other, limit: 1 }), c.institutions({ q: other, limit: 1 })]);
+  return all.reduce((n, r) => n + r.total, 0) > found ? other : null;
+}
 
 /** The topics with papers, the largest first. */
 export async function topicsBySize(catalog: Catalog) {

@@ -6,17 +6,17 @@
  *   npm run ingest -- --fresh      ignore cached responses
  *
  * Every response is cached in .cache/, so a stopped run carries on where it left off.
- * No API key is needed. Summaries from earlier runs are kept.
+ * No API key is needed. Summaries from earlier runs are kept. The day of the check goes into sources.json beside the papers, for /about.
  */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { normalizeRecord, QUERIES, type EpmcRecord } from "../src/lib/ingest/europepmc";
 import { joinRecords, keepIds } from "../src/lib/ingest/carry";
 import { applyOa, hasFullText, openArticle } from "../src/lib/ingest/pmc-oa";
 import { parsePubmed } from "../src/lib/ingest/pubmed";
-import { fullTextHash, isRemoved, readPapers, writePapers } from "../src/lib/store";
+import { fullTextHash, isRemoved, readPapers, writePapers, writeSources } from "../src/lib/store";
 import { tidySections } from "../src/lib/text";
 import type { Paper } from "../src/lib/types";
 
@@ -32,12 +32,15 @@ mkdirSync(TEXT, { recursive: true });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const DAY = 86_400_000;
 const nextSlot = new Map<string, number>();
+/** The two sources that say whether a paper has been corrected or retracted, and the oldest of their answers that this run used. */
+const SOURCES = ["www.ebi.ac.uk", "eutils.ncbi.nlm.nih.gov"];
+let asked = Date.now();
 
 /** Fetch with a disk cache, a per-host gap between requests, and retries on 429/5xx. Null means 404. */
 async function get(url: string, maxAgeDays: number): Promise<string | null> {
   const file = join(CACHE, createHash("sha256").update(url).digest("hex"));
-  if (!args.fresh && existsSync(file) && Date.now() - statSync(file).mtimeMs < maxAgeDays * DAY) return readFileSync(file, "utf8");
-  const host = new URL(url).host;
+  const host = new URL(url).host, held = args.fresh || !existsSync(file) ? 0 : statSync(file).mtimeMs;
+  if (held && Date.now() - held < maxAgeDays * DAY) { if (SOURCES.includes(host)) asked = Math.min(asked, held); return readFileSync(file, "utf8"); }
   const gap = host.endsWith("amazonaws.com") ? 30 : 400; // NCBI allows 3 requests a second without a key
   for (let attempt = 0; ; attempt++) {
     const at = Math.max(Date.now(), nextSlot.get(host) ?? 0);
@@ -86,17 +89,21 @@ async function pubmedNewest(known: Set<string>): Promise<Paper[]> {
 }
 
 /** PubMed is the only source of conflict statements for papers without open full text, and a second one for retraction notices. */
-type Said = Pick<Paper, "conflicts" | "funding" | "retractionNotice">;
+type Said = Pick<Paper, "conflicts" | "funding" | "retractionNotice" | "isRetracted">;
+/** By PubMed number. */
 async function statements(papers: Paper[]): Promise<Map<string, Said>> {
   const out = new Map<string, Said>();
   const ids = papers.flatMap((p) => p.pmid ?? []).sort();
   for (let i = 0; i < ids.length; i += 200) {
     const url = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?${new URLSearchParams({ db: "pubmed", id: ids.slice(i, i + 200).join(","), retmode: "xml" })}`;
-    for (const p of parsePubmed((await get(url, 30)) ?? "")) out.set(p.id, { conflicts: p.conflicts, funding: p.funding, retractionNotice: p.retractionNotice });
+    for (const p of parsePubmed((await get(url, 1)) ?? "")) if (p.pmid) out.set(p.pmid, { conflicts: p.conflicts, funding: p.funding, retractionNotice: p.retractionNotice, isRetracted: p.isRetracted });
     console.log(`PubMed statements: ${Math.min(i + 200, ids.length)} of ${ids.length}`);
   }
   return out;
 }
+
+/** What the record says goes first, except that one source is enough for a retraction. */
+const told = (p: Paper, s: Said): Paper => ({ ...p, conflicts: s.conflicts ?? p.conflicts, funding: p.funding ?? s.funding, retractionNotice: p.retractionNotice ?? s.retractionNotice, isRetracted: p.isRetracted || s.isRetracted });
 
 async function enrich(p: Paper): Promise<Paper> {
   if (!p.pmcid) return p;
@@ -140,10 +147,13 @@ for (const p of [...byDate].sort((a, b) => b.citedBy - a.citedBy)) { if (keep.si
 // Anything already in the catalogue stays and is refreshed, even past the limit, because people may have linked to it.
 const had = new Map(previous.map((p) => [p.id, p]));
 for (const p of byDate) if (had.has(p.id)) keep.set(p.id, p);
+// Those that the searches no longer give are kept as they are, but PubMed is asked about them too, because they can still be retracted.
 const unseen = previous.filter((p) => !keep.has(p.id));
 
-const said = await statements([...keep.values()]);
-for (const [id, s] of said) { const p = keep.get(id); if (p) keep.set(id, { ...p, conflicts: s.conflicts ?? p.conflicts, funding: p.funding ?? s.funding, retractionNotice: p.retractionNotice ?? s.retractionNotice, isRetracted: p.isRetracted || !!s.retractionNotice }); }
+const said = await statements([...keep.values(), ...unseen]);
+const heard = (p: Paper) => { const s = p.pmid ? said.get(p.pmid) : undefined; return s ? told(p, s) : p; };
+for (const [id, p] of keep) keep.set(id, heard(p));
+const missed = unseen.filter((p) => !p.pmid || !said.has(p.pmid));
 let done = 0, failed = 0;
 const papers = await pool([...keep.values()], 8, async (p): Promise<Paper> => {
   let q = p;
@@ -153,8 +163,10 @@ const papers = await pool([...keep.values()], 8, async (p): Promise<Paper> => {
   const old = had.get(p.id);
   return { ...q, abstract: tidySections(q.abstract), fullTextHash: q.fullTextHash ?? old?.fullTextHash, summary: old?.summary ?? null };
 });
-papers.push(...unseen);
+papers.push(...unseen.map(heard));
 writePapers(args.out, papers);
-if (unseen.length) console.log(`${unseen.length} papers were not found this time and were kept as they were.`);
+writeSources(join(dirname(args.out), "sources.json"), { checked: new Date(asked).toISOString().slice(0, 10), missed: missed.length });
+if (unseen.length) console.log(`${unseen.length} papers were not in the lists this time and were kept. PubMed was asked about them.`);
+if (missed.length) console.log(`${missed.length} papers could not be looked up at all: ${missed.map((p) => p.id).join(", ")}`);
 const n = (f: (p: Paper) => unknown) => papers.filter(f).length;
 console.log(`Wrote ${papers.length} papers to ${args.out}: ${n((p) => p.abstract.length)} with abstract, ${n((p) => p.institutions.length)} with institutions, ${n((p) => p.figure)} with figure, ${n((p) => p.pdfUrl)} with viewable PDF, ${n((p) => p.conflicts)} with conflict statement, ${n((p) => p.funding)} with funding, ${n((p) => p.isRetracted)} retracted (${n((p) => p.retractionNotice)} with a link to the notice), ${n((p) => p.summary)} with summary. ${failed} open-access lookups failed.`);

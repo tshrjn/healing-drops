@@ -1,0 +1,89 @@
+name: HomeoXiv sources
+# Asks Europe PMC and PubMed once a week for new papers, corrections and retractions, and puts what has changed in one pull request
+# for a person to merge. It uses no secret and no paid model, and never pushes to main. It runs only once this file is on main.
+on:
+  schedule:
+    - cron: "23 3 * * 1"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: homeoxiv-sources
+jobs:
+  # Runs code from npm, so it may read the repository and nothing else.
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.start.outputs.commit }}
+      tests: ${{ steps.tests.outcome }}
+    defaults:
+      run:
+        working-directory: homeoxiv
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: hx
+          POSTGRES_PASSWORD: hx
+          POSTGRES_DB: hx_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U hx -d hx_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v6
+        with: { ref: main, persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: homeoxiv/package-lock.json
+      - run: npm ci
+      - id: start
+        run: |
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          cp data/papers.ndjson "$RUNNER_TEMP/before.ndjson"
+      - run: npm run ingest -- --fresh
+      # The pull request is opened even when they fail, because a retraction must not wait for that. The last step below turns the run red.
+      - id: tests
+        continue-on-error: true
+        run: npm test
+        env:
+          TEST_DATABASE_URL: postgres://hx:hx@localhost:5432/hx_test
+      - run: |
+          npx tsx scripts/sources-report.ts --before "$RUNNER_TEMP/before.ndjson" --tests "$TESTS" --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --out "$RUNNER_TEMP/sources"
+          cp data/papers.ndjson data/sources.json "$RUNNER_TEMP/sources/"
+        env:
+          TESTS: ${{ steps.tests.outcome }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: sources
+          path: ${{ runner.temp }}/sources
+          if-no-files-found: error
+          retention-days: 14
+  # May write, so it runs nothing from npm: only git, gh and one short script.
+  propose:
+    needs: look
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        with: { ref: "${{ needs.look.outputs.commit }}" }
+      - uses: actions/download-artifact@v7
+        with:
+          name: sources
+          path: ${{ runner.temp }}/sources
+      - run: homeoxiv/scripts/sources-pr.sh "$RUNNER_TEMP/sources"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: needs.look.outputs.tests != 'success'
+        run: |
+          echo "::error::The pull request is there, but the tests fail on the new data. See the job \"look\"."
+          exit 1

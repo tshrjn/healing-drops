@@ -8,8 +8,8 @@ export async function GET(req: Request) {
   const asked = new URL(req.url).searchParams, as = referenceFormat(asked.get("as")), state = readFeed(searchOf(asked), "new");
   if (!as || state.sort === "following") return new Response("Not found", { status: 404 });
   const author = asked.get("author")?.slice(0, 100) || undefined;
-  const { items } = await catalog.list({ ...listQuery(state, { author, any: asked.get("any") === "1" || undefined }), page: 1, pageSize: EXPORTED });
-  const file = referenceFile(await catalog.full(items.map((p) => p.id)), as, `${BRAND.name.toLowerCase()}-${items.length}-papers`);
+  const papers = await catalog.references({ ...listQuery(state, { author, any: asked.get("any") === "1" || undefined }), page: 1, pageSize: EXPORTED });
+  const file = referenceFile(papers, as, `${BRAND.name.toLowerCase()}-${papers.length}-papers`);
   file.headers.set("cache-control", "public, max-age=60, s-maxage=300");
   return file;
 }

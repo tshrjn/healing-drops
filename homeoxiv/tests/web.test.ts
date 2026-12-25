@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
 import { siteAddress } from "../src/lib/brand";
 import { policy } from "../src/lib/csp";
-import { acronym, excerpt, identifier, marks, respell, terms } from "../src/lib/find";
+import { acronym, excerpt, identifier, marks, respell, terms, vocabulary } from "../src/lib/find";
 import { readBody } from "../src/lib/origin";
 import { readFeed, searchOf } from "../src/lib/params";
 import { memoryCatalog } from "../src/lib/catalog/memory";
@@ -42,6 +42,10 @@ describe("search words", () => {
     const known: [string, number][] = [["belladonna", 5], ["arnica", 20], ["asthma", 9], ["manchanda", 3]];
     expect(respell("Belladona in Asthma", known)).toBe("belladonna in Asthma");
     expect(respell("manchnada", known)).toBe("manchanda");
+    // A word in one abstract alone may be a slip of its writer: known when plenty was found, unknown when not, and never offered.
+    const words = vocabulary(["Asthma in children", "Asthma"], ["Migrane and asthma.", "Median time, median", "The median"]);
+    expect(Object.fromEntries(words)).toMatchObject({ asthma: 3, migrane: 0, median: 2 });
+    expect([respell("migrane", [...words, ["migraine", 4]]), respell("migrane", [...words, ["migraine", 4]], false), respell("migrand", words), respell("median", [...words, ["media", 90]])]).toEqual(["migraine", null, null, null]);
     expect(respell("arni", known)).toBeNull(); // the start of a word that is there
   });
 });

@@ -1,7 +1,8 @@
 import { and, arrayContains, arrayOverlaps, asc, count, desc, eq, getTableColumns, gt, gte, inArray, isNotNull, like, lte, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "../../db";
-import { authorAliases, authors, institutions, pageAliases, papers } from "../../db/schema";
+import { authorAliases, authors, institutions, loads, pageAliases, papers } from "../../db/schema";
 import { cardOf, type Card } from "../card";
+import { CITED, type Reference } from "../cite";
 import { citation, CLOSE, identifier, LIFT, loose, plainly, vocabulary, weigh, wordsOf } from "../find";
 import { withheld } from "../store";
 import { searchable } from "../text";
@@ -12,6 +13,9 @@ import { PAGE_SIZE, POPULAR, TRENDING, type Catalog, type Facets, type ListQuery
 // Before the first load after an update a paper has no card yet, so the whole record is read and the card made here.
 const cols = { id: papers.id, card: papers.card, data: sql<Paper | null>`case when ${papers.card} is null then ${papers.data} end` };
 const read = (r: { card: Card | null; data: Paper | null }): Card => r.card ?? cardOf(withheld(r.data!));
+
+const reference = sql<Reference>`jsonb_build_object(${sql.join(CITED.map((k) => sql`${k}::text, ${papers.data}->${k}::text`), sql`, `)}, 'authors',
+  (select coalesce(jsonb_agg(a - array['id', 'orcid', 'institutionIds'] order by i), '[]') from jsonb_array_elements(${papers.data}->'authors') with ordinality x(a, i)))`;
 
 const escape = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 /** Every word of the query has to begin a word of the name. */
@@ -100,6 +104,13 @@ export function postgresCatalog(db: Db): Catalog {
     return { where, last: sql`${rank} = 3`, match: query && [asc(rank), desc(lifted(near ? sql`(${near.sum} + ${near.place})` : sql`ts_rank(${papers.search}, ${query})`))] };
   };
 
+  /** What a list holds and in which order, for its cards and for its references. */
+  const ordered = async (q: ListQuery) => {
+    const { where, match, last } = await conditions(q), size = q.pageSize ?? PAGE_SIZE, best = q.sort === "relevance" ? match : null;
+    const lead = q.sort === "trending" ? [desc(activity)] : q.sort === "cited" ? [desc(papers.citedBy)] : q.sort === "starred" ? [desc(starsThatCount)] : best ?? [];
+    return { where, last, best, order: [...lead, desc(papers.publishedAt), asc(papers.id)], size, from: ((q.page ?? 1) - 1) * size };
+  };
+
   const cards = async (ids: string[]) => {
     if (!ids.length) return [];
     const byId = new Map((await db.select(cols).from(papers).where(and(listed, inArray(papers.id, ids)))).map((r) => [r.id, read(r)]));
@@ -116,12 +127,18 @@ export function postgresCatalog(db: Db): Catalog {
       const byId = new Map((ids.length ? await db.select({ id: papers.id, data: papers.data }).from(papers).where(and(listed, inArray(papers.id, ids))) : []).map((r) => [r.id, withheld(r.data)]));
       return ids.flatMap((id) => byId.get(id) ?? []);
     },
+    references: async (of) => {
+      if (Array.isArray(of)) {
+        const byId = new Map((of.length ? await db.select({ id: papers.id, r: reference }).from(papers).where(and(listed, inArray(papers.id, of))) : []).map((x) => [x.id, x.r]));
+        return of.flatMap((id) => byId.get(id) ?? []);
+      }
+      const { where, order, size, from } = await ordered(of);
+      return (await db.select({ r: reference }).from(papers).where(where()).orderBy(...order).limit(size).offset(from)).map((x) => x.r);
+    },
     list: async (q) => {
-      const { where, match, last } = await conditions(q), size = q.pageSize ?? PAGE_SIZE;
-      const best = q.sort === "relevance" ? match : null;
-      const lead = q.sort === "trending" ? [desc(activity)] : q.sort === "cited" ? [desc(papers.citedBy)] : q.sort === "starred" ? [desc(starsThatCount)] : best ?? [];
+      const { where, order, size, from, best, last } = await ordered(q);
       const [rows, [{ n, low }]] = await Promise.all([
-        db.select({ ...cols, abstract: q.q ? sql<Paper["abstract"]>`${papers.data}->'abstract'` : sql<Paper["abstract"]>`'[]'::jsonb` }).from(papers).where(where()).orderBy(...lead, desc(papers.publishedAt), asc(papers.id)).limit(size).offset(((q.page ?? 1) - 1) * size),
+        db.select({ ...cols, abstract: q.q ? sql<Paper["abstract"]>`${papers.data}->'abstract'` : sql<Paper["abstract"]>`'[]'::jsonb` }).from(papers).where(where()).orderBy(...order).limit(size).offset(from),
         db.select({ n: count(), low: best ? sql<number>`(count(*) filter (where ${last}))::int` : sql<number>`0` }).from(papers).where(where()),
       ]);
       return { items: rows.map((r) => (q.q ? explain(read(r), r.abstract, q.q) : read(r))), total: n, last: low };
@@ -191,16 +208,17 @@ export function postgresCatalog(db: Db): Catalog {
       return (await db.execute<{ id: string; name: string; shared: number }>(sql`select t.id, t.name, count(*)::int as shared from ${papers}, unnest(${col}) x join ${table} t on t.id = x where ${listed} and ${arrayContains(col, [id])} and x <> ${id} group by t.id, t.name order by 3 desc, t.name limit ${limit}`)).rows;
     },
     stats: async () => {
-      const [[p], [a], [i], topics] = await Promise.all([
-        db.select({ n: count(), about: sql<number>`(count(*) filter (where ${about}))::int`, newest: sql<string | null>`max(${papers.publishedAt})::text` }).from(papers).where(listed),
+      const [[p], [a], [i], topics, [last]] = await Promise.all([
+        db.select({ n: count(), about: sql<number>`(count(*) filter (where ${about}))::int`, newest: sql<string | null>`max(${papers.publishedAt})::text`, unchecked: sql<number>`(count(*) filter (where ${papers.data}->>'summary' is not null and ${papers.data}->'summary'->>'check' is null))::int` }).from(papers).where(listed),
         db.select({ n: count() }).from(authors), db.select({ n: count() }).from(institutions),
         db.execute<{ k: string; n: number }>(sql`select t as k, count(*)::int as n from ${papers}, unnest(${papers.topics}) t where ${listed} and ${about} group by t`),
+        db.select({ sources: loads.sources }).from(loads).orderBy(desc(loads.id)).limit(1).catch(() => []), // a database from before that column
       ]);
-      return { about: p.about, mentions: p.n - p.about, newest: p.newest, authors: a.n, institutions: i.n, topics: Object.fromEntries(topics.rows.map((r) => [r.k, r.n])) };
+      return { about: p.about, mentions: p.n - p.about, newest: p.newest, authors: a.n, institutions: i.n, topics: Object.fromEntries(topics.rows.map((r) => [r.k, r.n])), unchecked: p.unchecked, sources: last?.sources ?? null };
     },
     vocabulary: async () => {
-      const [t, a, i] = await Promise.all([db.select({ s: sql<string>`${papers.data}->>'title'` }).from(papers).where(listed), db.select({ s: authors.name }).from(authors), db.select({ s: institutions.name }).from(institutions)]);
-      return vocabulary([...t, ...a, ...i].map((r) => r.s));
+      const [t, a, i] = await Promise.all([db.select({ s: sql<string>`${papers.data}->>'title'`, abstract: sql<Paper["abstract"]>`${papers.data}->'abstract'` }).from(papers).where(listed), db.select({ s: authors.name }).from(authors), db.select({ s: institutions.name }).from(institutions)]);
+      return vocabulary([...t, ...a, ...i].map((r) => r.s), t.map((p) => p.abstract.map((s) => s.text).join(" ")));
     },
     ready: async () => { await db.execute(sql`select 1`); },
     ids: () => db.select({ id: papers.id, publishedAt: papers.publishedAt }).from(papers).where(listed).orderBy(desc(papers.publishedAt), asc(papers.id)).limit(45_000),

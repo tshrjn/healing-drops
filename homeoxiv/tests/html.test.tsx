@@ -317,6 +317,26 @@ describe("page markup", () => {
     for (const q of ["", "as=exe", "as=bib&sort=following"]) expect((await get(q)).status, q).toBe(404);
   });
 
+  it("says on /about when the sources were asked, what they could not tell, and whether summaries wait for a check", async () => {
+    const { default: About } = await import("../src/app/about/page"), { catalog } = await import("../src/lib/catalog"), stats = await catalog.stats();
+    const page = async (x: object) => { const spy = vi.spyOn(catalog, "stats").mockResolvedValue({ ...stats, ...x }); const t = (await html(await About())).replace(/<[^>]*>/g, ""); spy.mockRestore(); return t; };
+    const some = await page({ sources: { checked: "2026-12-25", missed: 8 }, unchecked: 4 });
+    expect(some).toContain("Sources last checked 25 Dec 2026. A correction or a retraction since then is not here yet. That day 8 papers here could not be looked up, so they stand as they were at an earlier check.");
+    expect(some).toMatch(/at the end\. Some older ones, written from an abstract, have not been yet\. Both models/);
+    const none = await page({ sources: { checked: "2026-12-25", missed: 0 }, unchecked: 0 });
+    expect(none).toContain("Sources last checked 25 Dec 2026."); expect(none).not.toMatch(/looked up|have not been yet/); expect(none).toMatch(/at the end\. Both models/);
+    expect(await page({ sources: null })).not.toContain("last checked");
+  });
+
+  it("shows a page without scripts: React still writes the waiting part and its content as the rules expect", async () => {
+    const { renderToReadableStream } = await import("react-dom/server.browser"), { Suspense } = await import("react"), { NO_SCRIPT } = await import("../src/lib/no-script");
+    const Late = async () => { await new Promise((r) => setTimeout(r, 20)); return <h1>The content</h1>; };
+    const got = await new Response(await renderToReadableStream(<html><body><header><Suspense fallback="…"><Late /></Suspense></header><main><Suspense fallback={<p>Shapes</p>}><Late /></Suspense></main><footer /></body></html>)).text();
+    const [, n] = got.match(/<main><!--\$\?--><template id="B:(\d+)"><\/template><p>Shapes<\/p>/)!, after = got.slice(got.indexOf("</footer>"));
+    expect(after).toMatch(new RegExp(`<div hidden id="S:${n}"><h1>The content</h1></div>`));
+    for (const part of [`body:has(>main>template[id="B:${n}"])>main>*{display:none}`, `body:has(>main>template[id="B:${n}"])>div[id="S:${n}"]{display:block!important}`]) expect(NO_SCRIPT).toContain(part);
+  });
+
   it("looks up institutions for the filter by any part of the name that starts a word", async () => {
     const { GET } = await import("../src/app/api/institutions/route"), get = async (q: string) => (await GET(new Request(`https://x.example/api/institutions?q=${q}`))).json();
     expect(await get("hosp")).toEqual([{ id: "beta-hospital", name: "Beta Hospital", n: 4 }]);

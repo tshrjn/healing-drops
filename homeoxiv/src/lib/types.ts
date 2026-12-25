@@ -87,3 +87,6 @@ export type Paper = {
   retractedTrial?: { number: string | null; report: string } | null;
   summary: Summary | null;
 };
+
+/** The day on which `ingest` last asked Europe PMC and PubMed, and how many papers neither could then tell anything about. */
+export type Sources = { checked: string; missed: number };

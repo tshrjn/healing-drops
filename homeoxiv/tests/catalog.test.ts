@@ -6,10 +6,12 @@ import { loads } from "../src/db/schema";
 import { memoryCatalog } from "../src/lib/catalog/memory";
 import { postgresCatalog } from "../src/lib/catalog/postgres";
 import type { Catalog } from "../src/lib/catalog/types";
+import { CITED, referenceFile } from "../src/lib/cite";
 import { respell } from "../src/lib/find";
 import { loadCatalogue } from "../src/lib/load";
 import { activityOf } from "../src/lib/social";
 import { readPapers } from "../src/lib/store";
+import { didYouMean } from "../src/lib/suggest";
 import { TOPICS } from "../src/lib/taxonomy";
 import { KNOWN_BY_NAME } from "./fixtures/known";
 import { fixturePapers } from "./fixtures/papers";
@@ -186,6 +188,16 @@ function contract(name: string, make: () => Promise<Catalog>) {
       expect((await c.full(["9004", "x", "9001"])).map((p) => [p.id, p.journal])).toEqual([["9004", "Fixture Journal"], ["9001", "Fixture Journal"]]);
       expect(await c.full([])).toEqual([]);
     });
+    it("gives only what a reference says, for a list in its order and for papers by name", async () => {
+      const listed = await c.references({ sort: "cited", pageSize: 3 });
+      expect(listed.map((p) => p.id)).toEqual((await c.list({ sort: "cited", pageSize: 3 })).items.map((p) => p.id));
+      expect((await c.references({ sort: "cited", pageSize: 3, page: 2 })).map((p) => p.id)).toEqual((await c.list({ sort: "cited", pageSize: 3, page: 2 })).items.map((p) => p.id));
+      expect((await c.references(["9003", "nope", "9001"])).map((p) => p.id)).toEqual(["9003", "9001"]);
+      expect(await c.references([])).toEqual([]);
+      const whole = await c.full(["9001", "9005"]);
+      for (const as of ["bib", "ris"] as const) expect(await referenceFile(await c.references(["9001", "9005"]), as, "x").text()).toBe(await referenceFile(whole, as, "x").text());
+      for (const [i, p] of (await c.references(["9001", "9005"])).entries()) { for (const k of CITED) expect(p[k] ?? null, k).toEqual(whole[i][k] ?? null); expect(p.authors.map((a) => a.name)).toEqual(whole[i].authors.map((a) => a.name)); }
+    });
     it("knows the words it holds, for spelling", async () => {
       const known = await c.vocabulary();
       expect(respell("homeopahty astma", known)).toBe("homeopathy asthma");
@@ -276,6 +288,23 @@ async function soundOnly(c: Catalog) {
   }
 }
 it("puts forward only trials with a comparison group and no retraction, in every scope, from the seed file", () => soundOnly(memoryCatalog(mixed)));
+/** What people mistype, and words that are right though they stand only in abstracts. Both ways of searching have to agree. */
+const typos = async (c: Catalog) => {
+  const offered = async (q: string) => {
+    const [all, near, people, places] = await Promise.all([c.list({ sort: "relevance", q, about: true, pageSize: 1 }), c.list({ sort: "relevance", q, pageSize: 1 }), c.authors({ q, limit: 1 }), c.institutions({ q, limit: 1 })]);
+    return didYouMean(c, q, { found: all.total + people.total + places.total, few: near.total + people.total + places.total < 4, about: true });
+  };
+  for (const [q, right] of [["homeopaty", "homeopathy"], ["homoeopaty", "homeopathy"], ["homeopaty asthma", "homeopathy asthma"], ["belladona", "belladonna"], ["astma", "asthma"], ["migrane", "migraine"], ["alergic rhinitus", "allergic rhinitis"], ["placibo", "placebo"]]) expect(await offered(q), q).toBe(right);
+  for (const q of ["homeopathy", "homoeopathy", "mortality", "massage", "median", "because", "natrum mur", "frequency", "35339397", "10.1016/j.joim.2022.02.001"]) expect(await offered(q), q).toBeNull();
+};
+it("offers another spelling for a word that stands nowhere, in the real catalogue from the seed file", () => typos(memoryCatalog(readPapers("data/papers.ndjson"))));
+it("says how many summaries wait for a check and when the sources were asked, from the seed file", async () => {
+  const unchecked = fixturePapers.map((p) => (p.id !== "9002" ? p : { ...p, summary: { ...p.summary!, check: undefined } }));
+  expect((await memoryCatalog(fixturePapers, { checked: "2026-01-02", missed: 3 }).stats())).toMatchObject({ sources: { checked: "2026-01-02", missed: 3 } });
+  expect((await memoryCatalog(unchecked).stats()).unchecked).toBe((await memoryCatalog(fixturePapers).stats()).unchecked + 1);
+  expect((await memoryCatalog(readPapers("data/papers.ndjson")).stats()).unchecked).toBe(0);
+});
+
 it("puts forward no paper under a retraction and no study without a comparison group, for any topic of the real catalogue", async () => {
   const c = memoryCatalog(readPapers("data/papers.ndjson"));
   for (const t of [undefined, ...TOPICS.map((t) => t.id)]) {
@@ -337,7 +366,19 @@ if (url) {
     expect((await first("does homeopathy work better than placebo", 10, true)).map((p) => p.id)).toEqual(expect.arrayContaining(["16125589", "9310601"]));
     expect((await first("lung cancer", 3)).map((p) => p.studyType)).not.toContain("laboratory");
     expect((await c.list({ sort: "relevance", q: "migraine OR homeop", about: true })).total).toBeGreaterThan((await c.list({ sort: "relevance", q: "homeopathy", about: true })).total);
+    await typos(c);
+    expect(await c.stats()).toEqual({ ...(await memoryCatalog(readPapers("data/papers.ndjson")).stats()), topics: expect.anything() });
     await loadCatalogue(db, fixturePapers, { allowRemovals: true });
+  });
+  it("says when the sources were asked, from the last load, and still works before that column is there", async () => {
+    const c = postgresCatalog(db), sources = { checked: "2026-01-02", missed: 3 };
+    expect((await c.stats()).sources).toBeNull();
+    await loadCatalogue(db, fixturePapers, { sources });
+    expect((await c.stats()).sources).toEqual(sources);
+    await db.execute(sql`alter table catalogue_loads rename column sources to later`);
+    expect(await c.stats()).toMatchObject({ about: 4, sources: null });
+    await db.execute(sql`alter table catalogue_loads rename column later to sources`);
+    await loadCatalogue(db, fixturePapers);
   });
   it("finds papers with a discussion as soon as there is one", async () => {
     const c = postgresCatalog(db);

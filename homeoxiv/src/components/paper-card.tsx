@@ -7,6 +7,7 @@ import { NO_ACTIVITY, type Activity } from "@/lib/social";
 import { CAVEATS, isPlain, OUTCOMES, studyLabel, TOPIC_BY_ID, underRetraction, type Caveat, type Outcome } from "@/lib/taxonomy";
 import type { Paper } from "@/lib/types";
 import { StarButton } from "./client";
+import { CardFigure } from "./card-figure";
 import { StudyTag } from "./cover";
 import { Marked } from "./marked";
 import { CiteMenu, CopyLink } from "./share";
@@ -47,7 +48,7 @@ export function PaperCard({ paper: p, activity = NO_ACTIVITY, signedIn, terms }:
       {/* Beside the words on a wide screen, and a strip under the title on a phone, where the title has the whole width. */}
       {/* Plain <img>: the files are already small and sit on a public CDN-backed bucket. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <div className="relative max-sm:mt-2 max-sm:mb-1.5 sm:col-start-2 sm:row-span-3 sm:row-start-1">{p.figure ? <img src={p.figure} alt="" loading="lazy" decoding="async" className="w-full rounded-lg border border-rule bg-white object-contain max-sm:h-28 sm:aspect-4/3" /> : <StudyTile paper={p} />}<Link href={href} tabIndex={-1} aria-hidden className="absolute inset-0" /></div>
+      <div className="relative max-sm:mt-2 max-sm:mb-1.5 sm:col-start-2 sm:row-span-3 sm:row-start-1">{p.figure ? <CardFigure src={p.figure}><StudyTile paper={p} /></CardFigure> : <StudyTile paper={p} />}<Link href={href} tabIndex={-1} aria-hidden className="absolute inset-0" /></div>
       <div className="min-w-0 sm:col-start-1 sm:row-start-3">
         {/* A summary is shown whole at every width, because its last words are usually the result or a limit. */}
         {text && <p className={`mt-1 max-w-[58rem] text-soft ${text.label === "AI summary" ? "font-read text-base leading-[1.4]" : "line-clamp-3 text-sm sm:line-clamp-2"}`}>{text.label && <span className="mr-2 font-sans text-note font-semibold text-ink">{text.label}</span>}<Marked text={text.text} terms={terms} /></p>}

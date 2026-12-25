@@ -1,7 +1,8 @@
 import type { Card } from "../card";
+import type { Reference } from "../cite";
 import type { AuthorEntry, InstitutionEntry } from "../people";
 import type { Outcome } from "../taxonomy";
-import type { Paper, StudyType } from "../types";
+import type { Paper, Sources, StudyType } from "../types";
 
 export type { Card };
 export const PAGE_SIZE = 20;
@@ -25,6 +26,10 @@ export type Stats = {
   about: number; mentions: number; authors: number; institutions: number; newest: string | null;
   /** Papers about homeopathy under each topic. */
   topics: Record<string, number>;
+  /** Summaries that no second model has checked yet. */
+  unchecked: number;
+  /** Null when the last load did not say. */
+  sources: Sources | null;
 };
 export type PeopleQuery = { q?: string; ids?: string[]; institution?: string; topic?: string; /** Most papers (the default), most papers in the last two years, most citations, or by name. */ sort?: "papers" | "recent" | "cited" | "name"; limit: number; offset?: number };
 export type PlaceQuery = { q?: string; ids?: string[]; country?: string; /** Most papers (the default), most citations, or by name. */ sort?: "papers" | "cited" | "name"; limit: number; offset?: number };
@@ -41,6 +46,8 @@ export interface Catalog {
   cards(ids: string[]): Promise<Card[]>;
   /** The same, with everything we hold of each. */
   full(ids: string[]): Promise<Paper[]>;
+  /** Only what a reference needs, of these papers or of the first `pageSize` of a list, in that order. */
+  references(of: string[] | ListQuery): Promise<Reference[]>;
   /** Never a retracted paper, or another report of the same trial. */
   related(p: Paper, n: number): Promise<Card[]>;
   /** Also finds an author by an id their page used to have. */
@@ -61,7 +68,7 @@ export interface Catalog {
   /** Who, or which institutions, share the most papers with this one. */
   partners(kind: "author" | "institution", id: string, limit: number): Promise<{ id: string; name: string; shared: number }[]>;
   stats(): Promise<Stats>;
-  /** Every word of titles and names with its count, for "Did you mean". */
+  /** Every word of titles, names and abstracts with its count, for "Did you mean". See `vocabulary` in find.ts. */
   vocabulary(): Promise<[string, number][]>;
   /** Every paper's address, newest first, for the sitemap. */
   ids(): Promise<{ id: string; publishedAt: string }[]>;

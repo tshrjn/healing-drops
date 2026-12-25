@@ -66,7 +66,9 @@ export function SearchBox({ initial = "", autoFocus, hint, keep = "" }: { initia
   const flat = groups.flatMap((g) => g.items), all = searchHref(words, keep), shown = open && flat.length > 0, mark = fresh ? [] : terms(words);
   // A choice in a list that has changed would open something else.
   const list = flat.map((f) => f.href).join(" ");
-  useEffect(() => setAt(-1), [list]);
+  // Together with the new list, not after it, so that an arrow key pressed as it appears is not lost.
+  const [of, setOf] = useState(list);
+  if (of !== list) { setOf(list); setAt(-1); }
   const go = (href: string) => { const p = href === all ? words : before.find((x) => searchHref(x, keep) === href); if (p) recent.add(p); setOpen(false); setAt(-1); if (href !== all) setQ(""); ref.current?.blur(); visit(href); };
   const row = (n: number) => ({ id: `${id}-${n}`, role: "option" as const, "aria-selected": at === n, onMouseDown: (e: React.MouseEvent) => e.preventDefault(), onMouseMove: () => setAt(n), className: OPTION });
   return <form action="/search" role="search" className="relative w-full" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }} onSubmit={(e) => { e.preventDefault(); const chosen = shown ? flat[at] : undefined; if (chosen) go(chosen.href); else if (words) go(all); }}>

@@ -3,7 +3,7 @@ import { acronym, begins, citation, CLOSE, excerpt, identifier, LIFT, loose, mar
 import { directory, idsOf, nameSearch, placeSearch, resolveAuthors } from "../people";
 import { withheld } from "../store";
 import { noComparison, resultOf, TOPIC_BY_ID, underRetraction } from "../taxonomy";
-import type { Paper } from "../types";
+import type { Paper, Sources } from "../types";
 import { PAGE_SIZE, POPULAR, type Catalog, type Facets, type ListQuery } from "./types";
 
 /** Shows why a paper was found: its abstract from the part that matched, or that part beside an AI summary that does not have the words. */
@@ -17,7 +17,7 @@ export function explain(card: Card, abstract: Paper["abstract"], q: string): Car
 }
 
 /** Read-only catalogue from the seed file, used when there is no database. */
-export function memoryCatalog(input: Paper[]): Catalog {
+export function memoryCatalog(input: Paper[], sources: Sources | null = null): Catalog {
   const papers = resolveAuthors(input.map(withheld));
   const byId = new Map(papers.flatMap((p) => [p.id, ...(p.also ?? [])].map((id) => [id, p]))), cards = new Map<string, Card>();
   const card = (p: Paper) => cards.get(p.id) ?? cards.set(p.id, cardOf(p)).get(p.id)!;
@@ -89,9 +89,13 @@ export function memoryCatalog(input: Paper[]): Catalog {
   };
   const newest = (a: Paper, b: Paper) => b.publishedAt.localeCompare(a.publishedAt) || a.id.localeCompare(b.id);
 
+  const ordered = (q: ListQuery) => matching(pick(q), q).sort(([a, x], [b, y]) => (q.sort === "cited" ? b.citedBy - a.citedBy : q.sort === "relevance" ? y - x : 0) || newest(a, b));
+  const full = (ids: string[]) => ids.flatMap((id) => byId.get(id) ?? []);
+
   return {
+    references: async (of) => { const { page: at = 1, pageSize: size = PAGE_SIZE } = Array.isArray(of) ? {} : of; return Array.isArray(of) ? full(of) : ordered(of).slice((at - 1) * size, at * size).map(([p]) => p); },
     list: async (q) => {
-      const all = matching(pick(q), q).sort(([a, x], [b, y]) => (q.sort === "cited" ? b.citedBy - a.citedBy : q.sort === "relevance" ? y - x : 0) || newest(a, b));
+      const all = ordered(q);
       const size = q.pageSize ?? PAGE_SIZE, start = ((q.page ?? 1) - 1) * size;
       return { items: all.slice(start, start + size).map(([p]) => (q.q ? explain(card(p), p.abstract, q.q) : card(p))), total: all.length, last: q.sort === "relevance" ? all.filter(([, s]) => s < 0).length : 0 };
     },
@@ -107,7 +111,7 @@ export function memoryCatalog(input: Paper[]): Catalog {
     discussed: async () => 0,
     get: async (id) => byId.get(id) ?? null,
     cards: async (ids) => ids.flatMap((id) => { const p = byId.get(id); return p ? [card(p)] : []; }),
-    full: async (ids) => ids.flatMap((id) => byId.get(id) ?? []),
+    full: async (ids) => full(ids),
     related: async (p, n) => papers
       .map((o) => ({ o, s: o.id === p.id || underRetraction(o) ? 0 : o.topics.filter((t) => p.topics.includes(t)).length * 2 + o.authors.filter((a) => p.authors.some((b) => b.id === a.id)).length * 3 + (o.studyType === p.studyType ? 0.5 : 0) }))
       .filter((x) => x.s >= 2).sort((a, b) => Number(b.o.aboutHomeopathy) - Number(a.o.aboutHomeopathy) || b.s - a.s || b.o.publishedAt.localeCompare(a.o.publishedAt)).slice(0, n).map((x) => card(x.o)),
@@ -143,12 +147,13 @@ export function memoryCatalog(input: Paper[]): Catalog {
     },
     ready: async () => {},
     ids: async () => [...papers].sort(newest).map(({ id, publishedAt }) => ({ id, publishedAt })),
-    vocabulary: async () => vocabulary([...papers.map((p) => p.title), ...[...dir.authors.values()].map((a) => a.name), ...[...dir.institutions.values()].map((i) => i.name)]),
+    vocabulary: async () => vocabulary([...papers.map((p) => p.title), ...[...dir.authors.values()].map((a) => a.name), ...[...dir.institutions.values()].map((i) => i.name)], papers.map((p) => p.abstract.map((s) => s.text).join(" "))),
     stats: async () => {
       const about = papers.filter((p) => p.aboutHomeopathy);
       return {
         about: about.length, mentions: papers.length - about.length, authors: dir.authors.size, institutions: dir.institutions.size,
         newest: papers.reduce<string | null>((m, p) => (!m || p.publishedAt > m ? p.publishedAt : m), null), topics: tally(about.flatMap((p) => p.topics)),
+        unchecked: papers.filter((p) => p.summary && !p.summary.check).length, sources,
       };
     },
   };

@@ -34,7 +34,7 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 
 | What | How |
 |---|---|
-| Rules, catalogue, community, sign-in | 560 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
+| Rules, catalogue, community, sign-in | 587 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
 | Sign-up, code, reset, star, comment, reply, report, hide, delete my data | 40 steps driven through Chromium against that stand-in, plus 34 for private highlights and notes, 11 for drafts and PDF marks, 27 for names, the phone header, the section bar and the citation sheet, 29 for the PDF page and 35 for its contents, views and panel, 44 for the safety rules, 32 for citing, sharing, filters, figures, commands and keys, and 27 for the institution field, year bars, copying, list files and links to comments |
 | Names, reports, suspension, order of comments | 21 more steps driven through Chromium with a writer, a reader and a moderator. Then 28 for a comment sent twice or after a lost answer, a very long comment, the first-day limit, a reader named like an author, a suspension that outlasts “Delete my data”, and 300 made-up addresses, which leave nothing in the cache |
 | Search and phone | 44 steps driven through Chromium at 1440px and 390px: author and year, the closest list, kept filters, recent searches, the filter sheet, the sign-in bubble, the PDF bars, double tap, full screen and affiliations. The same author and year searches run as tests on the real catalogue, in memory and in Postgres. The height that a finger can hit was measured for the links on seven pages |
@@ -43,6 +43,12 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 | The PDF on a phone | Two style rules made the browser look at the whole page again for each word of the PDF, 11 seconds of work in all. It is 0.6 now, and a test keeps such rules out. The Tab key in the bars at the top scrolled the page by 430px at a time, on every page. It no longer moves |
 | A database that drops connections | A small go-between dropped them on purpose. A lost read or a failed connection is tried once more, a write never is. With the database away, every page keeps its header and offers “Try again” |
 | Accounts on the real sign-in service | Names of the doctor and the clinic are refused. One email with a code at sign-up, and one at a sign-in that is not confirmed yet. The tenth wrong password blocks the address for 15 minutes. A star asked for before signing in is in the Library afterwards. After “Delete my data”, the old email and password are refused |
+| Two things at one moment | Erasing an account while others were answering it failed in 11 of 12 rounds, and two readers who had marked each other's comments and erased their accounts at once failed in 33 of 80. Every step now takes its locks in one order, and 65 rounds of both run in the tests without one wait in a circle. Should one happen all the same, it is run again, three times at most, and written to the log |
+| Limits | 600 edits of a note went through in a row before, and now 499 and the first writing of it. Taking back stars, follows and marks has a limit of 1,000 a day. With every limit used up, a note, a comment and the account can still be deleted |
+| Spelling | “homeopaty” found 5 papers in Postgres and offered nothing. Now a word that stands nowhere in the catalogue brings “Did you mean”, however much was found. 8 slips and 10 right words are tried on the real catalogue, in memory and in Postgres, with the same answers |
+| The file of a list | 500 references read 2.8 MB from the database, for every visitor. Now 0.35 MB, once for each load. The file is the same, letter for letter |
+| The weekly check of the sources | The real `ingest` script against invented answers: a retraction of a paper that had left the lists is found, and the day is that of the oldest answer used. The pull request script ran against a Git server in a folder and a stand-in for `gh`: opened, updated, left alone after somebody else's commit, and refused by the setting |
+| Without scripts, without figures | Seven kinds of page have the same place, height and number of cards with scripts off as with them on, at 1440px and 390px. With the figure server refusing or answering “not found”, 20 of 20 cards show the drawing and nothing moves |
 | A slow line | With saving slowed to 1.5 seconds and the refresh of the page to 2.5 more, Star, Follow and Helpful show a press within 10 ms. An edited or deleted comment and a highlight show it once they are saved. Before, most of these took 4 seconds |
 | Accessibility | Automated WCAG A and AA rules on 18 pages, in light and dark, wide and phone: no reports |
 | Real pages | 287 pages of the full catalogue opened in Chromium, with and without the database: no page errors. This includes all 113 papers with more than 10 authors |
@@ -73,17 +79,19 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 - Most of the 1,071 summaries written from abstracts, by anyone but the checker
 - Questions about a paper against the live model
 - Google sign-in, which is switched off
+- The weekly check on GitHub itself, and against the live Europe PMC and PubMed. It can run only once it is on `main`
 
 ## Missing
 
 - Search by meaning, and claiming an author page
-- A schedule for the daily refresh
+- Summaries for the papers that the weekly check brings, which cost money, and the load after it. Both are done by hand
 - Papers from Indian journals outside PubMed (IJRH, CCRH)
 
 ## Next
 
-1. Load the catalogue again, so that cards say when a number is of those analysed, and institutions stand in the order of an author's own papers
+1. Run migration 0008 and load the catalogue again, so that /about says when the sources were last checked
 2. Work through review findings
+3. At launch, set the firewall rule *Reads per visitor* (see the README), and allow Actions to open pull requests
 
 ## To decide
 
@@ -94,7 +102,7 @@ Before the site opens to readers:
 - Who moderates. Comments appear at once and are not read beforehand, so somebody has to look at reports at `/moderation`. A suspension also holds when the person deletes their account and signs up again with the same email address. With another address they start anew, so it stops a nuisance and not a determined one. That person's account goes into `ADMIN_USER_IDS`
 - Which email provider sends the confirmation codes. The shared one that comes with Neon Auth is limited in number
 - Whether the few lines about privacy on the About page are enough. There is no separate privacy policy and there are no terms of use, and the site keeps names, email addresses and comments
-- How often to refresh the catalogue, on which machine, and who pays for the summaries of new papers
+- Who reads and merges the weekly pull request and runs the load, and who pays for the summaries of new papers
 
 Can wait:
 

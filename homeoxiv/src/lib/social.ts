@@ -1,5 +1,5 @@
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
-import type { Db } from "../db";
+import { atomically, type Db } from "../db";
 import { actionUsage, chatUsage, comments, commentVotes, follows, notifications, papers, reports, stars, suspendedEmails, users } from "../db/schema";
 import { matching, stands } from "./catalog/postgres";
 import type { Follows } from "./catalog/types";
@@ -24,13 +24,13 @@ const PER_MINUTE = 5;
 /** In the first 24 hours of an account. */
 export const FIRST_DAY = 3;
 /** How often one reader can do each of these in a day. Far above real use, and low enough that one account cannot flood the site. */
-export const DAILY = { star: 200, follow: 200, comment: 50, edit: 100, vote: 300, note: 500, report: 20, rename: 5 };
-const OVER: Record<keyof typeof DAILY, string> = { star: "starred", follow: "followed", comment: "commented", edit: "edited comments", vote: "marked comments as helpful", note: "saved highlights and notes", report: "reported", rename: "changed your name" };
+export const DAILY = { star: 200, follow: 200, comment: 50, edit: 100, vote: 300, note: 500, report: 20, rename: 5, /** Taking back a star, a follow or a mark, and marking notices as read. */ undo: 1000 };
+const OVER: Record<keyof typeof DAILY, string> = { star: "starred", follow: "followed", comment: "commented", edit: "edited comments", vote: "marked comments as helpful", note: "saved highlights and notes", report: "reported", rename: "changed your name", undo: "taken things back or marked them as read" };
 
 /**
  * Holds the account until the transaction ends, so that what one reader does at the same moment happens one after another, and nothing
  * lands after a suspension. It comes before any lock on a paper or a comment, in every function here, so that two of them never wait
- * for each other. Someone else's reply can still name this account meanwhile.
+ * for each other. Someone else's reply can still name this account meanwhile, but not while it is being erased.
  */
 async function holdAccount(tx: Pick<Db, "select">, userId: string) {
   const [who] = await tx.select({ suspendedAt: users.suspendedAt, isNew: sql<boolean>`${users.createdAt} > now() - interval '24 hours'` }).from(users).where(eq(users.id, userId)).for("no key update");
@@ -42,7 +42,7 @@ export async function spend(tx: Pick<Db, "insert" | "select">, userId: string, a
   await holdAccount(tx, userId);
   const [row] = await tx.insert(actionUsage).values({ userId, action, day: sql`current_date`, count: 1 })
     .onConflictDoUpdate({ target: [actionUsage.userId, actionUsage.action, actionUsage.day], set: { count: sql`${actionUsage.count} + 1` }, setWhere: sql`${actionUsage.count} < ${DAILY[action]}` }).returning({ n: actionUsage.count });
-  if (!row) throw new UserError(`You have ${OVER[action]} ${DAILY[action]} times today, which is the limit. It resets at midnight UTC.`, 429);
+  if (!row) throw new UserError(`You have ${OVER[action]} ${DAILY[action].toLocaleString("en-GB")} times today, which is the limit. It resets at midnight UTC.`, 429);
 }
 
 type Tx = Pick<Db, "update">;
@@ -81,7 +81,7 @@ export async function ensureUser(db: Db, id: string, profile: () => Promise<{ na
   if (!known) return null;
   const { name: raw, imageUrl } = known;
   const wanted = tidyName(raw ?? ""), name = nameProblem(wanted, adminIds.has(id)) ? "Reader" : wanted;
-  return db.transaction(async (tx) => {
+  return atomically(db, async (tx) => {
     const [held] = emailKey ? await tx.delete(suspendedEmails).where(eq(suspendedEmails.key, emailKey())).returning() : [];
     let made: typeof users.$inferSelect | undefined;
     await newHandle(name, async (handle) => {
@@ -100,7 +100,7 @@ export async function rename(db: Db, id: string, raw: string): Promise<string> {
   const [me] = await db.select().from(users).where(eq(users.id, id));
   if (!me) throw new UserError("That account is no longer there.", 404);
   if (name === me.name) return me.handle;
-  await db.transaction(async (tx) => { await spend(tx, id, "rename"); await tx.update(users).set({ name }).where(eq(users.id, id)); });
+  await atomically(db, async (tx) => { await spend(tx, id, "rename"); await tx.update(users).set({ name }).where(eq(users.id, id)); });
   if (!/^reader-[a-z0-9]{1,5}$/.test(me.handle) || name === "Reader") return me.handle;
   return newHandle(name, async (handle) => !(await db.select({ id: users.id }).from(users).where(eq(users.handle, handle))).length && db.update(users).set({ handle }).where(eq(users.id, id)).then(() => true, () => false));
 }
@@ -110,8 +110,8 @@ export async function setStar(db: Db, userId: string, paperId: string, on: boole
   if (!paper) throw new UserError(NO_PAPER, 404);
   if (on && paper.isRetracted) throw new UserError("This paper has been retracted, so it cannot be starred.", 409);
   if (on && paper.trial) throw new UserError("Another report of this trial was retracted, so this paper cannot be starred.", 409);
-  await db.transaction(async (tx) => {
-    if (on) await spend(tx, userId, "star");
+  await atomically(db, async (tx) => {
+    await spend(tx, userId, on ? "star" : "undo");
     await lockPapers(tx, [paperId]);
     if (on) await tx.insert(stars).values({ userId, paperId }).onConflictDoNothing();
     else await tx.delete(stars).where(and(eq(stars.userId, userId), eq(stars.paperId, paperId)));
@@ -120,8 +120,11 @@ export async function setStar(db: Db, userId: string, paperId: string, on: boole
 }
 
 export async function setFollow(db: Db, userId: string, kind: FollowKind, targetId: string, on: boolean) {
-  if (on) await db.transaction(async (tx) => { await spend(tx, userId, "follow"); await tx.insert(follows).values({ userId, kind, targetId }).onConflictDoNothing(); });
-  else await db.delete(follows).where(and(eq(follows.userId, userId), eq(follows.kind, kind), eq(follows.targetId, targetId)));
+  await atomically(db, async (tx) => {
+    await spend(tx, userId, on ? "follow" : "undo");
+    if (on) await tx.insert(follows).values({ userId, kind, targetId }).onConflictDoNothing();
+    else await tx.delete(follows).where(and(eq(follows.userId, userId), eq(follows.kind, kind), eq(follows.targetId, targetId)));
+  });
 }
 
 export async function followsOf(db: Db, userId: string): Promise<Follows> {
@@ -254,7 +257,7 @@ export async function addComment(db: Db, userId: string, input: { paperId: strin
   const [paper] = await db.select({ data: papers.data }).from(papers).where(and(eq(papers.id, input.paperId), eq(papers.listed, true)));
   if (!paper) throw new UserError(NO_PAPER, 404);
   const about = input.parentId ? { anchor: null, quote: null, page: null } : quoteFrom(paper.data, input);
-  return db.transaction(async (tx) => {
+  return atomically(db, async (tx) => {
     const who = await holdAccount(tx, userId);
     // A text that was sent twice, by two presses or a second try after a lost answer, is there once.
     if (input.draftId) { const [sent] = await tx.select({ id: comments.id }).from(comments).where(and(eq(comments.userId, userId), eq(comments.draftId, input.draftId))); if (sent) return sent.id; }
@@ -262,6 +265,10 @@ export async function addComment(db: Db, userId: string, input: { paperId: strin
     const [{ n }] = await tx.select({ n: count() }).from(comments).where(and(eq(comments.userId, userId), gt(comments.createdAt, sql`now() - interval '1 minute'`)));
     if (n >= PER_MINUTE) throw new UserError("You are commenting quickly. Wait a minute, then try again.", 429);
     await spend(tx, userId, "comment");
+    // The notice at the end names the reader who is answered. Their account is held for it now, before any paper, as everywhere here: when
+    // they erase it at this moment, one of the two waits. It keeps nobody from writing, so two readers can answer each other at once.
+    const [asked] = input.parentId ? await tx.select({ userId: comments.userId }).from(comments).where(eq(comments.id, input.parentId)) : [];
+    if (asked?.userId && asked.userId !== userId) await tx.select({ id: users.id }).from(users).where(eq(users.id, asked.userId)).for("key share");
     // Hiding or deleting a comment takes the same lock, so the check below cannot be overtaken.
     await lockPapers(tx, [input.paperId]);
     let parent: typeof comments.$inferSelect | undefined;
@@ -279,7 +286,7 @@ export async function addComment(db: Db, userId: string, input: { paperId: strin
 export async function editComment(db: Db, userId: string, id: string, body: string) {
   const text = tidyComment(body);
   if (!text || text.length > 5000) throw new UserError("Comments need between 1 and 5,000 characters.");
-  await db.transaction(async (tx) => {
+  await atomically(db, async (tx) => {
     await spend(tx, userId, "edit"); // It is given back when the edit is refused.
     // A report takes the same lock, so what it kept is what the moderator will find on the page.
     const [c] = await tx.select({ id: comments.id }).from(comments).where(and(eq(comments.id, id), eq(comments.userId, userId), isNull(comments.deletedAt), isNull(comments.hiddenAt), gt(comments.createdAt, sql`now() - make_interval(mins => ${EDIT_MINUTES}::int)`))).for("no key update");
@@ -298,7 +305,7 @@ async function refuse(db: Pick<Db, "select">, userId: string, id: string, otherw
 
 /** Removes the text for good, not just from view. A copy stays with an open report until a moderator closes it. */
 export async function deleteComment(db: Db, userId: string, id: string) {
-  await db.transaction(async (tx) => {
+  await atomically(db, async (tx) => {
     const [target] = await tx.select({ paperId: comments.paperId }).from(comments).where(eq(comments.id, id));
     if (target) await lockPapers(tx, [target.paperId]);
     const [gone] = await tx.update(comments).set({ body: "", quote: null, deletedAt: new Date() })
@@ -311,7 +318,7 @@ export async function deleteComment(db: Db, userId: string, id: string) {
 
 /** A moderator can take a comment out of view and put it back. The writer's text is kept. */
 export async function hideComment(db: Db, id: string, hidden: boolean) {
-  await db.transaction(async (tx) => {
+  await atomically(db, async (tx) => {
     const [target] = await tx.select({ paperId: comments.paperId }).from(comments).where(eq(comments.id, id));
     if (target) await lockPapers(tx, [target.paperId]);
     const [c] = await tx.update(comments).set({ hiddenAt: hidden ? new Date() : null }).where(and(eq(comments.id, id), isNull(comments.deletedAt))).returning({ paperId: comments.paperId });
@@ -327,8 +334,8 @@ export async function hiddenComments(db: Db) {
 }
 
 export async function setCommentVote(db: Db, userId: string, id: string, on: boolean) {
-  await db.transaction(async (tx) => {
-    if (on) await spend(tx, userId, "vote");
+  await atomically(db, async (tx) => {
+    await spend(tx, userId, on ? "vote" : "undo");
     const [c] = await tx.select().from(comments).where(and(eq(comments.id, id), isNull(comments.deletedAt), isNull(comments.hiddenAt))).for("no key update");
     if (!c) throw new UserError("That comment is no longer there.", 404);
     if (c.userId === userId) throw new UserError("You cannot mark your own comment as helpful.", 403);
@@ -339,7 +346,7 @@ export async function setCommentVote(db: Db, userId: string, id: string, on: boo
 }
 
 export async function reportComment(db: Db, userId: string, id: string, reason: string) {
-  await db.transaction(async (tx) => {
+  await atomically(db, async (tx) => {
     await spend(tx, userId, "report");
     const [c] = await tx.select({ body: comments.body, quote: comments.quote }).from(comments).where(and(eq(comments.id, id), isNull(comments.deletedAt), isNull(comments.hiddenAt))).for("no key update");
     if (!c) throw new UserError("That comment is no longer there.", 404);
@@ -364,11 +371,11 @@ async function markedBy(tx: Lockable, id: string) {
   return { starred: starred.map((r) => r.id), liked: liked.map((r) => r.id) };
 }
 type Marked = Awaited<ReturnType<typeof markedBy>>;
-/** Papers first, then comments, as everywhere here. `also` are papers whose comments change in the same step. */
-async function lockMarked(tx: Lockable, { starred, liked }: Marked, also: string[] = []) {
-  const on = [...new Set([...starred, ...also])];
+/** Papers first, then comments, as everywhere here. `wrote` are the reader's own comments, which change in the same step. */
+async function lockMarked(tx: Lockable, { starred, liked }: Marked, wrote: { id: string; paperId: string }[] = []) {
+  const on = [...new Set([...starred, ...wrote.map((c) => c.paperId)])], said = [...new Set([...liked, ...wrote.map((c) => c.id)])];
   if (on.length) await lockPapers(tx, on);
-  if (liked.length) await lockComments(tx, liked);
+  if (said.length) await lockComments(tx, said);
 }
 async function recountMarked(tx: Tx, { starred, liked }: Marked) {
   if (starred.length) await recountStars(tx, starred);
@@ -378,14 +385,14 @@ async function recountMarked(tx: Tx, { starred, liked }: Marked) {
 /** Stops an account from changing anything here, and takes its comments, stars and marks out of view. Reports about them are closed. */
 export async function suspend(db: Db, id: string): Promise<void> {
   if (adminIds.has(id)) throw new UserError("Staff accounts cannot be suspended here. Take the id out of ADMIN_USER_IDS first.", 403);
-  await db.transaction(async (tx) => {
+  await atomically(db, async (tx) => {
     // Same order as addComment: the account first, then the papers. A comment being posted lands before this or is refused after it.
     const [who] = await tx.update(users).set({ suspendedAt: sql`coalesce(${users.suspendedAt}, now())` }).where(eq(users.id, id)).returning({ id: users.id });
     if (!who) throw new UserError("That account is no longer there.", 404);
     const wrote = await tx.select({ id: comments.id, paperId: comments.paperId }).from(comments).where(eq(comments.userId, id));
     // Its stars and marks stay in place and are no longer counted.
     const on = [...new Set(wrote.map((r) => r.paperId))], marked = await markedBy(tx, id);
-    await lockMarked(tx, marked, on);
+    await lockMarked(tx, marked, wrote);
     await recountMarked(tx, marked);
     if (!wrote.length) return;
     await tx.update(comments).set({ hiddenAt: new Date() }).where(and(eq(comments.userId, id), isNull(comments.hiddenAt), isNull(comments.deletedAt)));
@@ -395,7 +402,7 @@ export async function suspend(db: Db, id: string): Promise<void> {
 }
 /** Lets the account take part again, and counts its stars and marks. Its comments stay hidden until a moderator shows them one by one. */
 export async function restore(db: Db, id: string): Promise<void> {
-  await db.transaction(async (tx) => {
+  await atomically(db, async (tx) => {
     if (!(await tx.update(users).set({ suspendedAt: null }).where(eq(users.id, id)).returning({ id: users.id })).length) throw new UserError("That account is no longer there.", 404);
     const marked = await markedBy(tx, id);
     await lockMarked(tx, marked);
@@ -426,7 +433,10 @@ export async function inbox(db: Db, userId: string) {
 
 /** All of them, or the one that was opened. */
 export async function markRead(db: Db, userId: string, id?: string) {
-  await db.update(notifications).set({ readAt: new Date() }).where(and(eq(notifications.userId, userId), id ? eq(notifications.id, id) : undefined, isNull(notifications.readAt)));
+  await atomically(db, async (tx) => {
+    await spend(tx, userId, "undo");
+    await tx.update(notifications).set({ readAt: new Date() }).where(and(eq(notifications.userId, userId), id ? eq(notifications.id, id) : undefined, isNull(notifications.readAt)));
+  });
 }
 
 export async function publicProfile(db: Db, handle: string, viewerId?: string | null) {
@@ -444,12 +454,12 @@ export async function publicProfile(db: Db, handle: string, viewerId?: string | 
  * Of a suspended account the code made from its email address stays, so that signing up again does not undo the suspension.
  */
 export async function eraseUser(db: Db, userId: string, emailKey?: () => string) {
-  await db.transaction(async (tx) => {
+  await atomically(db, async (tx) => {
     // Same order as addComment: the account first, then the papers.
     const [me] = await tx.select({ suspendedAt: users.suspendedAt }).from(users).where(eq(users.id, userId)).for("update");
     if (me?.suspendedAt && emailKey) await tx.insert(suspendedEmails).values({ key: emailKey(), since: me.suspendedAt }).onConflictDoNothing();
-    const marked = await markedBy(tx, userId), mine = await tx.select({ paperId: comments.paperId }).from(comments).where(eq(comments.userId, userId));
-    await lockMarked(tx, marked, mine.map((r) => r.paperId));
+    const marked = await markedBy(tx, userId), mine = await tx.select({ id: comments.id, paperId: comments.paperId }).from(comments).where(eq(comments.userId, userId));
+    await lockMarked(tx, marked, mine);
     const wrote = await tx.update(comments).set({ body: "", quote: null, deletedAt: sql`coalesce(${comments.deletedAt}, now())` }).where(eq(comments.userId, userId)).returning({ id: comments.id, paperId: comments.paperId });
     if (wrote.length) await tx.delete(notifications).where(inArray(notifications.commentId, wrote.map((r) => r.id)));
     if (wrote.length) await tx.delete(reports).where(inArray(reports.commentId, wrote.map((r) => r.id)));
