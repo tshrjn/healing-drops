@@ -2,7 +2,7 @@ import { and, arrayContains, arrayOverlaps, asc, count, desc, eq, getTableColumn
 import type { Db } from "../../db";
 import { authorAliases, authors, institutions, pageAliases, papers } from "../../db/schema";
 import { cardOf, type Card } from "../card";
-import { CLOSE, identifier, loose, PLANNED, rarity, vocabulary, wordsOf } from "../find";
+import { CLOSE, identifier, loose, PLANNED, vocabulary, weigh, wordsOf } from "../find";
 import { withheld } from "../store";
 import { searchable } from "../text";
 import type { Paper } from "../types";
@@ -45,10 +45,15 @@ export function postgresCatalog(db: Db): Catalog {
 
   /** What each word of the search says about a paper that has it, added up. */
   const closeness = async (q: ListQuery) => {
-    const each = loose(q.q!).map(wanted), had = each.map((w) => sql`${papers.search} @@ ${w}`);
+    const list = loose(q.q!), each = list.map(wanted), had = each.map((w) => sql`${papers.search} @@ ${w}`);
     if (!each.length) return null;
     const { rows: [n] } = await db.execute<Record<string, number>>(sql`select count(*)::int as n, ${sql.join(had.map((h, i) => sql`(count(*) filter (where ${h}))::int as ${sql.raw(`w${i}`)}`), sql`, `)} from ${papers} where ${listed}`);
-    return sql`(${sql.join(had.map((h, i) => sql`case when ${h} then ${rarity(n[`w${i}`], n.n)}::float else 0 end`), sql` + `)})`;
+    const weights = weigh(list, list.map((_, i) => n[`w${i}`]), n.n), telling = each.filter((_, i) => weights[i].tells), any = sql`(${sql.join(telling, sql` || `)})`;
+    return {
+      sum: sql`(case when ${papers.search} @@ ${any} then ${sql.join(had.map((h, i) => sql`case when ${h} then ${weights[i].weight}::float else 0 end`), sql` + `)} else 0 end)`,
+      // Words in the title count a little more than the same words further down.
+      place: sql`ts_rank(${papers.search}, ${any})`,
+    };
   };
 
   /** Each filter apart, so that the counts beside one filter can leave that one out. */
@@ -76,13 +81,13 @@ export function postgresCatalog(db: Db): Catalog {
       years: and(q.from ? gte(papers.publishedAt, `${q.from}-01-01`) : undefined, q.to ? lte(papers.publishedAt, `${q.to}-12-31`) : undefined),
       stands: POPULAR.includes(q.sort) ? stands : undefined,
       sort: q.sort === "starred" ? and(gt(papers.starCount, 0), sql`${starsThatCount} > 0`) : q.sort === "trending" ? sql`${papers.id} in (select paper_id from ${recent} r)` : undefined,
-      words: near ? sql`${near} > 0 and ${near} >= ${CLOSE} * (select max(${near}) from ${papers} where ${and(listed, q.about ? about : undefined)})` : query ? or(sql`${papers.search} @@ ${query}`, byNumber) : undefined,
+      words: near ? sql`${near.sum} > 0 and ${near.sum} >= ${CLOSE} * (select max(${near.sum}) from ${papers} where ${and(listed, q.about ? about : undefined)})` : query ? or(sql`${papers.search} @@ ${query}`, byNumber) : undefined,
       follows: follows && (follows.length ? or(...follows) : sql`false`),
     };
     const where = (but?: keyof typeof parts) => and(listed, ...Object.entries(parts).filter(([k]) => k !== but).map(([, v]) => v))!;
     // The paper whose number was typed, then papers on homeopathy, then retracted ones and passing mentions. What a study found is never part of this.
     const rank = sql`(case ${byNumber ? sql`when ${byNumber} then 0` : sql``} when not ${stands} or not ${papers.aboutHomeopathy} then 2 else 1 end)`;
-    return { where, last: sql`${rank} = 2`, match: query && [asc(rank), desc(sql`${near ?? sql`ts_rank(${papers.search}, ${query})`} * case when ${papers.studyType} = 'protocol' then ${PLANNED}::float else 1 end`)] };
+    return { where, last: sql`${rank} = 2`, match: query && [asc(rank), desc(sql`${near ? sql`(${near.sum} + ${near.place})` : sql`ts_rank(${papers.search}, ${query})`} * case when ${papers.studyType} = 'protocol' then ${PLANNED}::float else 1 end`)] };
   };
 
   const cards = async (ids: string[]) => {

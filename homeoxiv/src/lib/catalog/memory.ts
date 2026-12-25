@@ -1,5 +1,5 @@
 import { cardOf, type Card } from "../card";
-import { acronym, begins, CLOSE, excerpt, identifier, loose, marks, PLANNED, rarity, terms, vocabulary, words, wordsOf } from "../find";
+import { acronym, begins, CLOSE, excerpt, identifier, loose, marks, PLANNED, telling, vocabulary, weigh, words, wordsOf } from "../find";
 import { directory, idsOf, nameSearch, placeSearch, resolveAuthors } from "../people";
 import { withheld } from "../store";
 import { resultOf, TOPIC_BY_ID, underRetraction } from "../taxonomy";
@@ -8,7 +8,7 @@ import { PAGE_SIZE, POPULAR, type Catalog, type Facets, type ListQuery } from ".
 
 /** Shows why a paper was found: its abstract from the part that matched, or that part beside an AI summary that does not have the words. */
 export function explain(card: Card, abstract: Paper["abstract"], q: string): Card {
-  const list = terms(q);
+  const list = telling(q); // "homeopathy" in the title does not explain a paper found for a condition
   if (card.isRetracted || !list.length) return card;
   const match = excerpt(abstract.map((s) => s.text).join(" "), list);
   if (!match) return card;
@@ -67,10 +67,12 @@ export function memoryCatalog(input: Paper[]): Catalog {
   };
   const closest = (list: Paper[], q: ListQuery): [Paper, number][] => {
     const has = (p: Paper, w: string) => fields(p).some(([t]) => t.includes(` ${w}`));
-    const weights = loose(q.q!).map((w) => [w, rarity(papers.filter((p) => has(p, w)).length, papers.length)] as const);
-    const sum = (p: Paper) => weights.reduce((n, [w, weight]) => n + (has(p, w) ? weight : 0), 0);
+    const each = loose(q.q!), weights = weigh(each, each.map((w) => papers.filter((p) => has(p, w)).length), papers.length);
+    const sum = (p: Paper) => (each.some((w, i) => weights[i].tells && has(p, w)) ? each.reduce((n, w, i) => n + (has(p, w) ? weights[i].weight : 0), 0) : 0);
+    // Words in the title count a little more than the same words further down.
+    const place = (p: Paper) => each.reduce((n, w, i) => n + (weights[i].tells ? fields(p).reduce((m, [t, weight]) => m + (t.includes(` ${w}`) ? weight : 0), 0) : 0), 0) / (15 * each.length);
     const best = Math.max(0, ...papers.filter((p) => !q.about || p.aboutHomeopathy).map(sum));
-    return list.map((p) => [p, sum(p)] as const).filter(([, n]) => n > 0 && n >= best * CLOSE).map(([p, n]) => [p, rated(p, n)]);
+    return list.map((p) => [p, sum(p)] as const).filter(([, n]) => n > 0 && n >= best * CLOSE).map(([p, n]) => [p, rated(p, n + place(p))]);
   };
   const matching = (list: Paper[], q: ListQuery): [Paper, number][] => {
     if (q.q && q.any) return closest(list, q);

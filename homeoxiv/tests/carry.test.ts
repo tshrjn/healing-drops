@@ -54,6 +54,18 @@ describe("two records of one paper", () => {
   });
 });
 
+describe("figures and PDFs in an older file", () => {
+  it("are shown only under a licence that lets this site show them", () => {
+    const file = join(mkdtempSync(join(tmpdir(), "hx-")), "p.ndjson"), base = fixturePapers.find((p) => p.id === "9001")!;
+    const figure = (license: string) => ({ url: "https://example.org/f.png", caption: "Flow chart of the trial", license, attribution: "Invented" });
+    const read = (license: string | null, own = "CC BY") => { writePapers(file, [{ ...base, license, figure: figure(own), moreFigures: [figure("CC BY-NC")], pdfUrl: "https://example.org/f.pdf" }]); const p = readPapers(file)[0]; return [!!p.figure, !!p.moreFigures, !!p.pdfUrl]; };
+    expect(read("CC BY")).toEqual([true, false, true]);
+    expect(read("CC BY", "CC BY-NC")).toEqual([false, false, true]);
+    expect(read("CC BY-ND")).toEqual([false, false, true]);
+    for (const l of ["CC BY-NC", null]) expect(read(l)).toEqual([false, false, false]);
+  });
+});
+
 describe("summaries tied to their source", () => {
   const file = join(mkdtempSync(join(tmpdir(), "hx-")), "p.ndjson");
   const done = fixturePapers.find((p) => p.summary)!;

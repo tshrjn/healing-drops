@@ -10,6 +10,7 @@ import { outlineOf, type Heading } from "@/lib/outline";
 import type { PdfMark } from "@/lib/social";
 import { typing } from "./client";
 import { drawNote } from "./notes";
+import { useOwnNotes } from "./own-notes";
 import { useFolded } from "./panels";
 import { findQuote, openPanel, places, showQuote } from "./quoting";
 
@@ -214,7 +215,8 @@ const headHeight = () => { const s = getComputedStyle(document.documentElement);
 /** Without the header of the site and of the paper. The page keeps scrolling as before, so nothing in the reader has to know. It also does something where a browser has no full screen. */
 const fill = (on: boolean) => { document.documentElement.toggleAttribute("data-full", on); };
 
-export function PdfReader({ src, file, name, start, marks = NONE, notes = NO_NOTES }: { src: string; /** Where the publisher keeps it. */ file: string; /** What a downloaded copy is called. */ name: string; start: { page: number | null; quote: string | null; nth?: number } | null; marks?: PdfMark[]; /** The reader's own. */ notes?: Note[] }) {
+export function PdfReader({ paperId, src, file, name, start, marks = NONE, notes: listed = NO_NOTES }: { paperId: string; src: string; /** Where the publisher keeps it. */ file: string; /** What a downloaded copy is called. */ name: string; start: { page: number | null; quote: string | null; nth?: number } | null; marks?: PdfMark[]; /** The reader's own. */ notes?: Note[] }) {
+  const notes = useOwnNotes(listed, paperId);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [size, setSize] = useState<Size | null>(null);
   const [failed, setFailed] = useState(false), [stalled, setStalled] = useState(false), [round, setRound] = useState(0);

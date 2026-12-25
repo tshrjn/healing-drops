@@ -31,11 +31,12 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 
 | What | How |
 |---|---|
-| Rules, catalogue, community, sign-in | 457 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
+| Rules, catalogue, community, sign-in | 468 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
 | Sign-up, code, reset, star, comment, reply, report, hide, delete my data | 40 steps driven through Chromium against that stand-in, plus 34 for private highlights and notes, 11 for drafts and PDF marks, 27 for names, the phone header, the section bar and the citation sheet, 29 for the PDF page and 35 for its contents, views and panel, 44 for the safety rules, 32 for citing, sharing, filters, figures, commands and keys, and 27 for the institution field, year bars, copying, list files and links to comments |
 | Names, reports, suspension, order of comments | 21 more steps driven through Chromium with a writer, a reader and a moderator |
 | A database that drops connections | A small go-between dropped them on purpose. A lost read or a failed connection is tried once more, a write never is. With the database away, every page keeps its header and offers “Try again” |
-| “Delete my data” on the real sign-in service | The account was signed out, and the old email and password were refused |
+| Accounts on the real sign-in service | Names of the doctor and the clinic are refused. One email with a code at sign-up, and one at a sign-in that is not confirmed yet. The tenth wrong password blocks the address for 15 minutes. A star asked for before signing in is in the Library afterwards. After “Delete my data”, the old email and password are refused |
+| A slow line | With saving slowed to 1.5 seconds and the refresh of the page to 2.5 more, Star, Follow and Helpful show a press within 10 ms. An edited or deleted comment and a highlight show it once they are saved. Before, most of these took 4 seconds |
 | Accessibility | Automated WCAG A and AA rules on 18 pages, in light and dark, wide and phone: no reports |
 | Real pages | 287 pages of the full catalogue opened in Chromium, with and without the database: no page errors. This includes all 113 papers with more than 10 authors |
 | Figures | All 170 that pass the rules, on 81 papers, were looked at. They are charts, diagrams and flow charts. For the first figure of each paper, the rules drop 48 of the 115 shown before, among them photographs of patients, a portrait and a map by someone else |

@@ -2,12 +2,13 @@
 import { Highlighter, MessageSquareQuote, NotebookPen, Pencil, Trash2 } from "lucide-react";
 import Link from "@/components/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { addNote, deleteNote, editNote, type Result } from "@/lib/act";
 import { day, num, paperHref } from "@/lib/format";
 import type { Note } from "@/lib/notes";
 import type { Anchor } from "@/lib/quotes";
-import { pending, signInHref } from "./client";
+import { pending, signInHref, useBusy } from "./client";
+import { noteRemoved, noteSaved, useOwnNotes } from "./own-notes";
 import { findQuote, nthOf, openPanel, partsOf, showQuote, startComment, useQuoting } from "./quoting";
 
 const offline = (): Result => ({ ok: false, error: "No connection. Nothing was saved, so try again." });
@@ -26,18 +27,18 @@ export function drawNote(n: Note, range: Range): () => void {
 const drawnAt = (x: number, y: number) => [...drawn].findLast(([, r]) => [...r.getClientRects()].some((b) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom));
 
 function Editor({ note = "", label, save, close, changed }: { note?: string; label: string; save: (text: string) => Promise<Result>; close: () => void; changed?: (on: boolean) => void }) {
-  const [text, setText] = useState(note), [error, setError] = useState<string | null>(null), [busy, start] = useTransition();
-  return <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); start(async () => { setError(null); const r = await save(text).catch(offline); if (r.ok) close(); else setError(said(r)); }); }}>
+  const [text, setText] = useState(note), [error, setError] = useState<string | null>(null), [busy, start] = useBusy();
+  return <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); setError(null); start(async () => { const r = await save(text).catch(offline); if (r.ok) close(); else setError(said(r)); }); }}>
     <textarea aria-label={label} placeholder="Your note" autoFocus rows={3} maxLength={5000} value={text} onChange={(e) => { setText(e.target.value); changed?.(e.target.value !== note); }} onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit(); }} className="field resize-y" />
     {error && <p role="alert" className="text-sm text-warn">{error}</p>}
     <div className="flex gap-2"><button className="btn btn-main" disabled={busy || text.trim() === note}>{busy ? "Saving" : "Save note"}</button><button type="button" className="btn" onClick={close}>Cancel</button></div>
   </form>;
 }
 
-/** Takes a plain highlight away at once, and asks first when a note would go with it. */
+/** Takes a plain highlight away in one press, and asks first when a note would go with it. */
 function Remove({ n, done }: { n: Note; done: () => void }) {
-  const [ask, setAsk] = useState(false), [error, setError] = useState<string | null>(null), [busy, start] = useTransition();
-  const go = () => start(async () => { const r = await deleteNote({ id: n.id }).catch(offline); if (r.ok) done(); else setError(r.signIn ? "Sign in again to remove it." : r.error); });
+  const [ask, setAsk] = useState(false), [error, setError] = useState<string | null>(null), [busy, start] = useBusy();
+  const go = () => start(async () => { const r = await deleteNote({ id: n.id }).catch(offline); if (r.ok) { noteRemoved(n.id); done(); } else setError(r.signIn ? "Sign in again to remove it." : r.error); });
   if (error) return <p role="alert" className="text-sm text-warn">{error}</p>;
   if (ask) return <span className="flex flex-wrap items-center gap-2 text-sm">Delete {n.quote ? "the highlight and its note" : "this note"}? <button type="button" autoFocus className="btn border-warn text-warn" disabled={busy} onClick={go}>Delete</button><button type="button" className="btn" onClick={() => setAsk(false)}>Keep it</button></span>;
   return <button type="button" className="quiet" disabled={busy} onClick={() => (n.note ? setAsk(true) : go())}><Trash2 size={14} aria-hidden />{n.note ? "Delete" : "Remove"}</button>;
@@ -50,9 +51,9 @@ type View = { x: number; top: number; bottom: number } & ({ show: "tools"; t: Pi
  * The box beside a selection, and beside a highlight that was clicked. One per page. Listening to selectionchange also covers
  * keyboards and touch.
  */
-export function ReadingTools({ paperId, notes, signedIn }: { paperId: string; notes: Note[]; signedIn: boolean }) {
-  const { setTarget } = useQuoting(), router = useRouter();
-  const [view, setView] = useState<View | null>(null), [busy, start] = useTransition(), [, resized] = useState(0);
+export function ReadingTools({ paperId, notes: listed, signedIn }: { paperId: string; notes: Note[]; signedIn: boolean }) {
+  const { setTarget } = useQuoting(), router = useRouter(), notes = useOwnNotes(listed, paperId);
+  const [view, setView] = useState<View | null>(null), [busy, start] = useBusy(), [, resized] = useState(0);
   const box = useRef<HTMLDivElement>(null), dirty = useRef(false), tools = useRef(false), key = `highlight:${paperId}`;
   const close = () => { dirty.current = false; setView(null); };
 
@@ -63,6 +64,7 @@ export function ReadingTools({ paperId, notes, signedIn }: { paperId: string; no
       return;
     }
     const n: Note = { id: r.id!, paperId, anchor: t.anchor as Note["anchor"], quote: t.quote, page: t.page, nth: t.nth, note: "", createdAt: new Date().toISOString(), current: true };
+    if (!notes.some((x) => x.id === n.id)) noteSaved(n); // the same place again gives back the highlight that is there, with its note
     setView({ ...at, show: "note", n, fresh: true });
     getSelection()?.removeAllRanges();
     router.refresh();
@@ -147,7 +149,7 @@ export function ReadingTools({ paperId, notes, signedIn }: { paperId: string; no
       <button type="button" className="btn btn-main" onClick={() => comment(view.t)}><MessageSquareQuote size={16} aria-hidden />Comment on this</button>
       {view.error && <p role="alert" className="w-full px-2 pb-1 text-sm text-warn">{view.error}</p>}
     </div>
-      : n && (view.edit ? <div className="w-[min(20rem,calc(100vw-2rem))] p-1.5"><Editor note={n.note} label="Your note on this passage" changed={(on) => { dirty.current = on; }} save={async (note) => { const r = await editNote({ id: n.id, note }); if (r.ok) router.refresh(); return r; }} close={close} /></div>
+      : n && (view.edit ? <div className="w-[min(20rem,calc(100vw-2rem))] p-1.5"><Editor note={n.note} label="Your note on this passage" changed={(on) => { dirty.current = on; }} save={async (note) => { const r = await editNote({ id: n.id, note }); if (r.ok) { noteSaved({ ...n, note: note.trim() }); router.refresh(); } return r; }} close={close} /></div>
         : <>
           {view.fresh && <p role="status" className="px-2 pt-1 pb-0.5 text-sm">Highlighted. Only you can see it.</p>}
           {n.note && <p tabIndex={0} className="max-h-60 overflow-y-auto px-2 pt-1 pb-1.5 text-[0.9375rem] break-words whitespace-pre-wrap">{n.note}</p>}
@@ -172,22 +174,22 @@ function Item({ n, to, inPdf, linked }: { n: Note; to?: string; inPdf?: boolean;
   const quote = n.quote && <><span className="block text-sm font-semibold">{where(n)}</span><span className="line-clamp-4 font-read text-base text-soft">{n.quote}</span></>, look = "block w-full rounded-lg border-l-4 border-mark bg-sunk px-3 py-2 text-left";
   return <li id={`note-${n.id}`} className="scroll-mt-32 py-3">
     {quote && (!linked ? <div className={look}>{quote}</div> : to ? <Link href={to} className={`${look} hover:bg-green-soft`}>{quote}</Link> : <button type="button" onClick={jump} className={`${look} hover:bg-green-soft`}>{quote}</button>)}
-    {edit ? <div className="mt-2"><Editor note={n.note} label="Your note" save={async (note) => { const r = await editNote({ id: n.id, note }); if (r.ok) router.refresh(); return r; }} close={() => setEdit(false)} /></div>
+    {edit ? <div className="mt-2"><Editor note={n.note} label="Your note" save={async (note) => { const r = await editNote({ id: n.id, note }); if (r.ok) { noteSaved({ ...n, note: note.trim() }); router.refresh(); } return r; }} close={() => setEdit(false)} /></div>
       : <>{n.note && <p className={`max-w-[70ch] break-words whitespace-pre-wrap ${quote ? "mt-2" : ""}`}>{n.note}</p>}
         <div className="-ml-2 flex flex-wrap items-center text-sm"><span className="px-2 text-muted">{!quote && "On the whole paper, "}{day(n.createdAt.slice(0, 10))}</span><button type="button" className="quiet" onClick={() => setEdit(true)}><Pencil size={14} aria-hidden />{n.note ? "Edit" : "Add a note"}</button><Remove n={n} done={() => router.refresh()} /></div></>}
   </li>;
 }
 
 /** A paper's list, for its reader. */
-export function Notes({ paperId, notes, inPdf = false }: { paperId: string; notes: Note[]; inPdf?: boolean }) {
-  const [write, setWrite] = useState(false), router = useRouter();
+export function Notes({ paperId, notes: listed, inPdf = false }: { paperId: string; notes: Note[]; inPdf?: boolean }) {
+  const [write, setWrite] = useState(false), router = useRouter(), notes = useOwnNotes(listed, paperId);
   return <section id="notes" aria-labelledby="notes-title">
     <h2 id="notes-title" className="font-display text-2xl font-semibold">Your notes{notes.length > 0 && <span className="ml-2 text-lg font-normal text-muted tabular-nums">{num(notes.length)}</span>}</h2>
     <p className="mt-1 text-sm text-muted">Only you can see these. Select any passage of the {inPdf ? "PDF" : "summary or abstract"} to highlight it, and click a highlight to write a note on it.</p>
     {notes.length > 0 && <ul className="mt-2 divide-y divide-rule">{notes.map((n) => <Item key={n.id} n={n} inPdf={inPdf} linked />)}</ul>}
-    <div className="mt-3">{write ? <Editor label="Your note on this paper" save={async (note) => { const r = await addNote({ paperId, note }); if (r.ok) router.refresh(); return r; }} close={() => setWrite(false)} /> : <button type="button" className="btn" onClick={() => setWrite(true)}><NotebookPen size={15} aria-hidden />Add a note on the whole paper</button>}</div>
+    <div className="mt-3">{write ? <Editor label="Your note on this paper" save={async (note) => { const r = await addNote({ paperId, note }); if (r.ok) { noteSaved({ id: r.id!, paperId, anchor: null, quote: null, page: null, nth: 0, note: note.trim(), createdAt: new Date().toISOString(), current: null }); router.refresh(); } return r; }} close={() => setWrite(false)} /> : <button type="button" className="btn" onClick={() => setWrite(true)}><NotebookPen size={15} aria-hidden />Add a note on the whole paper</button>}</div>
   </section>;
 }
 
 /** One paper's notes in the library. */
-export const LibraryNotes = ({ notes, linked }: { notes: Note[]; linked: boolean }) => <ul className="divide-y divide-rule">{notes.map((n) => <Item key={n.id} n={n} linked={linked} to={n.anchor === "pdf" ? `${paperHref(n.paperId)}/pdf?note=${n.id}` : `${paperHref(n.paperId)}#note-${n.id}`} />)}</ul>;
+export const LibraryNotes = ({ notes, linked }: { notes: Note[]; linked: boolean }) => <ul className="divide-y divide-rule">{useOwnNotes(notes).map((n) => <Item key={n.id} n={n} linked={linked} to={n.anchor === "pdf" ? `${paperHref(n.paperId)}/pdf?note=${n.id}` : `${paperHref(n.paperId)}#note-${n.id}`} />)}</ul>;

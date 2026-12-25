@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cardOf } from "../src/lib/card";
+import { memoryCatalog } from "../src/lib/catalog/memory";
 import { facts } from "../src/lib/quotes";
 import { readPapers } from "../src/lib/store";
 import { checkSummary, countsTooMany } from "../src/lib/summary";
@@ -82,6 +83,15 @@ describe("child health", () => {
 
 describe("the papers in the catalogue", () => {
   const papers = readPapers("data/papers.ndjson"), by = new Map(papers.map((p) => [p.id, p]));
+  it("are close to a question only when they have its condition or its people", async () => {
+    const words = (p: Paper) => [p.title, p.summary?.tldr ?? "", ...p.abstract.map((s) => s.text)].join(" ").toLowerCase();
+    const { items, total } = await memoryCatalog(papers).list({ sort: "relevance", q: "does homeopathy work for childhood diarrhoea", any: true, about: true });
+    expect(items.slice(0, 3).map((c) => c.id)).toEqual(["12634583", "10784270", "8165068"]); // the three papers on just that
+    expect(total).toBeGreaterThan(items.length);
+    expect(items.filter((c) => !/childhood|diarrh/.test(words(by.get(c.id)!))).map((c) => c.id)).toEqual([]);
+    // A review of many conditions is there because it names this one, and its card shows where.
+    expect(items.find((c) => c.id === "12725250")?.match).toMatch(/childhood diarrhoea/);
+  });
   it("show no count of people that holds more than were randomised or analysed", () => {
     expect(papers.filter((p) => p.summary && countsTooMany(p.summary)).map((p) => p.id)).toEqual([]);
     expect(["35736974", "30194492", "42720799"].map((id) => by.get(id)!.summary!.participants)).toEqual([null, 138, 98]);

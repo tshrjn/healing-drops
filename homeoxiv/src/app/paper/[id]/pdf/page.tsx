@@ -70,7 +70,7 @@ export default async function PdfPage({ params, searchParams }: Props) {
       <div data-paper-page={p.id}>
       <Head paper={p}><PaperActions paper={p} activity={activity.get(p.id) ?? NO_ACTIVITY} signedIn={!!me} /></Head>
       <Panels start={note ? "notes" : at.focus || at.page > 1 ? "discussion" : "summary"} front={from ? "pdf" : note ? "notes" : at.focus || at.page > 1 ? "discussion" : "pdf"} count={discussion.count} noteCount={notes.length}
-        pdf={<PdfReader src={src} file={p.pdfUrl} name={name} start={from ? { page: from.page, quote: from.quote, nth: "nth" in from ? from.nth : 0 } : null} marks={marks} notes={notes} />}
+        pdf={<PdfReader paperId={p.id} src={src} file={p.pdfUrl} name={name} start={from ? { page: from.page, quote: from.quote, nth: "nth" in from ? from.nth : 0 } : null} marks={marks} notes={notes} />}
         summary={<SummaryBlock paper={p} />} notes={me ? <Notes paperId={p.id} notes={notes} inPdf /> : null} details={details}
         discussion={<Discussion paperId={p.id} thread={discussion} viewer={{ open: accountsOpen, signedIn: !!me, isAdmin: !!me?.isAdmin, suspended: me?.suspended }} inPdf />} />
       </div>

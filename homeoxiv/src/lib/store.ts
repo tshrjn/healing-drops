@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { canUseFigure, figuresOf } from "./figures";
 import { joinRecords } from "./ingest/carry";
-import { isOpen } from "./license";
+import { canShowFigure, canShowPdf, isOpen } from "./license";
 import REMOVED from "./removed.json";
 import { onlyFunding, onlyInterests } from "./statements";
 import CHECKED from "./study-types.json";
@@ -75,9 +75,10 @@ export function readPapers(file: string): Paper[] {
     if (p.summary) p.summary = countsPeople(p.summary, p.studyType);
     // The rules for these get stricter over time, and the file may have been written before the latest ones.
     if (p.figure) {
-      const [first = null, ...others] = figuresOf(p).filter((f) => canUseFigure(f.caption, p));
+      const [first = null, ...others] = figuresOf(p).filter((f) => canShowFigure(p.license) && canShowFigure(f.license) && canUseFigure(f.caption, p));
       p.figure = first; p.moreFigures = others.length ? others : undefined;
     }
+    if (!canShowPdf(p.license)) p.pdfUrl = null;
     p.conflicts = onlyInterests(p.conflicts);
     p.funding = WRONG_FUNDER.has(p.id) ? null : onlyFunding(p.funding);
     p.isOpenAccess ||= isOpen(p.license);

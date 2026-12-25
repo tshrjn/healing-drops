@@ -10,7 +10,7 @@ import { initials, num, paperHref } from "@/lib/format";
 import { CopyLink } from "./share";
 import { REASONS } from "@/lib/reports";
 import type { Thread, ThreadComment, ThreadOrder } from "@/lib/social";
-import { pending, signInHref } from "./client";
+import { pending, signInHref, useBusy } from "./client";
 import { openPanel, partsOf, showQuote, useQuoting, type Target } from "./quoting";
 
 const EDIT_MS = 15 * 60_000;
@@ -42,12 +42,11 @@ function Composer({ paperId, parentId, viewer, onDone, onPosted, autoFocus }: { 
   const box = useRef<HTMLTextAreaElement>(null), loaded = useRef(false);
   const router = useRouter();
   const leave = () => { pending.put(key); router.push(signInHref(parentId ? `#c-${parentId}` : "#discussion")); };
-  const post = () => start(async () => {
-    setError(null);
+  const post = () => { setError(null); start(async () => {
     const r = await comment({ paperId, parentId, body, anchor: target?.anchor, quote: target?.quote, page: target?.page }).catch(offline);
     if (r.ok) { drafts.drop(paperId, parentId); setBody(""); setBack(false); if (!parentId) quoting.setTarget(null); onDone?.(); onPosted(r.id); return; }
     if (r.signIn) leave(); else setError(r.error);
-  });
+  }); };
   // An unposted text comes back into its own box. Posting it stays the reader's choice.
   useEffect(() => {
     const d = drafts.get<Target>(paperId, parentId);
@@ -76,20 +75,24 @@ function Composer({ paperId, parentId, viewer, onDone, onPosted, autoFocus }: { 
   );
 }
 
-function Item({ c, showParent, paperId, viewer, inPdf, onPosted }: { c: ThreadComment; showParent: boolean; paperId: string; viewer: Viewer; inPdf: boolean; onPosted: (id?: string) => void }) {
+const EMPTY = { body: "", anchor: null, quote: null, page: null, author: null } as const;
+function Item({ c: listed, showParent, paperId, viewer, inPdf, onPosted }: { c: ThreadComment; showParent: boolean; paperId: string; viewer: Viewer; inPdf: boolean; onPosted: (id?: string) => void }) {
+  // What this reader has just changed shows as soon as it is saved. The page from the server takes its place when it comes.
+  const [change, setChange] = useState<{ on: ThreadComment; to: Partial<ThreadComment> } | null>(null);
+  const c = change?.on === listed ? { ...listed, ...change.to } : listed;
   const [mode, setMode] = useState<"read" | "reply" | "edit" | "report" | "delete">("read");
   const [text, setText] = useState(c.body);
   const [reason, setReason] = useState(""), [detail, setDetail] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [voted, setVoted] = useState(c.voted);
   const [editable, setEditable] = useState(false);
-  const [busy, start] = useTransition();
+  const [busy, start] = useBusy();
   const router = useRouter();
   useEffect(() => { if (viewer.open && !c.removed && drafts.get(paperId, c.id)) setMode("reply"); }, [viewer.open, c.removed, c.id, paperId]);
-  useEffect(() => { setEditable(c.mine && Date.now() - Date.parse(c.createdAt) < EDIT_MS); }, [c]);
-  const run = (fn: () => Promise<Result>, done?: string) => start(async () => {
+  useEffect(() => { setEditable(c.mine && Date.now() - Date.parse(c.createdAt) < EDIT_MS); }, [c.mine, c.createdAt]);
+  const run = (fn: () => Promise<Result>, to: Partial<ThreadComment> = {}, done?: string) => start(async () => {
     const r = await fn().catch(offline);
-    if (r.ok) { setMode("read"); setMessage(done ?? null); router.refresh(); } else if (r.signIn) router.push(signInHref("#discussion")); else setMessage(r.error);
+    if (r.ok) { setMode("read"); setMessage(done ?? null); setChange({ on: listed, to }); router.refresh(); } else if (r.signIn) router.push(signInHref("#discussion")); else setMessage(r.error);
   });
   const jump = () => {
     if (c.anchor === "pdf" && !inPdf) return router.push(`${paperHref(paperId)}/pdf?comment=${c.id}`);
@@ -111,22 +114,22 @@ function Item({ c, showParent, paperId, viewer, inPdf, onPosted }: { c: ThreadCo
           <span className="text-muted"><Ago iso={c.createdAt} />{c.editedAt && ", edited"}</span>
         </div>
         {c.quote && c.anchor && <button type="button" onClick={jump} className="mt-2 block w-full rounded-lg bg-sunk px-3 py-2 text-left text-sm hover:bg-green-soft"><span className="font-semibold">{source(c)}</span><span className="line-clamp-2 font-read text-base text-soft">{c.quote}</span></button>}
-        {mode === "edit" ? <form className="mt-2 space-y-2" onSubmit={(e) => { e.preventDefault(); run(() => editComment({ id: c.id, body: text })); }}><textarea aria-label="Edit your comment" className="field" rows={3} maxLength={5000} value={text} onChange={(e) => setText(e.target.value)} /><div className="flex gap-2"><button className="btn btn-main" disabled={busy || !text.trim()}>Save</button><button type="button" className="btn" onClick={() => { setText(c.body); setMode("read"); }}>Cancel</button></div></form>
+        {mode === "edit" ? <form className="mt-2 space-y-2" onSubmit={(e) => { e.preventDefault(); run(() => editComment({ id: c.id, body: text }), { body: text.trim(), editedAt: new Date().toISOString() }); }}><textarea aria-label="Edit your comment" className="field" rows={3} maxLength={5000} value={text} onChange={(e) => setText(e.target.value)} /><div className="flex gap-2"><button className="btn btn-main" disabled={busy || !text.trim()}>Save</button><button type="button" className="btn" onClick={() => { setText(c.body); setMode("read"); }}>Cancel</button></div></form>
           : <p className="mt-1.5 max-w-[70ch] whitespace-pre-wrap break-words">{c.removed ? <span className="text-muted italic">{c.removed === "deleted" ? "The writer deleted this comment." : "A moderator hid this comment."}</span> : c.body}</p>}
         {viewer.open && !c.removed && mode !== "edit" && <div className="-ml-2 flex flex-wrap items-center text-sm">
           {c.mine ? votes > 0 && <span className="quiet"><Star size={14} aria-hidden /><span aria-label={`${votes} found this helpful`}>{votes}</span></span>
             : <button type="button" className={`quiet ${voted ? "text-green" : ""}`} aria-pressed={voted} disabled={busy} aria-label={`Helpful. ${votes} so far.`} onClick={() => { const on = !voted; setVoted(on); start(async () => { const r = await voteComment({ id: c.id, on }).catch(offline); if (!r.ok) { setVoted(!on); if (r.signIn) router.push(signInHref("#discussion")); else setMessage(r.error); } }); }}><Star size={14} aria-hidden fill={voted ? "currentColor" : "none"} />Helpful {votes > 0 && votes}</button>}
           <button type="button" className="quiet" onClick={() => setMode(mode === "reply" ? "read" : "reply")}><CornerDownRight size={14} aria-hidden />Reply</button>
           {editable && <button type="button" className="quiet" onClick={() => setMode("edit")}><Pencil size={14} aria-hidden />Edit</button>}
-          {viewer.isAdmin && !c.mine && <button type="button" className="quiet" disabled={busy} onClick={() => run(() => hideComment({ id: c.id, hidden: true }))}><EyeOff size={14} aria-hidden />Hide</button>}
+          {viewer.isAdmin && !c.mine && <button type="button" className="quiet" disabled={busy} onClick={() => run(() => hideComment({ id: c.id, hidden: true }), { ...EMPTY, removed: "hidden" })}><EyeOff size={14} aria-hidden />Hide</button>}
           {c.mine && <button type="button" className="quiet" onClick={() => setMode("delete")}><Trash2 size={14} aria-hidden />Delete</button>}
           {link}
           {!c.mine && <button type="button" className="quiet" onClick={() => setMode(mode === "report" ? "read" : "report")}><Flag size={14} aria-hidden />Report</button>}
         </div>}
         {!viewer.open && !c.removed && <div className="-ml-2 flex flex-wrap items-center text-sm">{link}</div>}
         {message && <p role="status" className="mt-1 text-sm text-soft">{message}</p>}
-        {mode === "delete" && <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">Delete this comment for good? <button type="button" className="btn border-warn text-warn" disabled={busy} onClick={() => run(() => deleteComment({ id: c.id }))}>Delete comment</button><button type="button" className="btn" onClick={() => setMode("read")}>Keep it</button></p>}
-        {mode === "report" && <form className="mt-2 flex max-w-xl flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); run(() => reportComment({ id: c.id, reason: [reason, detail.trim()].filter(Boolean).join(": ") }), "Reported. A moderator will look at it."); }}>
+        {mode === "delete" && <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">Delete this comment for good? <button type="button" className="btn border-warn text-warn" disabled={busy} onClick={() => run(() => deleteComment({ id: c.id }), { ...EMPTY, removed: "deleted" })}>Delete comment</button><button type="button" className="btn" onClick={() => setMode("read")}>Keep it</button></p>}
+        {mode === "report" && <form className="mt-2 flex max-w-xl flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); run(() => reportComment({ id: c.id, reason: [reason, detail.trim()].filter(Boolean).join(": ") }), {}, "Reported. A moderator will look at it."); }}>
           <select required aria-label="What is wrong with this comment?" value={reason} onChange={(e) => setReason(e.target.value)} className="field min-w-52 flex-1"><option value="">What is wrong with it?</option>{REASONS.map((r) => <option key={r}>{r}</option>)}</select>
           <input aria-label="More detail, if it helps" placeholder="More detail, if it helps" maxLength={400} value={detail} onChange={(e) => setDetail(e.target.value)} className="field min-w-52 flex-1" /><button className="btn" disabled={busy}>Send report</button>
         </form>}

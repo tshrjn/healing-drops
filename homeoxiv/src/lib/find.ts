@@ -33,8 +33,22 @@ export function terms(q: string): Term[] {
 const ASKING = new Set("do does did can could will would should how what why when which who has have had about any there than then i my me you your we our".split(" "));
 /** The words of a search one by one, without those that only make it a question. */
 export const loose = (q: string) => terms(q).map((t) => t.word).filter((w) => !ASKING.has(w));
-/** What a word says about a paper: much when few papers have it, and next to nothing when nearly all do. */
-export const rarity = (have: number, all: number) => (have ? Math.log(all / have) : 0);
+/** What a word says about a paper: next to nothing when nearly all have it, and most when one in a hundred or fewer do. Below that a chance mention would beat the condition asked about. */
+const rarity = (have: number, all: number) => (have ? Math.log(Math.min(all / have, 100)) : 0);
+/** Words that fit a study of any treatment. They never tell which condition, people or remedy a question is about. */
+const GENERAL = /^(hom(e|oe|o)opath\w*|works?|worked|working|treat\w*|therap(y|ies|eutic)|cur(e|es|ed|ing)|heal(s|ed|ing)?|help(s|ed|ful|ing)?|us(e|es|ed|ing|eful)|effects?|effective(ly|ness)?|efficac(y|ious)|benefi(t|ts|cial)|improve\w*|better|best|good|bad|real(ly)?|true|proven?|proofs?|evidence|science|scientific|research|stud(y|ies)|trials?|papers?|results?|placebos?|remed(y|ies)|medicines?|medications?|medical|drugs?|patients?|people|persons?|someone|compared?|versus|vs|against|than|more|most|other|very|much|many|also|only|just|give|given|take|taken|taking|get|make|makes)$/;
+/** The words of a search that say what it is about, or all of them when none does. */
+export const telling = (q: string): Term[] => { const all = terms(q), some = all.filter((t) => !ASKING.has(t.word) && !GENERAL.test(t.word)); return some.length ? some : all; };
+/** The part of its weight that such a word keeps beside one that does tell papers apart. */
+const LITTLE = 0.2;
+/**
+ * What each word of a search adds to a paper that has it, given how many papers do. `tells` is false for a general word beside
+ * others: a paper with only those is about something else, however many it has.
+ */
+export function weigh(list: string[], have: number[], all: number): { weight: number; tells: boolean }[] {
+  const some = list.some((w) => !GENERAL.test(w));
+  return list.map((w, i) => { const tells = !some || !GENERAL.test(w); return { weight: rarity(have[i], all) * (tells ? 1 : LITTLE), tells }; });
+}
 /** A paper is close when its words say at least two fifths as much as those of the closest one. */
 export const CLOSE = 0.4;
 /** A plan of a study has no result to read yet, so the best match order puts it after studies that fit as well. */

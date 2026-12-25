@@ -1,0 +1,90 @@
+// @vitest-environment happy-dom
+import { startTransition, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Result } from "../src/lib/act";
+import type { ThreadComment } from "../src/lib/social";
+
+/** A server that answers only when told to, and a page whose refresh is a transition that has not finished either, as on a slow line. */
+const asked: { name: string; input: { on?: boolean }; answer: (r: Result) => void }[] = [];
+const server = (name: string) => (input: object) => new Promise<Result>((answer) => { asked.push({ name, input, answer }); });
+let refreshed = 0;
+vi.mock("../src/lib/act", () => new Proxy({}, { get: (_, name) => (name === "then" ? undefined : server(String(name))), has: () => true, getOwnPropertyDescriptor: () => ({ configurable: true, enumerable: true }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/paper/1", useRouter: () => ({ push() {}, replace() {}, refresh() { refreshed++; startTransition(() => new Promise<void>(() => {})); } }) }));
+
+let root: Root, box: HTMLElement;
+/** Waits for what React shows by itself. Nothing here runs inside act, which would wait for the save. The server stays silent until `answer`. */
+const sees = (what: () => unknown, value: unknown) => vi.waitFor(() => expect(what()).toEqual(value), { timeout: 3000, interval: 5 });
+const button = (name: RegExp) => [...box.querySelectorAll("button")].find((x) => name.test(x.getAttribute("aria-label") ?? x.textContent ?? ""));
+const press = async (name: RegExp) => { await vi.waitFor(() => { const b = button(name); if (!b || b.disabled) throw Error(`no ${name} to press in ${box.textContent}`); }, { timeout: 3000, interval: 5 }); button(name)!.click(); };
+const pressed = () => box.querySelector("[aria-pressed]")!.getAttribute("aria-pressed");
+/** Answers the nth request, once it has been made. */
+const answer = async (n: number, r: Result) => { await sees(() => asked.length >= n, true); asked[n - 1].answer(r); };
+
+beforeEach(() => { asked.length = 0; refreshed = 0; box = document.body.appendChild(document.createElement("div")); root = createRoot(box); sessionStorage.clear(); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false); });
+afterEach(() => { root.unmount(); box.remove(); vi.unstubAllGlobals(); });
+const mount = (page: ReactNode) => root.render(page);
+
+describe("Star and Follow", async () => {
+  const { FollowButton, pending, StarButton } = await import("../src/components/client");
+  const star = <StarButton id="1" count={3} initial={false} signedIn />;
+  it("show the press before the server has answered, and keep it while the page refreshes", async () => {
+    mount(star); await press(/Star/);
+    await sees(() => [pressed(), box.textContent, button(/Star/)!.disabled, asked.length], ["true", "Starred 4 readers have starred this", false, 1]);
+    await answer(1, { ok: true });
+    await sees(() => [pressed(), refreshed], ["true", 1]);
+    mount(<FollowButton key="f" kind="author" id="a" name="Ana" initial={false} signedIn />); await press(/Follow Ana/);
+    await sees(() => [pressed(), box.textContent], ["true", "Following"]);
+  });
+  it("show a star that was asked for before signing in as soon as the reader is back", async () => {
+    pending.put("star:1"); mount(star);
+    await sees(() => [pressed(), asked.map((a) => a.input)], ["true", [{ id: "1", on: true }]]);
+  });
+  it("go back with a message when the server refuses", async () => {
+    mount(star); await press(/Star/); await answer(1, { ok: false, error: "Too many today." });
+    await sees(() => [pressed(), box.querySelector("[role=alert]")?.textContent, refreshed], ["false", "Too many today.", 0]);
+  });
+  it("send a second press after the first is saved, so the last one counts", async () => {
+    mount(star); await press(/Star/); await sees(pressed, "true"); await press(/Star/);
+    await sees(() => [pressed(), asked.length], ["false", 1]);
+    await answer(1, { ok: true }); await answer(2, { ok: true });
+    await sees(() => [pressed(), asked.map((a) => a.input.on), refreshed], ["false", [true, false], 0]);
+  });
+});
+
+describe("a comment that its writer changes", async () => {
+  const { Discussion } = await import("../src/components/discussion"), { QuotingProvider } = await import("../src/components/quoting");
+  const c: ThreadComment = { id: "c1", depth: 0, body: "First words", anchor: null, quote: null, quoteChecked: false, page: null, votes: 0, createdAt: new Date().toISOString(), editedAt: null, removed: null, author: { name: "Ana", handle: "ana", imageUrl: null, staff: false }, mine: true, voted: false };
+  const page = (c: ThreadComment) => <QuotingProvider><Discussion paperId="1" thread={{ items: [c], count: 1, page: 1, pages: 1, order: "oldest" }} viewer={{ open: true, signedIn: true, isAdmin: false }} /></QuotingProvider>;
+  const text = () => box.querySelector("li p")?.textContent;
+  it("shows the new words once they are saved, not the old ones until the page has refreshed", async () => {
+    mount(page(c)); await press(/^Edit$/); await sees(() => !!box.querySelector("li textarea"), true);
+    const field = box.querySelector<HTMLTextAreaElement>("li textarea")!;
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Second words "); field.dispatchEvent(new Event("input", { bubbles: true }));
+    await press(/^Save$/); await answer(1, { ok: true });
+    await sees(() => [text(), refreshed], ["Second words", 1]);
+    mount(page({ ...c, body: "Words from the server" }));
+    await sees(text, "Words from the server");
+  });
+  it("is gone once the server has deleted it, and stays when it has not", async () => {
+    mount(page(c)); await press(/^Delete$/); await press(/Delete comment/); await answer(1, { ok: false, error: "No." });
+    await sees(() => [text(), box.querySelector("li [role=status]")?.textContent], ["First words", "No."]);
+    await press(/Delete comment/); await answer(2, { ok: true });
+    await sees(() => [text(), box.textContent!.includes("Ana")], ["The writer deleted this comment.", false]);
+  });
+});
+
+describe("a reader's own notes", async () => {
+  const { Notes } = await import("../src/components/notes"), { QuotingProvider } = await import("../src/components/quoting"), { noteSaved } = await import("../src/components/own-notes");
+  const n = { id: "n1", paperId: "1", anchor: null, quote: null, page: null, nth: 0, note: "My note", createdAt: "2025-01-01T00:00:00.000Z", current: null };
+  const page = (notes: (typeof n)[]) => <QuotingProvider><Notes paperId="1" notes={notes} /></QuotingProvider>, listed = () => [...box.querySelectorAll("li p")].map((p) => p.textContent);
+  it("go as soon as they are deleted, and new ones come only on their own paper", async () => {
+    mount(page([n])); await sees(listed, ["My note"]); await press(/^Delete$/); await sees(() => !!button(/Keep it/), true); await press(/^Delete$/); await answer(1, { ok: true });
+    await sees(listed, []);
+    noteSaved({ ...n, id: "n2", note: "Here" }); noteSaved({ ...n, id: "n3", paperId: "2", note: "Elsewhere" });
+    await sees(listed, ["Here"]);
+    // A page opened later starts from what the server says.
+    mount(null); await sees(() => box.textContent, ""); mount(page([])); await sees(() => box.textContent!.includes("Your notes"), true);
+    expect(listed()).toEqual([]);
+  });
+});

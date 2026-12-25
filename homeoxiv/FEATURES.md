@@ -49,7 +49,7 @@ P0 = needed for launch, P1 = next, P2 = later. ✅ built and checked, 🟡 built
 | Follow | P0 | Authors, institutions, topics, also from lists and from the paper itself | ✅ |
 | Claim an author page | P2 | Needs ORCID sign-in | ⬜ |
 | **Search** | | | |
-| Papers, people and institutions | P0 | One box, or `/`. Suggestions while typing, marked matches, “Did you mean”, half-typed last word, PubMed, PMC and DOI numbers, initials such as CCRH. When no paper has every word of a question, the closest papers are shown and labelled as that. Plans of studies come after studies that fit as well. Retracted papers and passing mentions come lower. Author, institution and topic pages have a search of their own | ✅ |
+| Papers, people and institutions | P0 | One box, or `/`. Suggestions while typing, marked matches, “Did you mean”, half-typed last word, PubMed, PMC and DOI numbers, initials such as CCRH. When no paper has every word of a question, the closest papers are shown and labelled as that. Each has at least one word that tells papers apart, such as the condition or the people, since “homeopathy”, “work” or “treatment” alone say nothing. Its card shows where that word stands. Plans of studies come after studies that fit as well. Retracted papers and passing mentions come lower. Author, institution and topic pages have a search of their own | ✅ |
 | Commands | P2 | Ctrl K or ⌘K, also a button in the search box. It opens pages, stars, cites or discusses the paper on screen, changes the theme and searches | ✅ |
 | By meaning | P2 | Needs an embedding provider to be chosen | ⬜ |
 | **Community** | | | |

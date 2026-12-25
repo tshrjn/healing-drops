@@ -2,7 +2,7 @@
 import { Bell, Check, ChevronDown, Moon, Star, Sun } from "lucide-react";
 import Link from "@/components/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { follow, star, type Result } from "@/lib/act";
 import { signInPath } from "@/lib/format";
 
@@ -21,19 +21,36 @@ export const pending = {
 };
 export const signInHref = (hash = "") => signInPath(location.pathname + location.search + hash);
 
-/** Shows a change at once, and puts it back with a message if the server refuses. Without an account it asks the reader to sign in, right at the button, and does what they pressed when they come back. */
+/** Like useTransition for something that is saved, but over as soon as it is: a transition also waits for any refresh of the page that is under way. */
+export function useBusy(): [boolean, (work: () => Promise<void>) => void] {
+  const [busy, setBusy] = useState(false);
+  return [busy, (work) => { setBusy(true); void work().finally(() => setBusy(false)); }];
+}
+
+/**
+ * Shows a change at once, and puts it back with a message if the server refuses. Not inside a transition: React would hold the
+ * change back until the save and the refresh of the page are done. A second press while the first is being saved is sent after it. Without an account it asks the reader to sign in, right at the button, and does what they pressed when they come back.
+ */
 function useToggle(key: string, initial: boolean, signedIn: boolean, action: (on: boolean) => Promise<Result>) {
   const [on, setOn] = useState(initial), [signIn, setSignIn] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, start] = useTransition();
+  const wanted = useRef(initial), sending = useRef(false);
   const router = useRouter();
-  const set = (next: boolean) => start(async () => {
-    setOn(next); setError(null);
-    const r = await action(next).catch((): Result => ({ ok: false, error: "No connection. Try again." }));
-    if (r.ok) return router.refresh(); // other pages may hold an old count
-    setOn(!next);
-    if (r.signIn) ask(); else setError(r.error);
-  });
+  const set = async (next: boolean) => {
+    setOn(next); setError(null); wanted.current = next;
+    if (sending.current) return;
+    sending.current = true;
+    let kept = !next, failed: Result | null = null;
+    while (kept !== wanted.current && !failed) {
+      const to = wanted.current, r = await action(to).catch((): Result => ({ ok: false, error: "No connection. Try again." }));
+      if (r.ok) kept = to; else failed = r;
+    }
+    sending.current = false;
+    if (kept === next) router.refresh(); // other pages may hold an old count
+    if (!failed || failed.ok) return;
+    setOn(kept); wanted.current = kept;
+    if (failed.signIn) ask(); else setError(failed.error);
+  };
   const keep = () => pending.put(key), ask = () => { keep(); setSignIn(signInHref()); };
   useEffect(() => {
     if (!signIn) return;
@@ -43,9 +60,9 @@ function useToggle(key: string, initial: boolean, signedIn: boolean, action: (on
   }, [signIn]);
   // Only ever switches on: coming back from sign-in must not undo an earlier star.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (signedIn && pending.take(key) !== null && !initial) set(true); }, []);
+  useEffect(() => { if (signedIn && pending.take(key) !== null && !initial) void set(true); }, []);
   // While accounts are not open, the server says so.
-  return { on, toggle: () => (signIn ? setSignIn(null) : !signedIn && document.body.dataset.accounts ? ask() : set(!on)), busy, error, signIn, keep };
+  return { on, toggle: () => (signIn ? setSignIn(null) : !signedIn && document.body.dataset.accounts ? ask() : void set(!on)), error, signIn, keep };
 }
 
 /** The way to an account, at the button that needs one. */
@@ -59,7 +76,7 @@ export function StarButton({ id, count, initial, signedIn, big }: { id: string; 
   const t = useToggle(`star:${id}`, initial, signedIn, (on) => star({ id, on }));
   const n = count + (t.on ? 1 : 0) - (initial ? 1 : 0);
   return <>
-    <button type="button" onClick={t.toggle} disabled={t.busy} aria-pressed={t.on} data-star className={big ? `btn ${t.on ? "btn-on" : ""}` : `quiet ${t.on ? "text-green" : ""}`}>
+    <button type="button" onClick={t.toggle} aria-pressed={t.on} data-star className={big ? `btn ${t.on ? "btn-on" : ""}` : `quiet ${t.on ? "text-green" : ""}`}>
       <Star size={16} aria-hidden fill={t.on ? "currentColor" : "none"} /><span className={big || n > 0 ? "" : "sr-only"}><span className={big ? "" : "sr-only"}>{t.on ? "Starred" : "Star"}</span>{n > 0 && <> <span className="tabular-nums">{n}</span><span className="sr-only"> {n === 1 ? "reader has" : "readers have"} starred this</span></>}</span>
     </button><Problem text={t.error} bar={big} /><SignInFirst t={t} to="star this paper" className={big ? "above-bar" : `${BUBBLE} bottom-full left-0`} />
   </>;
@@ -68,7 +85,7 @@ export function StarButton({ id, count, initial, signedIn, big }: { id: string; 
 export function FollowButton({ kind, id, initial, name, signedIn, quiet }: { kind: "author" | "institution" | "topic"; id: string; initial: boolean; name: string; signedIn: boolean; /** For lists, where many stand together. */ quiet?: boolean }) {
   const t = useToggle(`follow:${kind}:${id}`, initial, signedIn, (on) => follow({ kind, id, on }));
   return <span className="relative inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-    <button type="button" onClick={t.toggle} disabled={t.busy} aria-pressed={t.on} aria-label={`${t.on ? "Unfollow" : "Follow"} ${name}`} className={`btn btn-follow ${t.on ? "btn-on" : quiet ? "" : "btn-main"} ${quiet ? "min-h-8 px-3 py-1 text-[0.8125rem]" : ""}`}>{t.on && <Check size={15} aria-hidden />}{t.on ? "Following" : "Follow"}</button><Problem text={t.error} /><SignInFirst t={t} to={`follow this ${kind}`} className={quiet ? `${BUBBLE} top-full right-0 mt-1` : ""} />
+    <button type="button" onClick={t.toggle} aria-pressed={t.on} aria-label={`${t.on ? "Unfollow" : "Follow"} ${name}`} className={`btn btn-follow ${t.on ? "btn-on" : quiet ? "" : "btn-main"} ${quiet ? "min-h-8 px-3 py-1 text-[0.8125rem]" : ""}`}>{t.on && <Check size={15} aria-hidden />}{t.on ? "Following" : "Follow"}</button><Problem text={t.error} /><SignInFirst t={t} to={`follow this ${kind}`} className={quiet ? `${BUBBLE} top-full right-0 mt-1` : ""} />
   </span>;
 }
 

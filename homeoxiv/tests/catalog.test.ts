@@ -151,6 +151,15 @@ function contract(name: string, make: () => Promise<Catalog>) {
       expect(await ids({ sort: "relevance", q: "zebra unicorn", any: true })).toEqual([]);
       expect((await c.facets({ sort: "relevance", q, any: true })).study.rct).toBe(1);
     });
+    it("needs a word that tells papers apart for a closest paper, and says where it stands", async () => {
+      // 9002 and 9004 have "invented", "survey" or "review" and are on asthma and eczema. No paper here is about unicorns.
+      expect(await ids({ sort: "relevance", q: "does homeopathy treatment work in a trial for unicorns", any: true })).toEqual([]);
+      const found = await ids({ sort: "relevance", q: "does homeopathy work in a trial for asthma in dentists", any: true });
+      expect(found).toEqual(expect.arrayContaining(["9001", "9002"]));
+      expect(found.filter((id) => id !== "9001" && id !== "9002")).toEqual([]);
+      // A search with none of those has only general words to go by.
+      expect(await ids({ sort: "relevance", q: "does homeopathy work in a trial", any: true })).toContain("9001");
+    });
     it("gives whole papers in the order asked, and skips what it does not have", async () => {
       expect((await c.full(["9004", "x", "9001"])).map((p) => [p.id, p.journal])).toEqual([["9004", "Fixture Journal"], ["9001", "Fixture Journal"]]);
       expect(await c.full([])).toEqual([]);
