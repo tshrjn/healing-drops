@@ -1,4 +1,6 @@
 import { BRAND } from "./brand";
+import { vancouver } from "./cite";
+import { paperHref } from "./format";
 import { caveatOf, designWords, noComparison } from "./taxonomy";
 import type { Paper } from "./types";
 
@@ -33,9 +35,24 @@ export function description(p: Paper): string {
   return `${p.retractedTrial ? "Another report of this trial was retracted. " : ""}${noComparison(p) ? "No comparison group. " : ""}${b.label}: ${text} Not medical advice.`;
 }
 
+/** Its title, the kind of study, where it appeared, and any warning about it. */
+const heading = (p: Paper) => [`${p.isRetracted ? "[Retracted] " : ""}${p.title}`, `${[designWords({ ...p, alone: noComparison(p), caveat: caveatOf(p) }).join(", "), `${p.journal}, ${p.publishedAt.slice(0, 4)}`].join(". ")}.`, ...(p.retractedTrial ? ["Another report of this trial was retracted."] : [])];
+
 /** What is sent when a paper is shared: enough to see what kind of study it is, who wrote the summary, and any warning. The link follows it. */
 export function shareText(p: Paper): string {
-  const kind = [designWords({ ...p, alone: noComparison(p), caveat: caveatOf(p) }).join(", "), `${p.journal}, ${p.publishedAt.slice(0, 4)}`].join(". ");
   const text = p.isRetracted ? blurb(p)!.text : p.summary ? `AI-generated summary, not medical advice: ${p.summary.tldr}` : "";
-  return [`${p.isRetracted ? "[Retracted] " : ""}${p.title}`, `${kind}.`, ...(p.retractedTrial ? ["Another report of this trial was retracted."] : []), ...(text ? [`\n${text}`] : [])].join("\n");
+  return [...heading(p), ...(text ? [`\n${text}`] : [])].join("\n");
+}
+
+/** The summary as text to paste somewhere else. Everything a reader sees around it here goes along: who wrote it, from what, its limits, what the check left open, and the reference. */
+export function summaryText(p: Paper): string | null {
+  const s = p.summary, open = s?.check?.notes ?? [], list = (l: string[]) => l.map((x) => `- ${x}`).join("\n");
+  if (!s || p.isRetracted) return null;
+  return [
+    heading(p).join("\n"),
+    `AI-generated summary, made from the ${s.basis === "full-text" ? "full paper" : "abstract only"}. It can contain mistakes. Not medical advice.\n${s.tldr}`,
+    `Findings: ${s.findings}`, ...(s.limitations.length ? [`Limits:\n${list(s.limitations)}`] : []),
+    ...(open.length ? [`${open.length === 1 ? "One open point" : `${open.length} open points`} in this summary, from a second AI model that compared it with the ${s.basis === "full-text" ? "paper" : "abstract"}:\n${list(open)}`] : []),
+    `Reference: ${vancouver(p)}`, `${BRAND.name}: ${BRAND.url}${paperHref(p.id)}`,
+  ].join("\n\n");
 }

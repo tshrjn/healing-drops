@@ -7,6 +7,7 @@ import { comment, deleteComment, editComment, hideComment, reportComment, voteCo
 import { BRAND } from "@/lib/brand";
 import { drafts } from "@/lib/drafts";
 import { initials, num, paperHref } from "@/lib/format";
+import { CopyLink } from "./share";
 import { REASONS } from "@/lib/reports";
 import type { Thread, ThreadComment, ThreadOrder } from "@/lib/social";
 import { pending, signInHref } from "./client";
@@ -98,6 +99,8 @@ function Item({ c, showParent, paperId, viewer, inPdf, onPosted }: { c: ThreadCo
     if (!parts.length) return router.push(paperHref(paperId));
     if (!showQuote(parts, c.quote ?? "")) parts[0].scrollIntoView({ block: "center" });
   };
+  // The server never sees what follows the #, so the comment is named before it too. It opens the right page of a long discussion.
+  const link = <CopyLink path={`${paperHref(paperId)}?comment=${c.id}#c-${c.id}`} label="Copy a link to this comment" words="Link" />;
   const votes = c.votes + (voted ? 1 : 0) - (c.voted ? 1 : 0);
   return (
     <li id={`c-${c.id}`} style={{ marginLeft: `calc(${c.depth} * var(--step))` }} className={`target:[&>div]:bg-green-soft ${c.depth ? "border-l border-rule pt-4 pl-3 sm:pl-5" : "pt-5"}`}>
@@ -117,8 +120,10 @@ function Item({ c, showParent, paperId, viewer, inPdf, onPosted }: { c: ThreadCo
           {editable && <button type="button" className="quiet" onClick={() => setMode("edit")}><Pencil size={14} aria-hidden />Edit</button>}
           {viewer.isAdmin && !c.mine && <button type="button" className="quiet" disabled={busy} onClick={() => run(() => hideComment({ id: c.id, hidden: true }))}><EyeOff size={14} aria-hidden />Hide</button>}
           {c.mine && <button type="button" className="quiet" onClick={() => setMode("delete")}><Trash2 size={14} aria-hidden />Delete</button>}
+          {link}
           {!c.mine && <button type="button" className="quiet" onClick={() => setMode(mode === "report" ? "read" : "report")}><Flag size={14} aria-hidden />Report</button>}
         </div>}
+        {!viewer.open && !c.removed && <div className="-ml-2 flex flex-wrap items-center text-sm">{link}</div>}
         {message && <p role="status" className="mt-1 text-sm text-soft">{message}</p>}
         {mode === "delete" && <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">Delete this comment for good? <button type="button" className="btn border-warn text-warn" disabled={busy} onClick={() => run(() => deleteComment({ id: c.id }))}>Delete comment</button><button type="button" className="btn" onClick={() => setMode("read")}>Keep it</button></p>}
         {mode === "report" && <form className="mt-2 flex max-w-xl flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); run(() => reportComment({ id: c.id, reason: [reason, detail.trim()].filter(Boolean).join(": ") }), "Reported. A moderator will look at it."); }}>

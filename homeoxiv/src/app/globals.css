@@ -24,12 +24,15 @@
   --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
 }
 @layer base {
-  html { background: var(--paper); color: var(--ink); font-family: var(--font-sans); scroll-padding-top: 5rem; -webkit-text-size-adjust: 100%; }
+  html { --head: 3.5rem; background: var(--paper); color: var(--ink); font-family: var(--font-sans); scroll-padding-top: 5rem; -webkit-text-size-adjust: 100%; }
   /* This sans sets its words close together, which runs them into one another at these sizes. */
   html:has(.section-bar) { scroll-padding-top: 7rem; }
   /* The PDF page has the bar of the reader too, and on a narrow screen the switch above it. */
-  html:has(.reader-bar) { scroll-padding-top: 6.75rem; }
-  @media (width < 64rem) { html:has(.reader-bar) { scroll-padding-top: 9.5rem; } }
+  html:has(.reader-bar) { scroll-padding-top: calc(var(--head) + 3.25rem); }
+  @media (width < 64rem) { html:has(.reader-bar) { scroll-padding-top: calc(var(--head) + 6rem); } }
+  /* The PDF alone, for as long as the reader wants. */
+  html[data-full] { --head: 0rem; }
+  html[data-full] :is(body > header, body > footer, [data-paper-head]) { display: none; }
   body { font-size: 0.9375rem; line-height: 1.55; word-spacing: 0.07em; }
   h1, h2, h3 { text-wrap: balance; }
   a, button, input, select, textarea, summary { outline-offset: 2px; }
@@ -80,6 +83,8 @@
   .link { @apply font-medium text-royal underline decoration-1 underline-offset-3 hover:decoration-2; }
   /* Authors and institutions. With a mouse they show that they are links when pointed at, which a finger cannot do. */
   .name { @apply underline-offset-3 hover:text-green hover:underline pointer-coarse:underline pointer-coarse:decoration-control; }
+  /* In a row of a flex box: room for a finger that takes none from the lines below. */
+  .finger { @apply pointer-coarse:relative pointer-coarse:z-[1] pointer-coarse:-mt-1 pointer-coarse:-mb-5 pointer-coarse:pt-1 pointer-coarse:pb-5; }
   .rail-title { @apply mb-2 text-sm font-bold text-ink; }
 }
 @keyframes progress { from { transform: scaleX(0.05); } 30% { transform: scaleX(0.6); } to { transform: scaleX(0.92); } }

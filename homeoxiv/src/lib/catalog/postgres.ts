@@ -37,7 +37,7 @@ function wanted(q: string): SQL {
 }
 
 export function postgresCatalog(db: Db): Catalog {
-  const about = eq(papers.aboutHomeopathy, true), listed = eq(papers.listed, true), readable = sql`(${papers.card}->>'hasPdf')::boolean`;
+  const about = eq(papers.aboutHomeopathy, true), listed = eq(papers.listed, true), readable = sql`(${papers.card}->>'hasPdf')::boolean`, pictured = sql`${papers.card}->>'figure' is not null`, whole = sql`(${papers.card}->>'fullText')::boolean`;
   /** Not retracted, and no other report of the same trial was. Papers loaded before that was known have no mark. */
   const stands = sql`(not ${papers.isRetracted} and ${papers.card}->>'retractedTrial' is null)`;
   /** The page with this id, or the one it became part of. */
@@ -70,6 +70,8 @@ export function postgresCatalog(db: Db): Catalog {
       outcome: q.outcome ? eq(papers.reportedResult, q.outcome) : undefined,
       openAccess: q.openAccess ? eq(papers.isOpenAccess, true) : undefined,
       pdf: q.pdf ? readable : undefined,
+      figures: q.figures ? pictured : undefined,
+      fullText: q.fullText ? whole : undefined,
       discussed: q.discussed ? gt(papers.commentCount, 0) : undefined,
       years: and(q.from ? gte(papers.publishedAt, `${q.from}-01-01`) : undefined, q.to ? lte(papers.publishedAt, `${q.to}-12-31`) : undefined),
       stands: POPULAR.includes(q.sort) ? stands : undefined,
@@ -88,6 +90,9 @@ export function postgresCatalog(db: Db): Catalog {
     const byId = new Map((await db.select(cols).from(papers).where(and(listed, inArray(papers.id, ids)))).map((r) => [r.id, read(r)]));
     return ids.flatMap((id) => byId.get(id) ?? []);
   };
+  /** Citations of the papers on homeopathy of each author or institution, to join to their list. */
+  const citations = sql<number>`coalesce(c.n, 0)::int`;
+  const cited = (col: typeof papers.authorIds | typeof papers.institutionIds) => sql`(select x as id, sum(${papers.citedBy}) as n from ${papers}, unnest(${col}) x where ${listed} and ${about} and ${stands} group by x) c`;
   const paged = async <T,>(rows: Promise<T[]>, total: Promise<{ n: number }[]>) => { const [items, [{ n }]] = await Promise.all([rows, total]); return { items, total: n }; };
 
   return {
@@ -116,12 +121,14 @@ export function postgresCatalog(db: Db): Catalog {
         each("institution", sql`i`, sql`${papers}, unnest(${papers.institutionIds}) i`, where("institution")),
         each("openAccess", sql`'1'`, sql`${papers}`, and(where("openAccess"), papers.isOpenAccess)!),
         each("pdf", sql`'1'`, sql`${papers}`, and(where("pdf"), readable)!),
+        each("figures", sql`'1'`, sql`${papers}`, and(where("figures"), pictured)!),
+        each("fullText", sql`'1'`, sql`${papers}`, and(where("fullText"), whole)!),
         each("mentions", sql`'1'`, sql`${papers}`, and(where("about"), sql`not ${papers.aboutHomeopathy}`)!),
       ], sql` union all `));
       const of = (kind: keyof Facets) => Object.fromEntries(rows.filter((r) => r.kind === kind).map((r) => [r.key, r.n]));
       const places = rows.filter((r) => r.kind === "institution").sort((a, b) => b.n - a.n || a.key.localeCompare(b.key)).slice(0, 40);
       const names = new Map(places.length ? (await db.select({ id: institutions.id, name: institutions.name }).from(institutions).where(inArray(institutions.id, places.map((p) => p.key)))).map((i) => [i.id, i.name]) : []);
-      return { study: of("study"), outcome: of("outcome"), topic: of("topic"), openAccess: of("openAccess")["1"] ?? 0, pdf: of("pdf")["1"] ?? 0, mentions: of("mentions")["1"] ?? 0, institution: places.map((p) => ({ id: p.key, name: names.get(p.key) ?? p.key, n: p.n })) };
+      return { study: of("study"), outcome: of("outcome"), topic: of("topic"), openAccess: of("openAccess")["1"] ?? 0, pdf: of("pdf")["1"] ?? 0, figures: of("figures")["1"] ?? 0, fullText: of("fullText")["1"] ?? 0, mentions: of("mentions")["1"] ?? 0, institution: places.map((p) => ({ id: p.key, name: names.get(p.key) ?? p.key, n: p.n })) };
     },
     discussed: async (q) => (await db.select({ n: count() }).from(papers).where(and((await conditions(q)).where("discussed"), gt(papers.commentCount, 0))))[0].n,
     get: async (id) => { const [r] = await db.select({ data: papers.data }).from(papers).where(and(listed, at("paper", papers.id, id))); return r ? withheld(r.data) : null; },
@@ -141,11 +148,13 @@ export function postgresCatalog(db: Db): Catalog {
     institution: async (id) => (await db.select().from(institutions).where(at("institution", institutions.id, id)))[0] ?? null,
     authors: (o) => {
       const where = and(named(authors.search, o.q), o.ids ? inArray(authors.id, o.ids) : undefined, o.institution ? arrayContains(authors.institutionIds, [o.institution]) : undefined, o.topic ? arrayContains(authors.topics, [o.topic]) : undefined);
+      if (o.sort === "cited") return paged(db.select({ ...getTableColumns(authors), citations }).from(authors).leftJoin(cited(papers.authorIds), sql`c.id = ${authors.id}`).where(where).orderBy(desc(citations), desc(authors.paperCount), asc(authors.name), asc(authors.id)).limit(o.limit).offset(o.offset ?? 0), db.select({ n: count() }).from(authors).where(where));
       const order = o.sort === "name" ? [] : [...(o.sort === "recent" ? [desc(authors.recentCount)] : []), desc(authors.paperCount)];
       return paged(db.select().from(authors).where(where).orderBy(...order, asc(authors.name), asc(authors.id)).limit(o.limit).offset(o.offset ?? 0), db.select({ n: count() }).from(authors).where(where));
     },
     institutions: (o) => {
       const where = and(named(institutions.search, o.q), o.ids ? inArray(institutions.id, o.ids) : undefined, o.country ? eq(institutions.country, o.country) : undefined);
+      if (o.sort === "cited") return paged(db.select({ ...getTableColumns(institutions), citations }).from(institutions).leftJoin(cited(papers.institutionIds), sql`c.id = ${institutions.id}`).where(where).orderBy(desc(citations), desc(institutions.paperCount), asc(institutions.name), asc(institutions.id)).limit(o.limit).offset(o.offset ?? 0), db.select({ n: count() }).from(institutions).where(where));
       return paged(db.select().from(institutions).where(where).orderBy(...(o.sort === "name" ? [] : [desc(institutions.paperCount)]), asc(institutions.name), asc(institutions.id)).limit(o.limit).offset(o.offset ?? 0), db.select({ n: count() }).from(institutions).where(where));
     },
     authorsAt: async (id, limit) => (await db.execute<{ id: string; name: string; n: number }>(sql`

@@ -34,7 +34,7 @@ const THEME = `try{var t=localStorage.getItem("theme")}catch(e){}document.docume
 
 function Wordmark() {
   const [head] = BRAND.name.split(BRAND.accent);
-  return <Link href="/" className="flex shrink-0 items-center gap-2 font-display text-[1.3125rem] max-[22.5rem]:gap-1 max-[22.5rem]:text-lg font-semibold tracking-tight" aria-label={`${BRAND.name} home`}>
+  return <Link href="/" className="flex shrink-0 items-center gap-2 py-1.5 font-display text-[1.3125rem] max-[22.5rem]:gap-1 max-[22.5rem]:text-lg font-semibold tracking-tight" aria-label={`${BRAND.name} home`}>
     {/* eslint-disable-next-line @next/next/no-img-element */}
     <img src="/logo-mark.svg" alt="" width={28} height={28} className="size-7 dark:brightness-[1.7]" /><span>{head}<span className="text-green">{BRAND.accent}</span></span>
   </Link>;
@@ -45,7 +45,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
   const down = (e: unknown) => { console.error("the header could not tell who is signed in", e); return null; };
   const [me, nonce] = [await getViewer().catch(down), (await headers()).get("x-nonce") ?? undefined];
   const unread = db && me ? await unreadCount(db, me.id).catch(down) ?? 0 : 0;
-  const links = [{ href: "/", label: "Papers" }, { href: "/people", label: "People" }, { href: "/explore", label: "Explore" }, { href: "/library", label: "Library" }];
+  const links = [{ href: "/", label: "Papers" }, { href: "/people", label: "People" }, { href: "/institutions", label: "Institutions" }, { href: "/explore", label: "Explore" }, { href: "/library", label: "Library" }];
   const more = [...links, { href: "/about", label: "About" }, ...(me ? [{ href: `/u/${me.handle}`, label: "Your profile" }] : []), ...(me?.isAdmin ? [{ href: "/moderation", label: "Moderation" }] : [])];
   return (
     <html lang="en-GB" suppressHydrationWarning>

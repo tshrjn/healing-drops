@@ -2,18 +2,20 @@
 import { Check, Copy, Download, Link2, Mail, Quote, Share2, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { Citations } from "@/lib/cite";
+import { copyText } from "@/lib/copy";
 import { doiHref, paperHref } from "@/lib/format";
 
 /** Copies the address of a page. Where the browser refuses, the address is shown, to be copied by hand. */
-export function CopyLink({ path }: { path: string }) {
+export function CopyLink({ path, label = "Copy link", words }: { path: string; label?: string; /** Shown beside the mark. */ words?: string }) {
   const [state, setState] = useState<"idle" | "done" | { url: string }>("idle");
   const copy = async () => {
     const url = new URL(path, location.origin).href;
-    try { await navigator.clipboard.writeText(url); setState("done"); setTimeout(() => setState((s) => (s === "done" ? "idle" : s)), 2000); } catch { setState({ url }); }
+    if (!await copyText(url)) return setState({ url });
+    setState("done"); setTimeout(() => setState((s) => (s === "done" ? "idle" : s)), 2000);
   };
   const done = state === "done";
   return <>
-    <button type="button" className="quiet" aria-label="Copy link" onClick={copy}>{done ? <Check size={15} aria-hidden /> : <Link2 size={16} aria-hidden />}<span aria-live="polite">{done ? "Copied" : ""}</span></button>
+    <button type="button" className="quiet" aria-label={label} onClick={copy}>{done ? <Check size={15} aria-hidden /> : <Link2 size={16} aria-hidden />}<span aria-live="polite">{done ? "Copied" : words ?? ""}</span></button>
     {typeof state === "object" && <span role="alert" className="flex w-full items-center gap-2 py-1 pl-2 text-sm text-ink">
       <label className="min-w-0 flex-1">Your browser blocked copying. Copy this address:<input readOnly autoFocus value={state.url} onFocus={(e) => e.currentTarget.select()} className="field mt-1 font-sans text-base" /></label>
       <button type="button" className="quiet self-end" aria-label="Close" onClick={() => setState("idle")}><X size={16} aria-hidden /></button>
@@ -21,10 +23,10 @@ export function CopyLink({ path }: { path: string }) {
   </>;
 }
 
-function CopyButton({ label, text, icon: Icon = Copy, row }: { label: string; text: string; icon?: typeof Copy; /** A line of its own in a menu. */ row?: boolean }) {
+export function CopyButton({ label, text, icon: Icon = Copy, row, className }: { label: string; text: string; icon?: typeof Copy; /** A line of its own in a menu. */ row?: boolean; className?: string }) {
   const [state, setState] = useState<"idle" | "done" | "failed">("idle");
-  return <button type="button" className={row ? ROW : "btn px-3"} onClick={async () => {
-    try { await navigator.clipboard.writeText(text); setState("done"); } catch { setState("failed"); }
+  return <button type="button" className={row ? ROW : className ?? "btn px-3"} onClick={async () => {
+    setState(await copyText(text) ? "done" : "failed");
     setTimeout(() => setState("idle"), 2000);
   }}>{state === "done" ? <Check size={row ? 17 : 14} aria-hidden /> : <Icon size={row ? 17 : 14} aria-hidden />}<span aria-live="polite">{state === "done" ? "Copied" : state === "failed" ? "Copying was blocked. Select the text and copy it" : label}</span></button>;
 }
@@ -51,13 +53,10 @@ export function CiteMenu({ id, retracted, trial, texts, small }: { id: string; r
   return <Sheet keep={!!texts} title="Cite this paper" onOpen={load} button={(open) => <button type="button" data-cite className={small ? "quiet" : "btn"} aria-haspopup="dialog" aria-label={small ? "Cite" : undefined} onClick={open}><Quote size={15} aria-hidden />{!small && "Cite"}</button>}>
     <div className="space-y-5 px-5 py-4">
       {retracted && <p role="note" className="rounded-lg bg-warn-soft px-3 py-2 text-sm"><strong className="text-warn">This paper has been retracted.</strong> Do not cite it as evidence. If you write about the retraction, keep the word “Retracted” in the reference.</p>}
-      {trial && <p role="note" className="rounded-lg bg-warn-soft px-3 py-2 text-sm"><strong className="text-warn">Another report of this trial was retracted.</strong> If you cite this paper, say so. The files for a reference manager carry it as a note.</p>}
+      {trial && <p role="note" className="rounded-lg bg-warn-soft px-3 py-2 text-sm"><strong className="text-warn">Another report of this trial was retracted.</strong> If you cite this paper, say so. Every form of the reference below carries a note of it.</p>}
       {got === "failed" ? <p role="alert">The reference did not load. <button type="button" className="link" onClick={load}>Try again</button></p> : !got ? <p role="status" className="text-muted">Loading the reference</p> : <>
-        {([["APA", got.apa], ["AMA", got.ama]] as const).map(([name, text]) => <div key={name}><div className="mb-1 flex items-center justify-between gap-3"><p className="text-sm font-bold">{name}</p><CopyButton label={`Copy ${name}`} text={text} /></div><p className="text-sm break-words text-soft select-all">{text}</p></div>)}
-        <div className="border-t border-rule pt-3"><p className="mb-2 text-sm font-bold">For a reference manager</p><div className="flex flex-wrap gap-2">
-          <a className="btn px-3" href={`${path}?as=bib`} download><Download size={14} aria-hidden />.bib</a><a className="btn px-3" href={`${path}?as=ris`} download><Download size={14} aria-hidden />.ris</a>
-          <CopyButton label="Copy BibTeX" text={got.bibtex} /><CopyButton label="Copy RIS" text={got.ris} />
-        </div></div>
+        {([["APA", got.apa], ["AMA", got.ama], ["Vancouver", got.vancouver]] as const).map(([name, text]) => <div key={name}><div className="mb-1 flex items-center justify-between gap-3"><p className="text-sm font-bold">{name}</p><CopyButton label={`Copy ${name}`} text={text} /></div><p className="text-sm break-words text-soft select-all">{text}</p></div>)}
+        {([["BibTeX", got.bibtex, "bib"], ["RIS", got.ris, "ris"]] as const).map(([name, text, as]) => <div key={name}><div className="mb-1 flex items-center justify-between gap-2"><p className="mr-auto text-sm font-bold">{name}</p><a className="btn px-3" href={`${path}?as=${as}`} download><Download size={14} aria-hidden />.{as}</a><CopyButton label={`Copy ${name}`} text={text} /></div><pre tabIndex={0} aria-label={`The reference as ${name}`} className="max-h-44 overflow-auto rounded-lg bg-sunk px-3 py-2 font-mono text-[0.8125rem] leading-normal text-soft select-all">{text.trim()}</pre></div>)}
       </>}
     </div>
   </Sheet>;

@@ -12,20 +12,20 @@ export type ListQuery = {
   q?: string; /** Also papers without every word, when they come close to the one with the rarest words of the search. */ any?: boolean; /** Any of these topics, */ topic?: string[]; /** and any of these kinds of study. */ study?: StudyType[]; author?: string; institution?: string;
   outcome?: Outcome;
   /** Years, inclusive. */
-  from?: number; to?: number; openAccess?: boolean; /** Can be read here. */ pdf?: boolean; /** Has a comment. */ discussed?: boolean; follows?: Follows;
+  from?: number; to?: number; openAccess?: boolean; /** Can be read here. */ pdf?: boolean; /** Has a comment. */ discussed?: boolean; /** Has a figure that we may show. */ figures?: boolean; /** Has a summary made from the full paper, not only from its abstract. */ fullText?: boolean; follows?: Follows;
   /** Leaves out papers that only mention homeopathy, unless the search is for the paper's own number. */
   about?: boolean;
 };
 /** For each filter, how many papers of the current list each choice would show. The filter's own setting is left out, so the other choices keep their counts. */
-export type Facets = { study: Record<string, number>; outcome: Record<string, number>; topic: Record<string, number>; institution: { id: string; name: string; n: number }[]; openAccess: number; pdf: number; mentions: number };
+export type Facets = { study: Record<string, number>; outcome: Record<string, number>; topic: Record<string, number>; institution: { id: string; name: string; n: number }[]; openAccess: number; pdf: number; figures: number; fullText: number; mentions: number };
 export type Stats = {
   /** Papers about homeopathy, and papers that only mention it. The catalogue holds both, so add them for a total. */
   about: number; mentions: number; authors: number; institutions: number; newest: string | null;
   /** Papers about homeopathy under each topic. */
   topics: Record<string, number>;
 };
-export type PeopleQuery = { q?: string; ids?: string[]; institution?: string; topic?: string; /** Most papers (the default), most papers in the last two years, or by name. */ sort?: "papers" | "recent" | "name"; limit: number; offset?: number };
-export type PlaceQuery = { q?: string; ids?: string[]; country?: string; /** Most papers (the default) or by name. */ sort?: "papers" | "name"; limit: number; offset?: number };
+export type PeopleQuery = { q?: string; ids?: string[]; institution?: string; topic?: string; /** Most papers (the default), most papers in the last two years, most citations, or by name. */ sort?: "papers" | "recent" | "cited" | "name"; limit: number; offset?: number };
+export type PlaceQuery = { q?: string; ids?: string[]; country?: string; /** Most papers (the default), most citations, or by name. */ sort?: "papers" | "cited" | "name"; limit: number; offset?: number };
 
 export interface Catalog {
   /** `last` is how many papers under a retraction and passing mentions come after everything else, which only the best match order does. What a study found never matters. */
@@ -45,6 +45,7 @@ export interface Catalog {
   author(id: string): Promise<AuthorEntry | null>;
   /** Also finds an institution by an id its page used to have. */
   institution(id: string): Promise<InstitutionEntry | null>;
+  /** Ordered by citations, each entry says how many: those of papers on homeopathy here that no retraction touches. */
   authors(o: PeopleQuery): Promise<{ items: AuthorEntry[]; total: number }>;
   institutions(o: PlaceQuery): Promise<{ items: InstitutionEntry[]; total: number }>;
   /** Who gave this address on the most papers, with how many. Their other papers are not counted. */

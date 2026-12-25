@@ -57,11 +57,11 @@ describe("page markup", () => {
   });
   const search = (s: Record<string, string> = {}) => ({ searchParams: Promise.resolve(s) }), params = (id: string) => ({ params: Promise.resolve({ id }) });
   it.each<[string, () => Promise<React.ReactNode>, RegExp]>([
-    ["a paper with 13 authors", async () => (await import("../src/app/paper/[id]/page")).default(params("9100")), /and 3 more/],
-    ["a retracted paper", async () => (await import("../src/app/paper/[id]/page")).default(params("9101")), /This paper has been retracted/],
-    ["a paper with little known about it", async () => (await import("../src/app/paper/[id]/page")).default(params("9005")), /warts/],
+    ["a paper with 13 authors", async () => (await import("../src/app/paper/[id]/(paper)/page")).default(params("9100")), /and 3 more/],
+    ["a retracted paper", async () => (await import("../src/app/paper/[id]/(paper)/page")).default(params("9101")), /This paper has been retracted/],
+    ["a paper with little known about it", async () => (await import("../src/app/paper/[id]/(paper)/page")).default(params("9005")), /warts/],
     ["the feed", async () => (await import("../src/app/(home)/page")).default(search({ mentions: "1" })), /Fixture Person 0/],
-    ["search", async () => (await import("../src/app/search/page")).default(search({ q: "fixture", mentions: "1" })), /Fixture Place/],
+    ["search", async () => (await import("../src/app/search/page")).default(search({ q: "fixture", mentions: "1" })), /role="combobox"/],
     ["search that finds only passing mentions", async () => (await import("../src/app/search/page")).default(search({ q: "survey" })), /papers that only mention homeopathy do\./],
     ["an author", async () => (await import("../src/app/author/[id]/page")).default({ ...params("0000-0000-0000-0001"), ...search() }), /Ana Exemplo/],
     ["an institution", async () => (await import("../src/app/institution/[id]/page")).default({ ...params("beta-hospital"), ...search() }), /Beta Hospital/],
@@ -85,7 +85,7 @@ describe("page markup", () => {
     }
     return text.replaceAll("&#x27;", "'").replaceAll("&amp;", "&").replace(/\s+/g, "");
   });
-  const paperPage = async (id: string) => html(await (await import("../src/app/paper/[id]/page")).default(params(id)));
+  const paperPage = async (id: string) => html(await (await import("../src/app/paper/[id]/(paper)/page")).default(params(id)));
 
   it("shows exactly the passages that quotes are checked against", async () => {
     const { withheld } = await import("../src/lib/store");
@@ -105,12 +105,13 @@ describe("page markup", () => {
     expect(feed).toMatch(/>From the abstract<\/span>Invented abstract/);
     const card = feed.split("<article").find((a) => a.includes("Withdrawn fixture"))!;
     expect(card).not.toMatch(/FIXTURE|Invented|AI summary/);
-    expect(await paperPage("9101")).not.toMatch(/FIXTURE|Main result|40 participants|>40 </);
+    const own = (await paperPage("9101")).replace(/<section id="related".*?<\/section>/s, ""); // what other papers say is under Related
+    expect(own).not.toMatch(/FIXTURE|Main result|40 participants|>40 <|Copy summary/);
     expect(await paperPage("9100")).toContain("FIXTURE");
   });
 
   it("says who publishes the site and that it is not medical advice, on every page that shows research", async () => {
-    for (const page of [(await import("../src/app/paper/[id]/page")).default(params("9100")), (await import("../src/app/paper/[id]/page")).default(params("9101")), (await import("../src/app/paper/[id]/pdf/page")).default({ ...params("9100"), ...search() }),
+    for (const page of [(await import("../src/app/paper/[id]/(paper)/page")).default(params("9100")), (await import("../src/app/paper/[id]/(paper)/page")).default(params("9101")), (await import("../src/app/paper/[id]/pdf/page")).default({ ...params("9100"), ...search() }),
       (await import("../src/app/author/[id]/page")).default({ ...params("0000-0000-0000-0001"), ...search() }), (await import("../src/app/institution/[id]/page")).default({ ...params("beta-hospital"), ...search() }),
       (await import("../src/app/people/page")).default(search()), (await import("../src/app/institutions/page")).default(search()), (await import("../src/app/explore/page")).default(),
       (await import("../src/app/(home)/page")).default(search()), (await import("../src/app/search/page")).default(search({ q: "fixture" })), (await import("../src/app/topic/[id]/page")).default({ ...params("skin"), ...search() })])
@@ -118,7 +119,7 @@ describe("page markup", () => {
   });
 
   it("keeps a retracted paper from being read, starred or cited as a sound one", async () => {
-    const page = await paperPage("9101"), { generateMetadata } = await import("../src/app/paper/[id]/page");
+    const page = await paperPage("9101"), { generateMetadata } = await import("../src/app/paper/[id]/(paper)/page");
     expect(page).toMatch(/<details><summary[^>]*>Show the abstract of this retracted paper<\/summary>/);
     expect(page).not.toMatch(/btn-main|data-star|Read PDF/);
     expect(page).toMatch(/<dialog.*This paper has been retracted\.<\/strong> Do not cite it as evidence/s);
@@ -191,6 +192,56 @@ describe("page markup", () => {
   it("lists institutions and authors with two papers in the sitemap, and not those with one", async () => {
     const urls = (await (await import("../src/app/sitemap")).default()).map((x) => new URL(x.url).pathname);
     expect(urls).toEqual(expect.arrayContaining(["/paper/9100", "/institution/beta-hospital", "/author/0000-0000-0000-0001"]));
-    expect(urls).not.toContain("/institution/central-council-for-research-in-homeopathy");
+    const [once] = (await (await import("../src/lib/catalog")).catalog.institutions({ q: "ccrh", limit: 1 })).items;
+    expect([once.paperCount, urls.includes(`/institution/${once.id}`)]).toEqual([1, false]);
+  });
+
+  it("sends a paper without a PDF from the reader to its own page before anything is shown", async () => {
+    const { default: Layout } = await import("../src/app/paper/[id]/pdf/layout"), at = (id: string) => Layout({ children: "reader", ...params(id) });
+    expect(await at("9100")).toBe("reader");
+    for (const id of ["9103", "9101"]) await expect(at(id), id).rejects.toMatchObject({ digest: expect.stringContaining(`;/paper/${id};307`) }); // no PDF, and retracted
+    expect(await at("nothing")).toBe("reader"); // the page itself answers 404
+  });
+
+  it("shows of a related paper what a card shows", async () => {
+    const list = (await paperPage("9100")).match(/<section id="related".*?<\/section>/s)![0], one = list.split("<li").find((l) => l.includes("Doubted fixture"))!;
+    for (const part of [/>AI summary<\/span>FIXTURE: an invented trial\./, /n = 40/, /href="\/author\//, /href="\/institution\/alpha-university"/, /Randomised trial, 2024/]) expect(one).toMatch(part);
+    expect(list).not.toContain("Withdrawn fixture");
+  });
+
+  it("names the institution of a paper on a card apart from its authors", async () => {
+    const feed = await html(await (await import("../src/app/(home)/page")).default(search({ mentions: "1" }))), card = feed.split("<article").find((a) => a.includes('href="/paper/9001"'))!;
+    expect(card).toMatch(/Alpha University/);
+    expect(card.match(/<h[23][^>]*class="([^"]*)"/)![1]).not.toContain("line-clamp"); // a title is shown whole
+  });
+
+  it("offers the papers of a list as a file, and one press for BibTeX and for the summary", async () => {
+    const page = await html(await (await import("../src/app/author/[id]/page")).default({ ...params("0000-0000-0000-0001"), ...search({ sort: "cited" }) }));
+    for (const as of ["bib", "ris"]) expect(page).toMatch(new RegExp(`<a[^>]*href="/export\\?sort=cited&amp;mentions=1&amp;author=0000-0000-0000-0001&amp;as=${as}"`));
+    const sound = await paperPage("9100");
+    expect(sound).toContain("Copy BibTeX");
+    expect(sound).toContain("Copy summary with its reference");
+    expect(sound).toMatch(/<pre[^>]*aria-label="The reference as RIS"[^>]*>TY {2}- UNPB/);
+  });
+
+  it("writes the file of a list with its filters, in its order, and with every warning", async () => {
+    const { GET } = await import("../src/app/export/route"), get = (q: string) => GET(new Request(`https://x.example/export?${q}`));
+    const all = await get("as=bib&mentions=1"), text = await all.text();
+    expect(all.headers.get("content-disposition")).toMatch(/^attachment; filename="[a-z]+-10-papers\.bib"$/);
+    expect(text.match(/^@article\{/gm)).toHaveLength(10);
+    expect(text).toContain("[Retracted] Withdrawn fixture");
+    expect(text).toContain("note = {Another report of this trial (NCT09999991) was retracted.}");
+    const titles = async (q: string) => [...(await (await get(`as=ris&${q}`)).text()).matchAll(/^TI {2}- (.*?)\r?$/gm)].map((m) => m[1]);
+    expect(await titles("sort=cited&study=systematic-review,case-report&mentions=1")).toEqual(["Eczema in children: systematic review", "Eczema: a case report"]);
+    expect(await titles("study=case-report")).toEqual([]); // it only mentions homeopathy, as the list would say
+    expect(await titles("institution=beta-hospital&mentions=1&topic=skin")).toEqual(["Eczema: a case report", "Eczema in children: systematic review"]);
+    expect(await titles("author=cy-muster-9003&mentions=1")).toEqual(["Eczema: a case report"]);
+    for (const q of ["", "as=exe", "as=bib&sort=following"]) expect((await get(q)).status, q).toBe(404);
+  });
+
+  it("looks up institutions for the filter by any part of the name that starts a word", async () => {
+    const { GET } = await import("../src/app/api/institutions/route"), get = async (q: string) => (await GET(new Request(`https://x.example/api/institutions?q=${q}`))).json();
+    expect(await get("hosp")).toEqual([{ id: "beta-hospital", name: "Beta Hospital", n: 4 }]);
+    expect([await get("h"), await get(""), await get("%25%25")]).toEqual([[], [], []]);
   });
 });

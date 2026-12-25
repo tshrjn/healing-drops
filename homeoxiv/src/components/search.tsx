@@ -61,7 +61,7 @@ export function SearchBox({ initial = "", autoFocus, hint, start = false }: { in
   return <form action="/search" role="search" className="relative w-full" onSubmit={(e) => { e.preventDefault(); if (words) go(at >= 0 && at < flat.length && shown ? flat[at].href : all); }}>
     <Search size={17} aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted" />
     <input ref={ref} name="q" type="search" value={q} autoFocus={autoFocus} maxLength={200} autoComplete="off" role="combobox" aria-expanded={shown} aria-controls={`${id}-list`} aria-autocomplete="list" aria-activedescendant={shown && at >= 0 ? `${id}-${at}` : undefined}
-      aria-label="Search papers, people and institutions" placeholder="Search papers, people, institutions" className="h-10 w-full rounded-full border border-control bg-card pointer-coarse:h-11 pr-4 pl-10 text-ink placeholder:text-muted"
+      aria-label="Search papers, people and institutions" placeholder="Search papers, people, institutions" className="h-10 w-full rounded-full border border-control bg-card pointer-coarse:h-11 pr-4 pl-10 text-ellipsis text-ink md:pr-18 placeholder:text-muted"
       onChange={(e) => { setTyped(true); setQ(e.target.value); setOpen(true); setAt(-1); }} onFocus={() => setOpen(typed || start)} onBlur={() => setOpen(false)}
       onKeyDown={(e) => {
         // With nothing typed, one press is enough to leave a search box that has just opened.

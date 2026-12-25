@@ -6,8 +6,8 @@ import { slug } from "./text";
 export { searchable } from "./text";
 import type { Paper } from "./types";
 
-export type AuthorEntry = { id: string; name: string; orcid: string | null; institutionIds: string[]; paperCount: number; /** Papers in the two years before the newest one here. */ recentCount: number; /** Topics written about most, up to three. */ topics: string[] };
-export type InstitutionEntry = { id: string; name: string; country: string | null; paperCount: number };
+export type AuthorEntry = { id: string; name: string; orcid: string | null; institutionIds: string[]; paperCount: number; /** Papers in the two years before the newest one here. */ recentCount: number; /** Topics written about most, up to three. */ topics: string[]; /** Only in a list that is ordered by it. */ citations?: number };
+export type InstitutionEntry = { id: string; name: string; country: string | null; paperCount: number; citations?: number };
 
 /** Whether two printed names can be one person: "R van Haselen" and "Robbert van Haselen", but not "Subhas Singh" and "Navin Singh". */
 export function sameName(a: string, b: string): boolean {

@@ -124,6 +124,12 @@ function contract(name: string, make: () => Promise<Catalog>) {
       expect(await names({ q: "exem" })).toEqual(["Ana Exemplo", "Ana Exemplo"]);
       expect(await names({ q: "xemplo" })).toEqual([]);
     });
+    it("counts citations only of papers on homeopathy, for people and for places", async () => {
+      const of = async (kind: "authors" | "institutions") => (await c[kind]({ sort: "cited", limit: 9 })).items.map((x) => [x.name, x.citations]);
+      expect(await of("authors")).toEqual([["Ana Exemplo", 200], ["Ana Exemplo", 5], ["Bo Sample", 5], ["Cy Muster", 0], ["Di Prova", 0]]); // the 50 of 9002, which only mentions it, are left out
+      expect(await of("institutions")).toEqual([["Beta Hospital", 205], ["Alpha University", 5], ["Central Council for Research in Homoeopathy", 0]]);
+      expect((await c.authors({ sort: "cited", limit: 2, offset: 1 })).items.map((a) => a.id)).toEqual(["0000-0000-0000-0001", "bo-sample-9001"]);
+    });
     it("says who shares papers", async () => {
       expect(await c.partners("author", "0000-0000-0000-0001", 5)).toEqual([{ id: "bo-sample-9001", name: "Bo Sample", shared: 1 }]);
       expect(await c.partners("institution", "alpha-university", 5)).toEqual([{ id: "beta-hospital", name: "Beta Hospital", shared: 1 }]);
@@ -194,8 +200,17 @@ async function keepsBack(c: Catalog) {
   expect((await c.related((await c.get("9003"))!, 9)).map((p) => p.id)).toEqual([]);
   expect(await list({ sort: "relevance", q: "eczema", about: true })).toEqual({ ids: ["9004"], last: 1 }); // found, but counted with those listed last
   expect((await list({ sort: "new" })).ids).toContain("9004");
+  expect(Object.fromEntries((await c.institutions({ sort: "cited", limit: 9 })).items.map((i) => [i.id, i.citations]))).toMatchObject({ "beta-hospital": 5, "alpha-university": 5 }); // the 200 of 9004 no longer count
 }
 it("keeps other reports of a retracted trial out of the same lists, from the seed file", () => keepsBack(memoryCatalog(second)));
+
+/** 9004 with a figure and a summary of the full paper, and 9005, which is retracted, with both as well. */
+const pictured = fixturePapers.map((p) => (["9004", "9005"].includes(p.id) ? { ...p, figure: { url: "https://example.org/x.png", caption: "Invented.", license: "CC BY", attribution: "Invented" }, summary: { ...fixturePapers[3].summary!, basis: "full-text" as const } } : p));
+async function filtersBySource(c: Catalog) {
+  const ids = async (q: Parameters<Catalog["list"]>[0]) => (await c.list(q)).items.map((p) => p.id), f = await c.facets({ sort: "new" });
+  expect([await ids({ sort: "new", figures: true }), await ids({ sort: "new", fullText: true }), f.figures, f.fullText]).toEqual([["9004"], ["9004"], 1, 1]);
+}
+it("filters by figures and by what a summary was made from, from the seed file", () => filtersBySource(memoryCatalog(pictured)));
 
 /** 9006 as a plan of a study, and 9002 as retracted. The plan has the older date and the same words as a second paper. */
 const planned = [...fixturePapers.map((p) => (p.id === "9002" ? { ...p, isRetracted: true } : p)), { ...fixturePapers[5], id: "9007", pmid: "9007", publishedAt: "2014-01-01" }, { ...fixturePapers[5], id: "9008", pmid: "9008", studyType: "protocol" as const, publishedAt: "2016-01-01" }];
@@ -226,6 +241,11 @@ if (url) {
   it("keeps other reports of a retracted trial out of the same lists, from postgres", async () => {
     await loadCatalogue(db, second);
     await keepsBack(postgresCatalog(db));
+    await loadCatalogue(db, fixturePapers);
+  });
+  it("filters by figures and by what a summary was made from, from postgres", async () => {
+    await loadCatalogue(db, pictured);
+    await filtersBySource(postgresCatalog(db));
     await loadCatalogue(db, fixturePapers);
   });
   it("ranks a plan of a study after studies that fit as well, and counts retractions, from postgres", async () => {

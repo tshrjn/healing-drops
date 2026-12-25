@@ -2,17 +2,23 @@
 import { Search } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { begins, terms, words as spaced } from "@/lib/find";
+import { copyText } from "@/lib/copy";
+import { paperHref } from "@/lib/format";
 import { switchTheme, typing } from "./client";
+import { startComment } from "./quoting";
 import { GroupName, Kbd, OPTION, searchHref, Suggested, useCtrl, useGo, useSuggestions } from "./search";
 
 /** What can be done with a paper from the keyboard. Each presses the button that the page already has. */
 const ON_PAPER = [["s", "[data-star]", "Star"], ["c", "[data-cite]", "Cite"], ["p", "[data-pdf]", "PDF"], ["d", "[data-discuss]", "Discussion"]] as const;
+/** What the keys copy of a paper. */
+const COPIES = [["y", "Copy link", (path: string) => location.origin + path, "Link copied"], ["b", "Copy BibTeX", (path: string) => () => fetch(`${path}/cite?as=bib`).then((r) => (r.ok ? r.text() : Promise.reject())), "BibTeX copied"]] as const;
+const copyOf = async ([, , text, done]: (typeof COPIES)[number], paper: HTMLElement) => { const t = text(paperHref(paper.dataset.paper ?? paper.dataset.paperPage!)); dispatchEvent(new CustomEvent("say", { detail: await copyText(t) ? done : "That did not work. Your browser may have blocked copying." })); };
 /** The paper of the focused card, or else of the page. */
 const paperHere = () => document.activeElement?.closest<HTMLElement>("[data-paper]") ?? document.querySelector<HTMLElement>("[data-paper-page]");
 
 const LISTS = (ctrl: string) => [
-  { title: "Everywhere", keys: [["/", "Search box"], [`${ctrl}K`, "Commands, pages and papers"], ["j / k", "Next or previous paper"], ["Enter", "Open the selected paper"], ["s", "Star the paper"], ["c", "Cite the paper"], ["p", "Open its PDF"], ["d", "Go to its discussion"], ["?", "Show this list"]] },
-  { title: "In a PDF", keys: [["\u2190 / \u2192", "Previous or next page"], ["+ / \u2212", "Larger or smaller"], ["0", "Fit to the width"], [`${ctrl}F`, "Search in the document"]] },
+  { title: "Everywhere", keys: [["/", "Search box"], [`${ctrl}K`, "Commands, pages and papers"], ["j / k", "Next or previous paper"], ["Enter", "Open the selected paper"], ["s", "Star the paper"], ["c", "Cite the paper"], ["p", "Open its PDF"], ["d", "Go to its discussion, to write"], ["y", "Copy the link to the paper"], ["b", "Copy its reference as BibTeX"], ["?", "Show this list"]] },
+  { title: "In a PDF", keys: [["\u2190 / \u2192", "Previous or next page"], ["+ / \u2212", "Larger or smaller"], ["0", "Fit to the width"], ["9", "Fit a whole page"], ["f", "Full screen"], [`${ctrl}F`, "Search in the document"]] },
 ];
 
 /** j and k move real focus between paper titles, so Enter and screen readers work as usual. */
@@ -31,11 +37,23 @@ export function Shortcuts() {
       }
       const button = ON_PAPER.find(([k]) => k === e.key);
       if (button) paperHere()?.querySelector<HTMLElement>(button[1])?.click();
+      // On the page of the paper there is a box to write in.
+      if (e.key === "d" && !document.activeElement?.closest("[data-paper]") && document.querySelector("#comment-box")) { e.preventDefault(); startComment(); }
+      const copy = COPIES.find(([k]) => k === e.key), paper = copy && paperHere();
+      if (copy && paper) copyOf(copy, paper);
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, []);
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    let wait: ReturnType<typeof setTimeout>;
+    const say = (e: Event) => { clearTimeout(wait); setSaid((e as CustomEvent<string>).detail); wait = setTimeout(() => setSaid(""), 2500); };
+    addEventListener("say", say);
+    return () => { clearTimeout(wait); removeEventListener("say", say); };
+  }, []);
   return <>
+    <span role="status" className={said ? "fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-ink px-4 py-2 text-sm font-semibold text-paper lg:bottom-6" : "sr-only"}>{said}</span>
     <button type="button" data-keys className="link hidden lg:inline" onClick={() => dialog.current?.showModal()}>Keyboard shortcuts</button>
     <dialog ref={dialog} aria-labelledby="keys" onClick={(e) => { if (e.target === dialog.current) dialog.current.close(); }} className="m-auto w-[min(26rem,92vw)] rounded-2xl border border-rule bg-card p-6 text-ink backdrop:bg-black/50">
       <h2 id="keys" className="font-display text-xl font-semibold">Keyboard shortcuts</h2>
@@ -56,7 +74,7 @@ export function Palette({ pages }: { pages: { href: string; label: string }[] })
       if (box.current?.open) return box.current.close();
       if (document.querySelector("dialog[open]")) return;
       const paper = paperHere(), title = paper?.querySelector("h1, h2")?.textContent;
-      setHere(paper ? { title: title ? `Paper: ${title}` : "This paper", items: ON_PAPER.flatMap(([key, find, label]) => { const el = paper.querySelector<HTMLElement>(find); return el ? [{ key, label: key === "s" && el.ariaPressed === "true" ? "Take back the star" : label, run: () => el.click() }] : []; }) } : null);
+      setHere(paper ? { title: title ? `Paper: ${title}` : "This paper", items: [...ON_PAPER.flatMap(([key, find, label]) => { const el = paper.querySelector<HTMLElement>(find); return el ? [{ key, label: key === "s" && el.ariaPressed === "true" ? "Take back the star" : label, run: () => el.click() }] : []; }), ...COPIES.map((c) => ({ key: c[0], label: c[1], run: () => { copyOf(c, paper); } }))] } : null);
       setQ(""); setAt(0); setOpen(true); box.current?.showModal();
     };
     const key = (e: KeyboardEvent) => { if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) { e.preventDefault(); show(); } };

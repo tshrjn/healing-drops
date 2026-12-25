@@ -7,7 +7,7 @@ import { PageHead, Publisher } from "@/components/page-head";
 import { catalog } from "@/lib/catalog";
 import { identifier, loose, respell, terms, type Term } from "@/lib/find";
 import { authorHref, institutionHref, num, plural } from "@/lib/format";
-import { feedHref, listQuery, narrows, readFeed, type Search } from "@/lib/params";
+import { feedHref, filtersOn, listQuery, narrows, readFeed, type Search } from "@/lib/params";
 import { topicsFor } from "@/lib/suggest";
 import { TOPICS } from "@/lib/taxonomy";
 
@@ -28,7 +28,7 @@ export default async function SearchPage({ searchParams }: Props) {
   const listed = catalog.list(listQuery(state));
   const [people, places, { total }] = await Promise.all([catalog.authors({ q: state.q, limit: 6 }), catalog.institutions({ q: state.q, limit: 6 }), listed]);
   const names = people.total + places.total, topics = topicsFor(state.q), wide = !narrows(state) || state.mentions;
-  const filtered = !!(state.topic || state.study || state.outcome || state.institution || state.from || state.to || state.oa || state.pdf || state.discussed);
+  const filtered = filtersOn(state) > 0;
   // Papers that only mention homeopathy are left out, so say so when nothing else was found.
   const passing = !total && !wide && !filtered ? (await catalog.list({ ...listQuery({ ...state, mentions: true }), pageSize: 1 })).total : 0;
   // Quotes and a minus sign ask for something exact, and so does a number.

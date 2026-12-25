@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { shareText } from "../src/lib/blurb";
-import { ama, apa, bibtex, referenceFile, referenceFormat, ris } from "../src/lib/cite";
+import { shareText, summaryText } from "../src/lib/blurb";
+import { ama, apa, bibtex, citations, referenceFile, referenceFormat, ris, vancouver } from "../src/lib/cite";
 import type { PaperAuthor } from "../src/lib/types";
 import { fixturePapers } from "./fixtures/papers";
 
@@ -9,7 +9,22 @@ const p = { ...fixturePapers[4], authors: by("Ana María Exemplo"), volume: "3",
 const ok = { ...p, isRetracted: false, title: "Does it dilute?" };
 
 describe("citations", () => {
-  it("are formatted in four styles", () => {
+  it("follow Vancouver: six names, the short last page, and both numbers", () => {
+    const names = by("Ana Exemplo", "Bo Sample", "Cy Muster", "Di Prova", "Ed Voorbeeld", "Flo Exemple", "Gus Przykład");
+    const q = { ...ok, authors: names, pages: "123-129", pmid: "9005" };
+    expect(vancouver(q)).toBe("Exemplo A, Sample B, Muster C, Prova D, Voorbeeld E, Exemple F, et al. Does it dilute? Fixture Journal. 2022;3(2):123-9. doi: 10.1/a_b. PMID: 9005");
+    expect(vancouver({ ...q, authors: names.slice(0, 6) })).not.toContain("et al");
+    const page = (pages: string | null) => vancouver({ ...q, pages }).match(/2022;3\(2\):?(.*?)\. doi/)![1];
+    expect(["1-9", "98-105", "199-201", "S12-S19", "e101", "123-30", null].map(page)).toEqual(["1-9", "98-105", "199-201", "S12-S19", "e101", "123-30", ""]);
+    expect(vancouver(p)).toMatch(/^Exemplo AM\. \[Retracted\] /);
+  });
+  it("carry a warning in every form", () => {
+    const q = { ...ok, retractedTrial: { number: "NCT09999991", report: "9005" } };
+    for (const [style, text] of Object.entries(citations(q))) expect(text, style).toContain("Another report of this trial (NCT09999991) was retracted.");
+    for (const [style, text] of Object.entries(citations(p))) expect(text, style).toContain("[Retracted]");
+    for (const [style, text] of Object.entries(citations(ok))) expect(text, style).not.toMatch(/retracted/i);
+  });
+  it("are formatted in the other styles", () => {
     expect(ama(p)).toBe("Exemplo AM. [Retracted] Retracted: warts and 100% dilution. Fixture Journal. 2022;3(2):1-9. https://doi.org/10.1/a_b");
     expect(apa(p)).toBe("Exemplo, A. M. (2022). Retracted: warts and 100% dilution [Retracted]. Fixture Journal, 3(2), 1–9. https://doi.org/10.1/a_b");
     expect(bibtex(p)).toContain("author = {Exemplo, Ana María}");
@@ -76,5 +91,17 @@ describe("the text people copy", () => {
     expect(text).toMatch(/^\[Retracted\] /);
     expect(text).not.toMatch(/FIXTURE/);
     expect(shareText({ ...ok, retractedTrial: { id: "1" } as never })).toContain("Another report of this trial was retracted.");
+  });
+  it("takes along with a summary who wrote it, from what, its limits, what is open, and the reference", () => {
+    const q = fixturePapers[1], text = summaryText(q)!;
+    expect(text).toMatch(/^Asthma and allergy survey\n/);
+    expect(text).toContain("AI-generated summary, made from the abstract only. It can contain mistakes. Not medical advice.\nFIXTURE:");
+    for (const part of ["Findings: Invented findings.", "Limits:\n- Invented limit.", `Reference: ${vancouver(q)}`, "/paper/9002"]) expect(text).toContain(part);
+    expect(text).not.toMatch(/open point/);
+    const open = summaryText({ ...q, retractedTrial: { number: "NCT09999991", report: "9005" }, summary: { ...q.summary!, basis: "full-text", check: { ...q.summary!.check!, notes: ["Findings: One detail is missing."] } } })!;
+    expect(open).toContain("One open point in this summary, from a second AI model that compared it with the paper:\n- Findings: One detail is missing.");
+    expect(open).toContain("made from the full paper");
+    expect(open.split("\n\n")[0]).toContain("Another report of this trial was retracted.");
+    expect([summaryText({ ...q, isRetracted: true }), summaryText(fixturePapers[0])]).toEqual([null, null]);
   });
 });

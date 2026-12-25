@@ -62,7 +62,7 @@ export function memoryCatalog(input: Paper[]): Catalog {
       if (on("outcome") && resultOf(p) !== q.outcome) return false;
       const year = Number(p.publishedAt.slice(0, 4));
       if ((q.from && year < q.from) || (q.to && year > q.to)) return false;
-      return !(on("openAccess") && !p.isOpenAccess) && !(on("pdf") && !p.pdfUrl);
+      return !(on("openAccess") && !p.isOpenAccess) && !(on("pdf") && !p.pdfUrl) && !(on("figures") && !card(p).figure) && !(on("fullText") && !card(p).fullText);
     });
   };
   const closest = (list: Paper[], q: ListQuery): [Paper, number][] => {
@@ -80,6 +80,12 @@ export function memoryCatalog(input: Paper[]): Catalog {
   const tally = (keys: string[]) => { const n: Record<string, number> = {}; for (const k of keys) n[k] = (n[k] ?? 0) + 1; return n; };
   const names = (id: string) => dir.institutions.get(id)?.name ?? id;
   const page = <T,>(all: T[], o: { limit: number; offset?: number }) => ({ items: all.slice(o.offset ?? 0, (o.offset ?? 0) + o.limit), total: all.length });
+  /** Orders by citations, and says how many each entry has. */
+  const cited = <T extends { id: string }>(all: T[], of: (p: Paper) => { id: string }[]) => {
+    const n = new Map<string, number>();
+    for (const p of papers) if (p.aboutHomeopathy && !underRetraction(p)) for (const x of of(p)) n.set(x.id, (n.get(x.id) ?? 0) + p.citedBy);
+    return all.map((x) => ({ ...x, citations: n.get(x.id) ?? 0 })).sort((a, b) => b.citations - a.citations);
+  };
   const newest = (a: Paper, b: Paper) => b.publishedAt.localeCompare(a.publishedAt) || a.id.localeCompare(b.id);
 
   return {
@@ -94,7 +100,7 @@ export function memoryCatalog(input: Paper[]): Catalog {
       return {
         study: tally(of("study").map((p) => p.studyType)), outcome: tally(of("outcome").flatMap((p) => resultOf(p) ?? [])), topic: tally(of("topic").flatMap((p) => p.topics)),
         institution: Object.entries(places).map(([id, n]) => ({ id, name: names(id), n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).slice(0, 40),
-        openAccess: of("openAccess").filter((p) => p.isOpenAccess).length, pdf: of("pdf").filter((p) => p.pdfUrl).length, mentions: of("about").filter((p) => !p.aboutHomeopathy).length,
+        openAccess: of("openAccess").filter((p) => p.isOpenAccess).length, pdf: of("pdf").filter((p) => p.pdfUrl).length, figures: of("figures").filter((p) => card(p).figure).length, fullText: of("fullText").filter((p) => card(p).fullText).length, mentions: of("about").filter((p) => !p.aboutHomeopathy).length,
       };
     },
     discussed: async () => 0,
@@ -106,12 +112,18 @@ export function memoryCatalog(input: Paper[]): Catalog {
       .filter((x) => x.s >= 2).sort((a, b) => Number(b.o.aboutHomeopathy) - Number(a.o.aboutHomeopathy) || b.s - a.s || b.o.publishedAt.localeCompare(a.o.publishedAt)).slice(0, n).map((x) => card(x.o)),
     author: async (id) => dir.authors.get(id) ?? null,
     institution: async (id) => dir.institutions.get(id) ?? null,
-    authors: async (o) => page([...dir.authors.values()]
-      .filter((a) => (!o.q?.trim() || begins(nameSearch(a.name), o.q)) && (!o.ids || o.ids.includes(a.id)) && (!o.institution || a.institutionIds.includes(o.institution)) && (!o.topic || a.topics.includes(o.topic)))
-      .sort((a, b) => (o.sort === "name" ? 0 : (o.sort === "recent" ? b.recentCount - a.recentCount : 0) || b.paperCount - a.paperCount) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)), o),
-    institutions: async (o) => page([...dir.institutions.values()]
-      .filter((i) => (!o.q?.trim() || begins(placeSearch(i), o.q)) && (!o.ids || o.ids.includes(i.id)) && (!o.country || i.country === o.country))
-      .sort((a, b) => (o.sort === "name" ? 0 : b.paperCount - a.paperCount) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)), o),
+    authors: async (o) => {
+      const all = [...dir.authors.values()]
+        .filter((a) => (!o.q?.trim() || begins(nameSearch(a.name), o.q)) && (!o.ids || o.ids.includes(a.id)) && (!o.institution || a.institutionIds.includes(o.institution)) && (!o.topic || a.topics.includes(o.topic)))
+        .sort((a, b) => (o.sort === "name" ? 0 : (o.sort === "recent" ? b.recentCount - a.recentCount : 0) || b.paperCount - a.paperCount) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+      return page(o.sort === "cited" ? cited(all, (p) => p.authors) : all, o);
+    },
+    institutions: async (o) => {
+      const all = [...dir.institutions.values()]
+        .filter((i) => (!o.q?.trim() || begins(placeSearch(i), o.q)) && (!o.ids || o.ids.includes(i.id)) && (!o.country || i.country === o.country))
+        .sort((a, b) => (o.sort === "name" ? 0 : b.paperCount - a.paperCount) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+      return page(o.sort === "cited" ? cited(all, (p) => p.institutions) : all, o);
+    },
     authorsAt: async (id, limit) => {
       const n = tally(papers.flatMap((p) => p.authors.filter((a) => a.institutionIds.includes(id)).map((a) => a.id)));
       return Object.entries(n).map(([x, k]) => ({ id: x, name: dir.authors.get(x)!.name, n: k })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)).slice(0, limit);

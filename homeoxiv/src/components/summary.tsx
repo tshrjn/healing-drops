@@ -1,6 +1,8 @@
 import { facts, silent } from "@/lib/quotes";
+import { summaryText } from "@/lib/blurb";
 import type { Paper, Summary } from "@/lib/types";
 import { Clamped } from "./more";
+import { CopyButton } from "./share";
 import { Quotable } from "./quoting";
 
 const sourceName = (p: Paper) => (p.summary?.basis === "full-text" ? "paper" : "abstract");
@@ -55,6 +57,7 @@ export function SummaryBlock({ paper: p }: { paper: Paper }) {
         <Declared paper={p} />
         <Quotable anchor="summary" className="space-y-4"><Part title="Question">{s.question}</Part><Part title="Methods">{s.methods}</Part></Quotable>
         <p className="border-t border-rule pt-3 text-sm text-muted">{checkedBy(p, s)} Written by {s.model.startsWith("claude") ? "Claude" : "an AI model"} from the {s.basis === "full-text" ? "full paper" : "abstract only"}. It can contain mistakes, so check it against the source before relying on it. Funding and conflicts are copied from the paper&apos;s record.</p>
+        <CopyButton label="Copy summary with its reference" text={summaryText(p) ?? ""} />
       </div> : <><Facts paper={p} /><Declared paper={p} /><p className="border-t border-rule pt-3 text-sm text-muted">{p.isRetracted ? "There is no summary, because this paper has been retracted." : p.abstractIsExcerpt ? "There is no summary, because this record holds only an excerpt of the abstract." : "There is no summary of this paper yet."}</p></>}
     </section>
   );

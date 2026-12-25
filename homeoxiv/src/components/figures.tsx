@@ -18,7 +18,7 @@ export function Figures({ items, canComment }: { items: Figure[]; canComment: bo
   const first = items[0], big = at === null ? null : items[at];
   return <section id="figure" data-anchor="figure" aria-label={items.length > 1 ? "Figures" : "Figure"}>
     <figure>
-      <a {...opens(0)} className="inline-block cursor-zoom-in"><img src={first.url} alt={alt(0)} loading="lazy" className="max-h-96 rounded-lg border border-rule bg-white object-contain" /></a>
+      <a {...opens(0)} className="block cursor-zoom-in"><img src={first.url} alt={alt(0)} loading="lazy" className="aspect-4/3 max-h-96 w-full rounded-lg border border-rule bg-white object-contain p-1" /></a>
       <figcaption className="mt-2 max-w-[70ch] text-sm text-soft">{first.label && <strong className="text-ink">{first.label}. </strong>}{first.caption} {credit(first)}</figcaption>
       {canComment && <CommentOnFigure caption={first.caption.slice(0, 200)} />}
     </figure>

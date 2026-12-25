@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { localPath, param } from "../src/lib/format";
-import { feedHref, narrows, NO_FILTERS, readFeed } from "../src/lib/params";
+import { exportHref, feedHref, filtersOn, narrows, NO_FILTERS, readFeed, readPeople, readPlaces } from "../src/lib/params";
 
 describe("feed address", () => {
   it("survives a round trip and drops defaults", () => {
@@ -23,6 +23,22 @@ describe("feed address", () => {
     expect(feedHref("/", s, {}, "new")).toBe("/?topic=skin&study=systematic-review,rct&pdf=1&discussed=1");
     expect(readFeed(Object.fromEntries(new URLSearchParams(feedHref("/", s, {}, "new").slice(2))), "new")).toEqual(s);
     expect(feedHref("/", s, NO_FILTERS, "new")).toBe("/");
+  });
+  it("keeps the filters for figures and full papers, counts what is on, and clears it all", () => {
+    const s = readFeed({ q: "x", study: "rct,case-report", institution: "a", from: "2020", figures: "1", full: "1", mentions: "1" }, "relevance");
+    expect(feedHref("/search", s, {}, "relevance")).toBe("/search?q=x&study=rct,case-report&institution=a&from=2020&figures=1&full=1&mentions=1");
+    expect(filtersOn(s)).toBe(6); // passing mentions add papers, so they are not a filter
+    const none = readFeed({}, "new");
+    expect([filtersOn(none), feedHref("/search", s, NO_FILTERS, "relevance")]).toEqual([0, "/search?q=x"]);
+  });
+  it("orders people and institutions by citations only when asked", () => {
+    expect([readPeople({}).sort, readPeople({ sort: "cited" }).sort, readPlaces({ sort: "cited" }).sort, readPlaces({ sort: "recent" }).sort]).toEqual(["papers", "cited", "cited", "papers"]);
+  });
+  it("gives the file of a list the list's own filters", () => {
+    const at = (s: Record<string, string>) => readFeed(s, "new"), q = (href: string) => Object.fromEntries(new URL(href, "https://x.example").searchParams);
+    expect(q(exportHref(at({ study: "rct", from: "2020", page: "4", sort: "cited" }), "bib"))).toEqual({ sort: "cited", study: "rct", from: "2020", as: "bib" });
+    expect(q(exportHref(at({}), "ris", { author: "ana" }))).toEqual({ mentions: "1", author: "ana", as: "ris" }); // a person's page leaves nothing out
+    expect(q(exportHref(at({ q: "x" }), "ris", { topic: ["skin"] }))).toEqual({ q: "x", topic: "skin", as: "ris" });
   });
   it("ignores values it does not know", () => {
     expect(readFeed({ sort: "hot", study: "__proto__", topic: "x", from: "9999", page: "-1", outcome: ["mixed", "x"] }, "new")).toMatchObject({ sort: "new", study: undefined, topic: undefined, from: undefined, page: 1, outcome: "mixed" });

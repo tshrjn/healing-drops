@@ -1,14 +1,16 @@
 "use client";
-import { ChevronDown, ChevronUp, Download, MessageSquare, Minus, MoveHorizontal, Plus, Search, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Download, List, Maximize, MessageSquare, Minimize, Minus, MoveHorizontal, MoveVertical, PanelRight, Plus, Search, X } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { plural } from "@/lib/format";
 import type { Note } from "@/lib/notes";
 import { firstFrom, fold, hits, plain, type Hit } from "@/lib/pdf-find";
+import { outlineOf, type Heading } from "@/lib/outline";
 import type { PdfMark } from "@/lib/social";
 import { typing } from "./client";
 import { drawNote } from "./notes";
+import { useFolded } from "./panels";
 import { findQuote, openPanel, places, showQuote } from "./quoting";
 
 type Size = { w: number; h: number };
@@ -148,19 +150,36 @@ function PageBox({ page, pages, go }: { page: number; pages: number; go: (n: num
   </form>;
 }
 
+/** The publisher's own list of contents. It stands beside the pages of a wide screen, and elsewhere over the bottom of them, where a choice closes it. */
+function Contents({ items, page, go, close }: { items: Heading[]; page: number; go: (h: Heading) => void; close: () => void }) {
+  const box = useRef<HTMLElement>(null);
+  // It opens at the part that is being read.
+  useEffect(() => { const el = box.current!, at = items.findLastIndex((h) => h.page <= page), b = el.querySelectorAll<HTMLElement>("li button")[Math.max(0, at)]; if (b) { el.scrollTop = b.offsetTop - el.clientHeight / 3; b.focus({ preventScroll: true }); } // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return <nav ref={box} id="pdf-contents" aria-label="Contents of this PDF" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } }} className="overflow-y-auto text-sm max-xl:fixed max-xl:bottom-0 max-xl:left-0 max-xl:z-30 max-xl:max-h-[60dvh] max-xl:w-full max-xl:rounded-t-2xl max-xl:border max-xl:border-rule max-xl:bg-card max-xl:px-3 max-xl:pb-4 max-xl:shadow-lg sm:max-xl:w-96 xl:sticky xl:top-[calc(var(--head)+3.5rem)] xl:max-h-[calc(100dvh-var(--head)-4.5rem)]">
+    <div className="sticky top-0 flex items-center justify-between bg-card py-1 xl:bg-paper"><p className="text-sm font-bold">Contents</p><button type="button" className="quiet -mr-1 px-1.5" aria-label="Close the contents" onClick={close}><X size={16} aria-hidden /></button></div>
+    <ol>{items.map((h, i) => <li key={i}><button type="button" onClick={() => go(h)} style={{ paddingLeft: `${0.375 + Math.min(h.depth, 3) * 0.75}rem` }} className={`flex w-full items-baseline justify-between gap-2 rounded-md py-1 pr-1.5 text-left leading-snug hover:bg-sunk hover:text-ink pointer-coarse:min-h-11 pointer-coarse:items-center ${h.depth ? "text-soft" : "font-semibold"}`}><span className="min-w-0 break-words">{h.title}</span><span className="shrink-0 text-xs font-normal text-muted tabular-nums"><span className="sr-only">page </span>{h.page}</span></button></li>)}</ol>
+  </nav>;
+}
+
+/** What the search has read of each open file, so that closing it and opening it again does not start over. */
+const readings = new WeakMap<PDFDocumentProxy, { read: string[]; lost: number }>();
+
 /** Searches the words of every page, also of those that are not drawn yet. */
 function Finder({ doc, page, show, close }: { doc: PDFDocumentProxy; page: number; show: (words: string, hit: Hit | null) => void; close: () => void }) {
-  const [text, setText] = useState(""), [read, setRead] = useState<string[]>([]), [lost, setLost] = useState(0), [at, setAt] = useState<Hit | null>(null);
+  const kept = readings.get(doc);
+  const [text, setText] = useState(""), [read, setRead] = useState<string[]>(kept?.read ?? []), [lost, setLost] = useState(kept?.lost ?? 0), [at, setAt] = useState<Hit | null>(null);
   const from = useRef(page), box = useRef<HTMLInputElement>(null), words = fold(text), pages = doc.numPages;
   useEffect(() => {
     let stop = false;
     (async () => {
-      const all: string[] = [];
-      for (let n = 1; n <= pages && !stop; n++) {
+      const all = [...(readings.get(doc)?.read ?? [])];
+      let missing = readings.get(doc)?.lost ?? 0;
+      for (let n = all.length + 1; n <= pages && !stop; n++) {
         const t = await doc.getPage(n).then((p) => p.getTextContent()).then((c) => fold(c.items.map((x) => ("str" in x ? x.str : "")).join("")), (e) => { console.error(e); return null; });
         if (stop) return;
-        if (t === null) setLost((x) => x + 1);
-        all.push(t ?? ""); setRead([...all]);
+        if (t === null) setLost(++missing);
+        all.push(t ?? ""); readings.set(doc, { read: [...all], lost: missing }); setRead([...all]);
       }
     })();
     return () => { stop = true; };
@@ -184,20 +203,42 @@ function Finder({ doc, page, show, close }: { doc: PDFDocumentProxy; page: numbe
 }
 
 /** `hit` is which of the places to go to, for words that were searched for. */
-type Goal = { page: number | null; quote: string | null; nth?: number; hit?: number };
+type Goal = { page: number | null; quote: string | null; nth?: number; hit?: number; /** How far down the page, from 0 to 1. */ part?: number };
 const ZOOM = { min: 0.6, max: 2.6, step: 0.2 };
+/** Where the middle of the screen is in the PDF. */
+type Place = { page: number; /** From 0 to 1 down the page. None is its top. */ part: number | null };
+/** What stands above a page: the bar, and the space around it. */
+const BAR = 64;
+/** The height of the header of the site, in pixels. */
+const headHeight = () => { const s = getComputedStyle(document.documentElement); return parseFloat(s.getPropertyValue("--head")) * parseFloat(s.fontSize); };
+/** Without the header of the site and of the paper. The page keeps scrolling as before, so nothing in the reader has to know. It also does something where a browser has no full screen. */
+const fill = (on: boolean) => { document.documentElement.toggleAttribute("data-full", on); };
 
 export function PdfReader({ src, file, name, start, marks = NONE, notes = NO_NOTES }: { src: string; /** Where the publisher keeps it. */ file: string; /** What a downloaded copy is called. */ name: string; start: { page: number | null; quote: string | null; nth?: number } | null; marks?: PdfMark[]; /** The reader's own. */ notes?: Note[] }) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [size, setSize] = useState<Size | null>(null);
   const [failed, setFailed] = useState(false), [stalled, setStalled] = useState(false), [round, setRound] = useState(0);
-  const [zoom, setZoom] = useState(1);
-  const [width, setWidth] = useState(0);
+  const [zoomed, setZoom] = useState<number | "page">(1);
+  const [width, setWidth] = useState(0), [tall, setTall] = useState(0);
+  const [full, setFull] = useState(false), [outline, setOutline] = useState<Heading[]>([]), [contents, setContents] = useState(false);
+  const { folded, fold } = useFolded();
   const [page, showPage] = useState(1), here = useRef(1); // two quick presses of a key come before the first has been drawn
   const setPage = useCallback((n: number) => { here.current = n; showPage(n); }, []);
   const [eager, setEager] = useState(false);
   const [finding, setFinding] = useState(false), [search, setSearch] = useState<{ words: string; at: Hit | null }>({ words: "", at: null });
   const wrap = useRef<HTMLDivElement>(null);
+  // A new size keeps the line the reader was on in the middle of the screen.
+  const spot = useRef<Place | null>(null);
+  const place = useCallback((): Place | null => {
+    const r = wrap.current?.querySelector(`[data-page="${here.current}"]`)?.getBoundingClientRect();
+    return r && scrollY > 0 ? { page: here.current, part: (innerHeight / 2 - r.top) / r.height } : null;
+  }, []);
+  const keep = useCallback(() => { spot.current ??= place(); }, [place]);
+  const restore = useCallback((at: Place | null) => {
+    const el = at && wrap.current?.querySelector(`[data-page="${at.page}"]`), r = el?.getBoundingClientRect();
+    if (at?.part === null) el?.scrollIntoView({ block: "start", behavior: "instant" });
+    else if (at && r) scrollBy({ top: r.top + at.part * r.height - innerHeight / 2, behavior: "instant" });
+  }, []);
   const wanted = useRef<Goal | null>(start), ready = useRef(new Set<number>()), [first, setFirst] = useState(start?.page ?? 1);
   const byPage = useMemo(() => { const m = new Map<number, PdfMark[]>(); for (const x of marks) m.set(x.page, [...(m.get(x.page) ?? []), x]); return m; }, [marks]);
   const notesByPage = useMemo(() => { const m = new Map<number, Note[]>(); for (const x of notes) if (x.anchor === "pdf" && x.quote && x.page) m.set(x.page, [...(m.get(x.page) ?? []), x]); return m; }, [notes]);
@@ -222,10 +263,41 @@ export function PdfReader({ src, file, name, start, marks = NONE, notes = NO_NOT
     setFirst(n); setEager(false); setStalled(false); setFailed(false); setDoc(null); setRound((x) => x + 1);
   }, []);
   useEffect(() => {
-    const o = new ResizeObserver(([e]) => { if (e.contentRect.width) setWidth(e.contentRect.width); }); // it has none while a phone shows another part
+    // It has no width while a phone shows another part. A new one keeps the reader's place, which the pages still hold here.
+    let last = 0;
+    const o = new ResizeObserver(([e]) => { const w = e.contentRect.width; if (!w || w === last) return; if (last) keep(); last = w; setWidth(w); });
     o.observe(wrap.current!);
     return () => o.disconnect();
-  }, []);
+  }, [keep]);
+  useEffect(() => {
+    const measure = () => setTall(innerHeight - headHeight() - BAR);
+    measure(); addEventListener("resize", measure);
+    return () => removeEventListener("resize", measure);
+  }, [full]);
+  // The list is wanted after the first page, which it would otherwise keep waiting.
+  useEffect(() => {
+    if (!doc || !eager) return;
+    let stop = false;
+    outlineOf(doc).then((o) => { if (!stop) setOutline(o); }, (e) => { if (!stop) console.error(e); });
+    return () => { stop = true; };
+  }, [doc, eager]);
+  const leave = useCallback((at: Place | null) => {
+    spot.current = at; fill(false); setFull(false);
+    // The browser goes back to where the page was before full screen, a moment after it has left.
+    const again = () => requestAnimationFrame(() => requestAnimationFrame(() => restore(at)));
+    if (document.fullscreenElement) void document.exitFullscreen().then(again, () => {}); else again();
+  }, [restore]);
+  const enter = () => { keep(); fill(true); setFull(true); void document.documentElement.requestFullscreen?.().catch(() => {}); };
+  useEffect(() => {
+    if (!full) return;
+    // A browser that has full screen takes the Escape key itself, and then says that it has left.
+    let last = place();
+    const moved = () => { if (document.fullscreenElement) last = place(); }, left = () => { if (!document.fullscreenElement) leave(last); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.fullscreenElement && !document.querySelector("dialog[open]")) leave(place()); };
+    addEventListener("scroll", moved, { passive: true }); document.addEventListener("fullscreenchange", left); document.addEventListener("keydown", key);
+    return () => { removeEventListener("scroll", moved); document.removeEventListener("fullscreenchange", left); document.removeEventListener("keydown", key); };
+  }, [full, leave, place]);
+  useEffect(() => () => { fill(false); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); }, []);
 
   const mark = useCallback(() => {
     const w = wanted.current;
@@ -241,7 +313,8 @@ export function PdfReader({ src, file, name, start, marks = NONE, notes = NO_NOT
   const goto = useCallback((w: Goal) => {
     wanted.current = w;
     if (w.page) setPage(w.page);
-    wrap.current?.querySelector(`[data-page="${w.page}"]`)?.scrollIntoView({ block: "start" });
+    const el = wrap.current?.querySelector(`[data-page="${w.page}"]`), r = w.part ? el?.getBoundingClientRect() : null;
+    if (r) scrollBy({ top: r.top + w.part! * r.height - parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) - 8 }); else el?.scrollIntoView({ block: "start" });
     mark();
   }, [mark, setPage]);
   const onReady = useCallback((n: number, words: boolean) => { if (words) { ready.current.add(n); mark(); } setEager(true); }, [mark]);
@@ -259,21 +332,23 @@ export function PdfReader({ src, file, name, start, marks = NONE, notes = NO_NOT
     return () => o.disconnect();
   }, [doc, width, setPage]);
 
-  // A new size keeps the line the reader was on in the middle of the screen.
-  const spot = useRef<{ page: number; part: number } | null>(null);
-  const resize = useCallback((to: (z: number) => number) => {
-    const el = wrap.current?.querySelector(`[data-page="${here.current}"]`), r = el?.getBoundingClientRect();
-    if (r) spot.current = { page: here.current, part: (innerHeight / 2 - r.top) / r.height };
-    setZoom((z) => Math.round(Math.min(ZOOM.max, Math.max(ZOOM.min, to(z))) * 10) / 10);
-  }, []);
+  const fit = size && width ? width / size.w : 1, whole = size && tall > 0 ? Math.min(1, tall / (size.h * fit)) : 1, zoom = zoomed === "page" ? whole : zoomed;
+  const resize = useCallback((to: (z: number) => number) => { keep(); setZoom(Math.round(Math.min(ZOOM.max, Math.max(ZOOM.min, to(zoom))) * 10) / 10); }, [keep, zoom]);
+  /** One whole page on the screen, from its top. */
+  const fitPage = () => { spot.current = { page: here.current, part: null }; setZoom("page"); };
   useLayoutEffect(() => {
-    const at = spot.current, r = at && wrap.current?.querySelector(`[data-page="${at.page}"]`)?.getBoundingClientRect();
-    if (r) scrollBy({ top: r.top + at.part * r.height - innerHeight / 2, behavior: "instant" });
+    restore(spot.current);
     spot.current = null;
-  }, [zoom]);
+  }, [zoom, zoomed, fit, full, restore]);
   const pages = doc?.numPages ?? 0, turn = useCallback((by: number) => { const n = here.current + by; if (n >= 1 && n <= pages) goto({ page: n, quote: null }); }, [pages, goto]);
   const show = useCallback((words: string, at: Hit | null) => { setSearch({ words, at }); if (at) goto({ page: at.page, quote: words, hit: at.nth }); }, [goto]);
   const find = () => { setFinding(true); requestAnimationFrame(() => document.querySelector<HTMLInputElement>("#pdf-find")?.select()); };
+  const closeContents = () => { setContents(false); requestAnimationFrame(() => document.querySelector<HTMLElement>("#pdf-outline")?.focus({ preventScroll: true })); };
+  const toHeading = async (h: Heading) => {
+    if (!matchMedia("(width >= 80rem)").matches) closeContents();
+    const view = h.top === null ? null : await doc!.getPage(h.page).then((p) => p.getViewport({ scale: 1 }), () => null), y = view ? view.convertToViewportPoint(0, h.top!)[1] / view.height : 0;
+    goto({ page: h.page, quote: null, part: y > 0.02 && y < 1 ? y : undefined });
+  };
   const closeFind = () => { setFinding(false); setSearch({ words: "", at: null }); requestAnimationFrame(() => document.querySelector<HTMLElement>("#pdf-search")?.focus({ preventScroll: true })); };
   useEffect(() => {
     if (!doc) return;
@@ -282,37 +357,44 @@ export function PdfReader({ src, file, name, start, marks = NONE, notes = NO_NOT
       // The browser's own search sees only the pages that are drawn. A second Ctrl F still opens it.
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && !e.shiftKey && document.activeElement?.id !== "pdf-find") { e.preventDefault(); return find(); }
       if (e.ctrlKey || e.metaKey || typing(e.target) || (e.target as Element).closest?.("[role=tab]")) return;
-      const act = { ArrowRight: () => turn(1), ArrowLeft: () => turn(-1), j: () => turn(1), k: () => turn(-1), "+": () => resize((z) => z + ZOOM.step), "=": () => resize((z) => z + ZOOM.step), "-": () => resize((z) => z - ZOOM.step), "0": () => resize(() => 1) }[e.key];
+      const act = { ArrowRight: () => turn(1), ArrowLeft: () => turn(-1), j: () => turn(1), k: () => turn(-1), "+": () => resize((z) => z + ZOOM.step), "=": () => resize((z) => z + ZOOM.step), "-": () => resize((z) => z - ZOOM.step), "0": () => resize(() => 1), "9": fitPage, f: () => (full ? leave(place()) : enter()) }[e.key];
       if (act && !(e.shiftKey && e.key.startsWith("Arrow"))) { e.preventDefault(); act(); }
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
-  }, [doc, turn, resize]);
+  });
 
-  const fit = size && width ? width / size.w : 1, shown = !failed && doc && size && width > 0;
+  const shown = !failed && doc && size && width > 0;
   return (
     <div>
-      <div className="reader-bar sticky top-25 z-10 mb-3 border-b border-rule bg-paper py-1.5 text-sm text-muted lg:top-14">
+      <div className="reader-bar sticky top-[calc(var(--head)+2.75rem)] z-10 mb-2 border-b border-rule bg-paper py-1 text-sm text-muted lg:top-(--head)">
         <div className={`flex min-h-8 items-center justify-between gap-x-1 ${finding ? "max-sm:hidden" : ""}`}>
           {doc ? <div className="flex items-center gap-0.5">
-            <button type="button" className="quiet -ml-2 px-1.5 max-sm:hidden" aria-label="Previous page" disabled={page <= 1} onClick={() => turn(-1)}><ChevronUp size={18} aria-hidden /></button>
+            {outline.length > 0 && <button id="pdf-outline" type="button" className="quiet -ml-2 px-1.5 sm:mr-1" aria-label="Contents" aria-expanded={contents} aria-controls="pdf-contents" onClick={() => (contents ? closeContents() : setContents(true))}><List size={17} aria-hidden /><span className="max-md:hidden">Contents</span></button>}
+            <button type="button" className={`quiet px-1.5 max-sm:hidden ${outline.length ? "" : "-ml-2"}`} aria-label="Previous page" disabled={page <= 1} onClick={() => turn(-1)}><ChevronUp size={18} aria-hidden /></button>
             <button type="button" className="quiet mr-1.5 px-1.5 max-sm:hidden" aria-label="Next page" disabled={page >= pages} onClick={() => turn(1)}><ChevronDown size={18} aria-hidden /></button>
             <PageBox page={page} pages={pages} go={(n) => goto({ page: n, quote: null })} />
           </div> : <span role="status">{failed ? "" : "Loading the PDF"}</span>}
           <div className="flex items-center">
             <button id="pdf-search" type="button" className="quiet px-1.5" aria-label="Search in this PDF" aria-expanded={finding} disabled={!doc} onClick={() => (finding ? closeFind() : find())}><Search size={16} aria-hidden /></button>
             <button type="button" className="quiet px-1.5" aria-label="Zoom out" disabled={zoom <= ZOOM.min} onClick={() => resize((z) => z - ZOOM.step)}><Minus size={16} aria-hidden /></button><span className="w-11 text-center tabular-nums max-sm:hidden">{Math.round(zoom * 100)}%</span><button type="button" className="quiet px-1.5" aria-label="Zoom in" disabled={zoom >= ZOOM.max} onClick={() => resize((z) => z + ZOOM.step)}><Plus size={16} aria-hidden /></button>
-            <button type="button" className="quiet px-1.5 max-[22.5rem]:hidden" aria-label="Fit to the width" title="Fit to the width" disabled={zoom === 1} onClick={() => resize(() => 1)}><MoveHorizontal size={16} aria-hidden /></button>
-            <a className="quiet -mr-2 px-1.5" href={src} download={name} aria-label="Download the PDF" title="Download the PDF"><Download size={16} aria-hidden /><span className="max-md:hidden">Download</span></a>
+            <button type="button" className="quiet px-1.5 max-sm:hidden" aria-label="Fit to the width" title="Fit to the width" disabled={zoomed === 1} onClick={() => resize(() => 1)}><MoveHorizontal size={16} aria-hidden /></button>
+            <button type="button" className="quiet px-1.5 max-sm:hidden" aria-label="Fit a whole page" title="Fit a whole page" disabled={zoomed === "page"} onClick={fitPage}><MoveVertical size={16} aria-hidden /></button>
+            <button type="button" className="quiet px-1.5 max-sm:hidden" aria-label={full ? "Leave full screen" : "Full screen"} title={full ? "Leave full screen" : "Full screen"} onClick={() => (full ? leave(place()) : enter())}>{full ? <Minimize size={16} aria-hidden /> : <Maximize size={16} aria-hidden />}</button>
+            <a className="quiet px-1.5 max-lg:-mr-2 max-[22.5rem]:hidden" href={src} download={name} aria-label="Download the PDF" title="Download the PDF"><Download size={16} aria-hidden /></a>
+            <button type="button" className="quiet -mr-2 px-1.5 max-lg:hidden" aria-label={folded ? "Show the summary and discussion" : "Hide the summary and discussion"} title={folded ? "Show the summary and discussion" : "Hide the summary and discussion"} aria-expanded={!folded} aria-controls="beside-pdf" onClick={() => fold(!folded)}><PanelRight size={16} aria-hidden /></button>
           </div>
         </div>
         {finding && doc && <Finder doc={doc} page={page} show={show} close={closeFind} />}
       </div>
+      <div className={contents ? "xl:grid xl:grid-cols-[13rem_minmax(0,1fr)] xl:items-start xl:gap-x-4" : ""}>
+      {contents && <Contents items={outline} page={page} go={(h) => void toHeading(h)} close={closeContents} />}
       <div ref={wrap} data-anchor="pdf" className="overflow-x-auto">
         {failed && <div role="alert" className="py-16 text-center"><p>The PDF did not load.</p><p className="mt-3 flex flex-wrap justify-center gap-2"><button type="button" className="btn" onClick={() => retry(first)}>Try again</button><a className="btn" href={file}>Open the file</a></p></div>}
         {/* The shape of a page stands in until the first one is there. */}
         {!failed && !shown && <div aria-hidden className="pdf-wait mb-4 aspect-[210/297] w-full bg-white shadow-sm shadow-ink/20" />}
         {shown && Array.from({ length: doc.numPages }, (_, i) => <Page key={i} doc={doc} n={i + 1} scale={fit * zoom} size={size} first={i + 1 === Math.min(first, doc.numPages)} eager={eager} stalled={stalled} file={file} retry={retry} marks={byPage.get(i + 1) ?? NONE} notes={notesByPage.get(i + 1) ?? NO_NOTES} words={search.words} now={search.at?.page === i + 1 ? search.at.nth : null} onReady={onReady} />)}
+      </div>
       </div>
     </div>
   );

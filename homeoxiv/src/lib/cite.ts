@@ -13,11 +13,24 @@ const stop = (s: string) => (/[.?!]["”’)]?$/.test(s) ? s : `${s}.`);
 const warning = (p: Paper) => (p.isRetracted ? "Retracted" : p.retractedTrial ? `Another report of this trial (${p.retractedTrial.number}) was retracted.` : null);
 const marked = (p: Paper) => `${p.isRetracted ? "[Retracted] " : ""}${p.title}`;
 
+/** The styles that people paste as text have no field for a note, so the warning follows the reference. "Retracted" stands in the title already. */
+const noted = (p: Paper, text: string) => (!p.isRetracted && p.retractedTrial ? `${text} [${warning(p)}]` : text);
+/** "Mathie RT" */
+const short = (p: Paper) => p.authors.map((a) => { const { given, family } = splitName(a), i = letters(given).flat().join(""); return i ? `${family} ${i}` : family; });
+
 export function ama(p: Paper): string {
-  const names = p.authors.map((a) => { const { given, family } = splitName(a), i = letters(given).flat().join(""); return i ? `${family} ${i}` : family; });
+  const names = short(p);
   const who = names.length > 6 ? `${names.slice(0, 3).join(", ")}, et al` : names.join(", ");
   const loc = [volume(p), p.pages].filter(Boolean).join(":");
-  return `${who ? `${stop(who)} ` : ""}${stop(marked(p))} ${stop(p.journal)} ${p.publishedAt.slice(0, 4)}${loc ? `;${loc}` : ""}. ${link(p)}`;
+  return noted(p, `${who ? `${stop(who)} ` : ""}${stop(marked(p))} ${stop(p.journal)} ${p.publishedAt.slice(0, 4)}${loc ? `;${loc}` : ""}. ${link(p)}`);
+}
+
+/** As the medical journals that follow the ICMJE ask for it: six names, and only the digits of the last page that change. */
+export function vancouver(p: Paper): string {
+  const names = short(p), who = names.length > 6 ? `${names.slice(0, 6).join(", ")}, et al` : names.join(", ");
+  const [from, to] = range(p.pages), same = from && to && /^\d+$/.test(from + to) && from.length === to.length && from !== to ? [...from].findIndex((c, i) => c !== to[i]) : 0;
+  const loc = [volume(p), from && (to && to !== from ? `${from}-${to.slice(same)}` : from)].filter(Boolean).join(":");
+  return noted(p, `${who ? `${stop(who)} ` : ""}${stop(marked(p))} ${stop(p.journal)} ${p.publishedAt.slice(0, 4)}${loc ? `;${loc}` : ""}. ${p.doi ? `doi: ${p.doi}` : `Available from: ${link(p)}`}${p.pmid ? `. PMID: ${p.pmid}` : ""}`);
 }
 
 export function apa(p: Paper): string {
@@ -26,7 +39,7 @@ export function apa(p: Paper): string {
   const year = `(${p.publishedAt.slice(0, 4)}).`;
   const title = stop(`${p.title}${p.isRetracted ? " [Retracted]" : ""}`);
   const where = [p.journal, volume(p), p.pages?.replace(/-+/g, "–")].filter(Boolean).join(", ");
-  return `${who ? `${stop(who)} ${year} ${title}` : `${title} ${year}`} ${stop(where)} ${link(p)}`;
+  return noted(p, `${who ? `${stop(who)} ${year} ${title}` : `${title} ${year}`} ${stop(where)} ${link(p)}`);
 }
 
 const tex = (s: string) => s.replace(/[\\&%$#_{}~^]/g, (c) => ({ "\\": "\\textbackslash{}", "~": "\\textasciitilde{}", "^": "\\textasciicircum{}" })[c] ?? `\\${c}`);
@@ -64,8 +77,8 @@ export function ris(p: Paper): string {
   return [...f.filter(([, v]) => v).map(([k, v]) => `${k}  - ${v}`), "ER  - ", ""].join("\r\n");
 }
 
-export type Citations = Record<"apa" | "ama" | "bibtex" | "ris", string>;
-export const citations = (p: Paper): Citations => ({ apa: apa(p), ama: ama(p), bibtex: bibtex(p), ris: ris(p) });
+export type Citations = Record<"apa" | "ama" | "vancouver" | "bibtex" | "ris", string>;
+export const citations = (p: Paper): Citations => ({ apa: apa(p), ama: ama(p), vancouver: vancouver(p), bibtex: bibtex(p), ris: ris(p) });
 
 /** Files for a reference manager, of one paper or of many. */
 export const REFERENCE_FILES = { bib: { type: "application/x-bibtex", make: bibtex }, ris: { type: "application/x-research-info-systems", make: ris } };
