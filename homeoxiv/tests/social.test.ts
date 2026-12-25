@@ -247,6 +247,19 @@ describe.skipIf(!base)("community (postgres)", () => {
     await s.deleteComment(db, "ana", id);
   });
 
+  it("orders the most helpful comments by the votes of accounts older than a day, and shows every vote", async () => {
+    for (const u of ["old1", "fresh1", "fresh2", "fresh3", "says"]) await user(u);
+    const [pushed, liked] = [await s.addComment(db, "says", { paperId: "9006", body: "Pushed by new accounts" }), await s.addComment(db, "says", { paperId: "9006", body: "Liked by an older one" })];
+    for (const u of ["fresh1", "fresh2", "fresh3"]) await s.setCommentVote(db, u, pushed, true);
+    await s.setCommentVote(db, "old1", liked, true);
+    const order = async () => (await s.thread(db, "9006", null, { order: "helpful" })).items.map((c) => [c.id, c.votes]);
+    expect(await order()).toEqual([[pushed, 3], [liked, 1]]); // nobody counts yet, so the older comment is first
+    await db.execute(sql`update users set created_at = now() - interval '2 days' where id = 'old1'`);
+    expect(await order()).toEqual([[liked, 1], [pushed, 3]]);
+    await db.execute(sql`update users set suspended_at = now() where id = 'old1'`);
+    expect((await order())[0][0]).toBe(pushed);
+    for (const u of ["old1", "fresh1", "fresh2", "fresh3", "says"]) await s.eraseUser(db, u);
+  });
   it("votes on, edits and reports comments", async () => {
     const id = await s.addComment(db, "cy", { paperId: "9004", body: "First" });
     await expect(s.setCommentVote(db, "cy", id, true)).rejects.toThrow(s.UserError);

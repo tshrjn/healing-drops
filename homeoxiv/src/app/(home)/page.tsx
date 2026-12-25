@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { Feed, Filters } from "@/components/feed";
+import { Conditions, Feed, Filters } from "@/components/feed";
 import { HeaderSearch } from "@/components/search";
+import { ToPapers } from "@/components/more";
 import { Publisher } from "@/components/page-head";
 import { BRAND } from "@/lib/brand";
 import { feedOf } from "@/lib/format";
-import { readFeed, type Search } from "@/lib/params";
+import { filtersOn, readFeed, type Search } from "@/lib/params";
 
 export const metadata: Metadata = { alternates: { canonical: "/", ...feedOf("/", "New papers") } };
 
@@ -17,8 +18,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
       <h1 className="font-display text-note leading-5 font-semibold whitespace-nowrap min-[22.5rem]:text-sm min-[24.375rem]:text-base sm:text-2xl sm:leading-tight">{BRAND.tagline}</h1>
       <Publisher brief />
     </div>
-    <div className="relative lg:grid lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-10">
+    <ToPapers />
+    <div className="with-filters relative">
       <div className="lg:order-2 lg:pt-3"><Filters path="/" state={state} fallback="new" /></div>
+      {/* With a filter on, the row above says what the list holds. */}
+      {!filtersOn(state) && !state.mentions && state.page === 1 && state.sort !== "following" && <Conditions />}
       <Feed path="/" state={state} fallback="new" />
     </div>
   </>;

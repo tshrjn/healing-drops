@@ -61,8 +61,8 @@ export interface Catalog {
   authorsAt(institution: string, limit: number): Promise<{ id: string; name: string; n: number }[]>;
   /** Every country with an institution here, by name, and how many institutions it has. */
   countries(): Promise<{ name: string; n: number }[]>;
-  /** How many papers of this person or place each year has. Years without one are left out. */
-  years(kind: "author" | "institution", id: string): Promise<Record<string, number>>;
+  /** How many papers of the list each year has, whatever years are chosen. Years without one are left out. */
+  years(q: ListQuery): Promise<Record<string, number>>;
   /** Of the papers of this person or place: how many are retracted, how many report a trial of which another report was retracted, how many are corrections or notices, how many there are of each kind of study, and the citations of those on homeopathy that no retraction touches. */
   counts(kind: "author" | "institution", id: string): Promise<{ retracted: number; trials: number; notices: number; citations: number; study: Record<string, number> }>;
   /** Who, or which institutions, share the most papers with this one. */

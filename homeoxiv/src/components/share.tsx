@@ -37,14 +37,21 @@ export function CopyButton({ label, text, icon: Icon = Copy, row, className, mar
 const ROW = "flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left font-semibold hover:bg-sunk";
 
 /** A dialog in the middle of a wide screen, and a sheet at the bottom of a phone. It closes with its button, Escape or a click outside. What is in it exists only while it is open, unless `keep`. */
-export function Sheet({ button, title, children, footer, keep, onOpen, onToggle }: { button: (open: () => void) => React.ReactNode; title: string; children: React.ReactNode; /** Stays in sight below what scrolls. */ footer?: React.ReactNode; keep?: boolean; onOpen?: () => void; onToggle?: (open: boolean) => void }) {
-  const box = useRef<HTMLDialogElement>(null), id = useId(), [open, setOpen] = useState(false);
+export function Sheet({ button, title, children, footer, keep, first = "[data-body] :is(a, button)", note, onOpen, onToggle }: { button: (open: () => void) => React.ReactNode; title: string; /** What the keyboard is at when it opens: what the reader came for, and not the button that closes it again. */ first?: string; /** The id of a warning in it, which a screen reader then says with the title. */ note?: string; children: React.ReactNode; /** Stays in sight below what scrolls. */ footer?: React.ReactNode; keep?: boolean; onOpen?: () => void; onToggle?: (open: boolean) => void }) {
+  const box = useRef<HTMLDialogElement>(null), id = useId(), [open, setOpen] = useState(false), rest = useRef<Element | null>(null);
+  // Some of it arrives after the sheet has opened. The focus moves once, and not when the reader has moved it by then.
+  useEffect(() => {
+    const el = open && rest.current ? box.current?.querySelector<HTMLElement>(first) : null;
+    if (!el) return;
+    if (document.activeElement === rest.current) el.focus({ preventScroll: true });
+    rest.current = null;
+  });
   return <>
-    {button(() => { setOpen(true); onToggle?.(true); onOpen?.(); box.current?.showModal(); })}
-    <dialog ref={box} aria-labelledby={id} onClose={() => { setOpen(false); onToggle?.(false); }} onClick={(e) => { if (e.target === box.current) box.current.close(); }} className="sheet rounded-2xl border border-rule bg-card text-left font-sans text-base font-normal whitespace-normal text-ink backdrop:bg-black/50">
+    {button(() => { setOpen(true); onToggle?.(true); onOpen?.(); box.current?.showModal(); rest.current = document.activeElement; })}
+    <dialog ref={box} aria-labelledby={id} aria-describedby={note} onClose={() => { setOpen(false); onToggle?.(false); }} onClick={(e) => { if (e.target === box.current) box.current.close(); }} className="sheet rounded-2xl border border-rule bg-card text-left font-sans text-base font-normal whitespace-normal text-ink backdrop:bg-black/50">
       {(open || keep) && <div className="flex max-h-[80dvh] flex-col">
         <div className="flex items-center justify-between gap-3 border-b border-rule py-2 pr-2 pl-5"><p id={id} className="font-display text-xl font-semibold">{title}</p><form method="dialog"><button className="quiet px-3"><X size={17} aria-hidden />Close</button></form></div>
-        <div className="min-h-0 overflow-y-auto overscroll-contain">{children}</div>
+        <div data-body className="min-h-0 overflow-y-auto overscroll-contain">{children}</div>
         {footer}
       </div>}
     </dialog>
@@ -72,14 +79,14 @@ export function CiteMenu({ id, retracted, trial, texts, small }: { id: string; r
     const [next] = FORMS[(to + FORMS.length) % FORMS.length];
     e.preventDefault(); choose(next); document.getElementById(`${row}-${next}`)?.focus();
   };
-  return <Sheet keep={!!texts} title="Cite this paper" onOpen={load} button={(open) => <button type="button" data-cite className={small ? "quiet" : "btn"} aria-haspopup="dialog" aria-label={small ? "Cite" : undefined} title={small ? "Cite" : undefined} onClick={open}><Quote size={15} aria-hidden />{!small && "Cite"}</button>}
-    footer={all && <div className="flex flex-wrap items-center gap-2 border-t border-rule px-5 py-3">
+  return <Sheet keep={!!texts} title="Cite this paper" first="[data-foot] button" note={retracted || trial ? `${row}-note` : undefined} onOpen={load} button={(open) => <button type="button" data-cite className={small ? "quiet" : "btn"} aria-haspopup="dialog" aria-label={small ? "Cite" : undefined} title={small ? "Cite" : undefined} onClick={open}><Quote size={15} aria-hidden />{!small && "Cite"}</button>}
+    footer={all && <div data-foot className="flex flex-wrap items-center gap-2 border-t border-rule px-5 py-3">
       <CopyButton key={form} label={`Copy ${name}`} text={all[form]} className={`btn ${retracted ? "" : "btn-main"}`} />
       {(["bib", "ris"] as const).map((as) => <a key={as} className="btn px-3" href={`${path}?as=${as}`} aria-label={`Download as .${as}`} download><Download size={14} aria-hidden />.{as}</a>)}
     </div>}>
     <div className="px-5 pb-4">
-      {retracted && <p role="note" className="mt-4 rounded-lg bg-warn-soft px-3 py-2 text-sm"><strong className="text-warn">This paper has been retracted.</strong> Do not cite it as evidence. If you write about the retraction, keep the word “Retracted” in the reference.</p>}
-      {trial && <p role="note" className="mt-4 rounded-lg bg-warn-soft px-3 py-2 text-sm"><strong className="text-warn">Another report of this trial was retracted.</strong> If you cite this paper, say so. Every form of the reference carries a note of it.</p>}
+      {retracted && <p id={`${row}-note`} role="note" className="mt-4 rounded-lg bg-warn-soft px-3 py-2 text-sm"><strong className="text-warn">This paper has been retracted.</strong> Do not cite it as evidence. If you write about the retraction, keep the word “Retracted” in the reference.</p>}
+      {trial && <p id={`${row}-note`} role="note" className="mt-4 rounded-lg bg-warn-soft px-3 py-2 text-sm"><strong className="text-warn">Another report of this trial was retracted.</strong> If you cite this paper, say so. Every form of the reference carries a note of it.</p>}
       {got === "failed" ? <p role="alert" className="pt-4">The reference did not load. <button type="button" className="link" onClick={load}>Try again</button></p> : !all ? <p role="status" className="pt-4 text-muted">Loading the reference</p> : <>
         <Rail role="tablist" aria-label="Form of the reference" className="-mx-5 border-b border-rule px-5 sm:justify-between" onKeyDown={keys}>{FORMS.map(([k, label]) => <button key={k} id={`${row}-${k}`} type="button" role="tab" aria-selected={form === k} aria-controls={`${row}-text`} tabIndex={form === k ? 0 : -1} onClick={() => choose(k)} className="-mb-px min-h-11 shrink-0 border-b-2 border-transparent px-2 text-sm font-semibold text-muted first:-ml-2 hover:text-ink aria-selected:border-green aria-selected:text-ink">{label}</button>)}</Rail>
         <div role="tabpanel" id={`${row}-text`} aria-labelledby={`${row}-${form}`} tabIndex={0} className={`mt-3 h-56 overflow-auto rounded-lg bg-sunk px-3 py-2.5 text-sm text-soft select-all ${code}`}>{all[form].trim()}</div>

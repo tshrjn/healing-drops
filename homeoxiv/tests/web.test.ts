@@ -84,6 +84,14 @@ describe("requests", () => {
     expect(await readBody(new Request("http://x", { method: "POST", body: JSON.stringify({ a: "x\u0000y", b: ["\u0000"] }) }))).toEqual({ a: "xy", b: [""] });
     expect(await readBody(new Request("http://x", { method: "POST", body: "{" }))).toBeNull();
   });
+  it("gives a shared link its picture, the name of the site and the address from the site's setting", async () => {
+    vi.resetModules(); vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://papers.test");
+    const { BRAND } = await import("../src/lib/brand"), { shareTags } = await import("../src/lib/share-tags");
+    expect(BRAND.url).toBe("https://papers.test"); // the layout hands it to Next, which puts it before every path
+    expect(shareTags("/paper/1")).toMatchObject({ siteName: BRAND.name, url: "/paper/1", images: [{ url: "/opengraph-image", width: 1200, height: 630 }] });
+    expect(shareTags("/paper/1", { url: "/paper/1/opengraph-image", alt: "x" }).images).toMatchObject([{ url: "/paper/1/opengraph-image", alt: "x" }]);
+    vi.unstubAllEnvs();
+  });
   it("sends people back only to an address of this site", async () => {
     vi.resetModules();
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://papers.test");

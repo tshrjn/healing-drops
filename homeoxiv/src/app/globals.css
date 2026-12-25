@@ -46,6 +46,9 @@
   html:has(:is(body > header, .reader-bar) input:focus) { scroll-padding-top: 0 !important; }
   /* The PDF alone, for as long as the reader wants. */
   html[data-full] { --head: 0rem; }
+  /* The PDF, its list of contents and the column beside it have the whole window, and the header stands in line with them. */
+  body { --page: 80rem; }
+  body:has(> main > [data-wide]) { --page: 120rem; }
   html[data-full] :is(body > header, body > footer) { display: none; }
   /* Its sheets still open from the keyboard, and one inside a box that is not laid out would hold the page without being seen. */
   html[data-full] [data-paper-head] { position: absolute; visibility: hidden; }
@@ -81,6 +84,8 @@
   /* The drawing of a study is paler than its mark elsewhere, because it is much larger. */
   .tile { background: color-mix(in oklab, var(--bg) 55%, var(--card)); border-color: color-mix(in oklab, var(--fg) 22%, transparent); }
   [data-theme="dark"] .tile { background: color-mix(in oklab, var(--dbg) 60%, var(--card)); border-color: color-mix(in oklab, var(--dfg) 24%, transparent); }
+  /* A list and its filters. Without filters the list has the whole width. */
+  @media (width >= 64rem) { .with-filters:has([data-rail]) { @apply grid grid-cols-[minmax(0,1fr)_15rem] gap-10; } }
   .rail { scrollbar-width: none; }
   .rail { --l: 0px; --r: 0px; mask-image: linear-gradient(to right, transparent, #000 var(--l), #000 calc(100% - var(--r)), transparent); }
   .rail[data-more*="l"] { --l: 2.5rem; }
@@ -108,6 +113,11 @@
   .btn-on { @apply border-green bg-green-soft text-green; }
   .btn-follow { @apply rounded-full; }
   .quiet { @apply inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-muted transition-colors hover:bg-sunk hover:text-ink; }
+  /* On a phone the icons of a card stand at the top of their buttons, close to the authors. The room for a finger is below them, down to the words of the next card. */
+  @media (width < 40rem) {
+    .card-icons { @apply mt-3.5 -mb-6 items-start; }
+    .card-icons .quiet:not(dialog *) { @apply min-h-11 items-start pt-0 leading-4; }
+  }
   .chip { @apply inline-flex items-center gap-1.5 rounded bg-sunk px-1.5 py-0.5 font-semibold text-soft; }
   .chip-warn { @apply bg-warn-soft text-warn; }
   .field { @apply w-full rounded-lg border border-control bg-card px-3 py-2 text-ink placeholder:text-muted; }

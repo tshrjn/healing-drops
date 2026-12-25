@@ -43,7 +43,7 @@ export function Panels({ start, front, count, pdf, summary, abstract, figures, d
   // Which one is marked depends on the width, and the first paint comes before that is known here, so the styles know it.
   const tab = (name: Name, label: React.ReactNode, n = 0) => <button key={name} type="button" role="tab" id={`tab-${name}`} aria-controls={`panel-${name}`} aria-selected={on === name} tabIndex={on === name ? 0 : -1} onClick={() => show(name)}
     className={`shrink-0 border-b-2 border-transparent text-sm font-semibold text-muted hover:text-ink ${name === "pdf" ? "lg:hidden" : ""} ${side === name ? "lg:border-green lg:text-ink" : ""} ${now === name ? "max-lg:border-green max-lg:text-ink" : ""}`}>{label}{n > 0 && <span className="ml-1 font-normal tabular-nums">{n}</span>}</button>;
-  return <Folded value={useMemo(() => ({ folded, fold }), [folded])}><div ref={root} className={folded ? "" : "lg:grid lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_25rem]"}>
+  return <Folded value={useMemo(() => ({ folded, fold }), [folded])}><div ref={root} className={folded ? "" : "lg:grid lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_25rem] 2xl:grid-cols-[minmax(0,1fr)_30rem]"}>
     <aside id="beside-pdf" className={`max-lg:contents lg:sticky lg:top-(--head) lg:order-2 lg:max-h-[calc(100dvh-var(--head))] lg:overflow-y-auto lg:px-1 lg:pb-4 ${folded ? "lg:hidden" : ""}`}>
       <div className="panel-bar sticky top-(--head) z-10 -mx-4 border-b border-rule bg-paper sm:mx-0 lg:top-0"><Rail inner={bar} role="tablist" aria-label="Parts of this page" className="-mb-px h-11 gap-x-3.5 px-4 sm:max-lg:gap-x-5 sm:px-0" onKeyDown={(e) => {
         if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;

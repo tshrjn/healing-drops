@@ -147,7 +147,13 @@ describe("one institution, one page", () => {
     const papers = new Map(joinInstitutions(readPapers("data/papers.ndjson")).map((p) => [p.id, p])), of = (id: string) => remedyMakers(papers.get(id)!)!.split(/(?<=\.) (?=This|These)/)[0];
     expect(of("37805577")).toBe("Heel is named in what an author declares (a grant), and Weleda and Wala are named in what an author declares (research grants).");
     expect(of("31434111")).toBe("Deutsche Homöopathie-Union (DHU) is named in what an author declares (personal fees; declared as outside this work).");
-    for (const id of ["42865583", "41994535", "41947245", "34798672", "30121049", "28340607", "31785596", "23795222", "33395709"]) expect(of(id), id).toMatch(/ is named in what an author declares \(consultancy\)\.$/);
+    for (const id of ["42865583", "41994535", "41947245", "34798672", "30121049", "28340607", "33395709"]) expect(of(id), id).toMatch(/ is named in what an author declares \(consultancy\)\.$/);
+    // In fairness to the authors, when the record says it in words.
+    for (const id of ["31785596", "31785597", "23795222", "23088629"]) expect(of(id), id).toMatch(/ is named in what an author declares \(consultancy; the record says that it did not fund this paper\)\.$/);
+    const says = (conflicts: string, funding: string | null = null) => remedyMakers({ funding, conflicts, institutions: [] })!.replace(/ (?:This|These) .*/, "");
+    expect(says("A.B. is a consultant to Heel GmbH and to Weleda AG. Heel GmbH did not fund this study.")).toBe("Heel is named in what an author declares (consultancy; the record says that it did not fund this paper), and Weleda is named in what an author declares (consultancy).");
+    expect(says("A.B. is a consultant to Heel GmbH. The sponsor did not provide any funding for the publication.")).not.toContain("did not fund"); // another company, perhaps
+    expect(says("A.B. is a consultant to Heel GmbH. The company did not fund the printing of the paper.", "Funded by Heel GmbH.")).not.toContain("did not fund");
     expect(of("35339397")).toBe("H.N. Cristiano is named as the giver of the medicine, and is named in what an author declares (co-owner).");
     expect(remedyMakers(papers.get("40906611")!)).toBe("CERES Heilmittel is named as a funder, and is named in what an author declares (shares, family ties). This is a company that makes plant tinctures.");
     expect(remedyMakers(papers.get("38092033")!)).toBe("Ainsworths is named in what an author declares (a post there, owner). This is a homeopathic pharmacy.");

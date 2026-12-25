@@ -78,11 +78,13 @@ export function weigh(list: string[], have: number[], all: number): { weight: nu
 /** A paper is close when its words say at least two fifths as much as those of the closest one. */
 export const CLOSE = 0.4;
 /**
- * Between papers that fit a search about as well, those that say more about people come first: reviews of trials and randomised trials,
- * then others, then work in the laboratory and single cases. A plan of a study has no result to read yet. It goes by the kind of study
- * alone, never by what a study found, and it is too little to put a paper that fits badly before one that fits well.
+ * Between papers that fit a search about as well, those that say more about people come first: reviews of trials, and randomised trials that
+ * were blind, against placebo and with a comparison group; then others, then work in the laboratory and single cases. A plan of a study has no result to read yet. It goes by the kind of study
+ * and its design alone, never by what a study found, and it is too little to put a paper that fits badly before one that fits well.
  */
 export const LIFT: Partial<Record<StudyType, number>> = { "systematic-review": 1.25, rct: 1.25, laboratory: 0.8, "case-report": 0.8, protocol: 0.5 };
+/** A randomised trial with a caveat, such as "Open label", or without a comparison group is ranked like any other study. */
+export const liftOf = (p: { studyType: StudyType; alone: boolean; caveats?: unknown[]; caveat?: unknown }) => (p.studyType === "rct" && (p.alone || p.caveats?.length || p.caveat) ? 1 : LIFT[p.studyType] ?? 1);
 
 const stem = (w: string) => { const s = w.replace(/(?:ations?|ically|ings?|ied|ies|ical|ic|ed|es|s|y|e)$/, ""); return s.length > 3 || (s.length > 2 && w === `${s}s`) ? s : w; };
 const hits = (word: string, list: Term[]) => list.some((t) => word === t.word || (t.open && word.startsWith(t.word)) || stem(word) === stem(t.word));

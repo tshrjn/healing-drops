@@ -76,7 +76,7 @@ export function kept(c: Catalog, on: Db): Catalog {
       return words!.list;
     },
     list: keep("list", c.list, list), facets: keep("facets", c.facets, list), get: keep("get", c.get), related: keep("related", c.related, undefined, (p, n) => [p.id, n]),
-    partners: keep("partners", c.partners), years: keep("years", c.years), counts: keep("counts", c.counts), authorsAt: keep("authorsAt", c.authorsAt),
+    partners: keep("partners", c.partners), years: keep("years", c.years, list), counts: keep("counts", c.counts), authorsAt: keep("authorsAt", c.authorsAt),
     authors: keep("authors", c.authors, keepSearch), institutions: keep("institutions", c.institutions, keepSearch),
     stats: keep("stats", c.stats), ids: keep("ids", c.ids),
   };

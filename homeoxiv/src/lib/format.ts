@@ -23,5 +23,16 @@ export const localPath = (s: string | undefined) => (s && /^\/(?![/\\])[^\s\\]*$
 /** Where sign-in starts. The reader comes back to `to`. */
 export const signInPath = (to: string) => `/sign-in?redirect_url=${encodeURIComponent(to)}`;
 
+/** Why a page asks for an account, for a reader who opened it without one. Only pages that need one are here. */
+const NEEDS_ACCOUNT: Record<string, string> = {
+  "/library": "Your library holds the papers you star, so it needs an account.",
+  "/library/notes": "Your highlights and notes are private to you, so they need an account.",
+  "/library/export": "Your library holds the papers you star, so exporting it needs an account.",
+  "/notifications": "Notifications are about replies to you and new papers from whom you follow, so they need an account.",
+  "/?sort=following": "Following lists new papers from the authors, institutions and topics you follow, so it needs an account.",
+};
+export const whyAccount = (to: string) => NEEDS_ACCOUNT[to] ?? NEEDS_ACCOUNT[to.split("?")[0]];
+export const signUpPath = (to: string) => `/sign-up?redirect_url=${encodeURIComponent(to)}`;
+
 /** Beside a reader who goes by the name of an author here. We do not check names, so it says no more than that. */
 export const NAMESAKE = "Reader, not verified as the author";

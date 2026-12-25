@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { atomically, type Db } from "../db";
 import { actionUsage, chatUsage, comments, commentVotes, follows, notifications, papers, reports, stars, suspendedEmails, users } from "../db/schema";
-import { matching, stands } from "./catalog/postgres";
+import { matching, settled, stands } from "./catalog/postgres";
 import type { Follows } from "./catalog/types";
 import { matches } from "./follows";
 import { nameProblem, tidyName } from "./display-name";
@@ -205,9 +205,12 @@ export function readingOrder(rows: Row[], by: ThreadOrder = "oldest"): { id: str
 
 /** One page of a discussion. `focus` picks the page that holds that comment. */
 export async function thread(db: Db, paperId: string, viewerId: string | null, at: { page?: number; focus?: string; order?: ThreadOrder } = {}): Promise<Thread> {
-  const rows = await db.select({ id: comments.id, parentId: comments.parentId, votes: comments.voteCount, removed: sql<boolean>`(${comments.deletedAt} is not null or ${comments.hiddenAt} is not null)` })
+  const by = at.order ?? "oldest";
+  // As with stars, a vote by an account younger than a day is shown and does not move a comment up.
+  const votesThatCount = by === "helpful" ? sql<number>`(select count(*)::int from comment_votes v join users u on u.id = v.user_id where v.comment_id = ${comments}.id and ${settled})` : comments.voteCount;
+  const rows = await db.select({ id: comments.id, parentId: comments.parentId, votes: votesThatCount, removed: sql<boolean>`(${comments.deletedAt} is not null or ${comments.hiddenAt} is not null)` })
     .from(comments).where(eq(comments.paperId, paperId)).orderBy(asc(comments.createdAt), asc(comments.id));
-  const by = at.order ?? "oldest", order = readingOrder(rows, by), pages = Math.max(1, Math.ceil(order.length / THREAD_PAGE));
+  const order = readingOrder(rows, by), pages = Math.max(1, Math.ceil(order.length / THREAD_PAGE));
   const found = at.focus ? order.findIndex((o) => o.id === at.focus) : -1;
   const page = Math.min(pages, Math.max(1, found >= 0 ? Math.floor(found / THREAD_PAGE) + 1 : at.page ?? 1));
   const shown = order.slice((page - 1) * THREAD_PAGE, page * THREAD_PAGE), ids = shown.map((o) => o.id);

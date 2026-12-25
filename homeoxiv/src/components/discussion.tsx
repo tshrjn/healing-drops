@@ -175,7 +175,7 @@ export function Discussion({ paperId, thread: { items, count, page, pages, order
   const to = (n: number) => at({ thread: n }, "discussion");
   return (
     <section id="discussion" aria-labelledby="discussion-title">
-      <h2 id="discussion-title" className="font-display text-2xl font-semibold">Discussion{count > 0 && <span className="ml-2 text-lg font-normal text-muted tabular-nums">{num(count)}</span>}</h2>
+      <h2 id="discussion-title" className="font-display text-lg font-semibold sm:text-2xl">Discussion{count > 0 && <span className="ml-2 text-lg font-normal text-muted tabular-nums">{num(count)}</span>}</h2>
       <p className="mt-1 mb-4 text-sm text-muted">Comments are readers&apos; own views. They are not reviewed and are not medical advice. {viewer.open && `Select any passage of the ${inPdf ? "PDF" : "summary or abstract"} to comment on it.`}</p>
       {viewer.open ? <Composer key={lost} paperId={paperId} viewer={viewer} onPosted={posted} /> : <p className="rounded-lg bg-sunk px-4 py-3 text-soft">{who.suspended ? "A moderator has suspended your account, so you cannot comment. You can still read everything." : "Accounts are not open yet, so commenting is unavailable."}</p>}
       {count > 1 && <label className="mt-6 flex items-center justify-end gap-2 text-sm text-muted">Order<select value={order} onChange={(e) => router.push(at({ order: e.target.value }, "discussion"), { scroll: false })} className="field w-auto py-1.5 text-ink">{ORDERS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>}

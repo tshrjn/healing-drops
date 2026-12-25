@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { Feed, Filters } from "@/components/feed";
-import { More } from "@/components/more";
+import { FirstOf, Fold, More } from "@/components/more";
 import { Follow, Holdings, PageHead, Publisher } from "@/components/page-head";
 import { Initials, Partners, WithRail } from "@/components/people";
 import { PerYear } from "@/components/per-year";
@@ -30,14 +30,17 @@ export default async function AuthorPage({ params, searchParams }: Props) {
   const places = a.institutionIds.flatMap((id) => items.find((i) => i.id === id) ?? []); // the address on most of their papers first
   const others = maybeSame(a, same.items), list = { path: authorHref(a.id), state: readFeed(await searchParams, "new"), fallback: "new", scope: { author: a.id } } as const;
   return <>
-    <PageHead title={a.name} mark={<Initials name={a.name} className="size-14 text-xl" />} action={<Follow kind="author" id={a.id} name={a.name} />}>
-      <div className="mb-1.5">{at(places.slice(0, FIRST))}{places.length > FIRST && <More lines label={`+${num(places.length - FIRST)}`} about="affiliations">{at(places.slice(FIRST))}</More>}</div>
-      <Holdings kind="author" id={a.id} papers={a.paperCount} path={list.path} />
-      <p className="mt-1 text-sm text-muted">{a.orcid && <>ORCID <a className="link pointer-coarse:relative pointer-coarse:py-3" href={`https://orcid.org/${a.orcid}`}>{a.orcid}</a>. </>}{places.length > 0 && "Affiliations are as printed on the papers, and may be out of date."}</p>
-      <p className="mt-1 text-sm text-muted">{a.orcid ? "We grouped these papers by ORCID and name." : a.paperCount > 1 ? "We grouped these papers by matching the name, plus a shared institution, co-authors or journal. The match has not been confirmed." : "This page is based on a name match alone."} The author did not make this page and has not joined this site by being listed.</p>
-      <Publisher className="mt-1" />
+    <PageHead title={a.name} mark={<Initials id={a.id} name={a.name} className="size-14 text-xl" />} action={<Follow kind="author" id={a.id} name={a.name} />}>
+      {places.length > 0 && <div className="mb-0.5 sm:hidden"><FirstOf low about="affiliations" more={places.length - 1} first={<Link href={institutionHref(places[0].id)} className="name py-5">{places[0].name}</Link>}>{at(places)}</FirstOf></div>}
+      <div className="mb-1.5 max-sm:hidden">{at(places.slice(0, FIRST))}{places.length > FIRST && <More lines label={`+${num(places.length - FIRST)}`} about="affiliations">{at(places.slice(FIRST))}</More>}</div>
+      <Holdings kind="author" id={a.id} papers={a.paperCount} list={list} />
+      <Fold label="About this page" line={a.orcid ? "Matched by ORCID and name." : a.paperCount > 1 ? "Matched by name, not confirmed." : "Matched by name alone."}>
+      <p>{a.orcid && <>ORCID <a className="link pointer-coarse:relative pointer-coarse:py-3" href={`https://orcid.org/${a.orcid}`}>{a.orcid}</a>. </>}{places.length > 0 && "Affiliations are as printed on the papers, and may be out of date."}</p>
+      <p>{a.orcid ? "We grouped these papers by ORCID and name." : a.paperCount > 1 ? "We grouped these papers by matching the name, plus a shared institution, co-authors or journal. The match has not been confirmed." : "This page is based on a name match alone."} The author did not make this page and has not joined this site by being listed.</p>
+      </Fold>
+      <Publisher brief className="mt-1" />
     </PageHead>
     {others.length > 0 && <div className="mb-4 rounded-lg bg-sunk px-4 py-3 text-sm"><h2 className="font-bold">May be the same person</h2><p>The name fits, but the papers do not link {others.length === 1 ? "this author" : "these authors"} to {a.name} firmly enough, so we keep them apart.</p><ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">{others.slice(0, 8).map((o) => <li key={o.id}><Link className="link" href={authorHref(o.id)}>{o.name}, {papersOf(o)}</Link></li>)}{others.length > 8 && <li className="text-muted">and {num(others.length - 8)} more</li>}</ul></div>}
-    <WithRail filters={<Filters {...list} />} feed={<Feed {...list} />}><PerYear kind="author" id={a.id} path={list.path} /><Partners title="Writes with" items={partners} href={authorHref} /></WithRail>
+    <WithRail filters={<Filters {...list} />} feed={<Feed {...list} />}><PerYear {...list} /><Partners title="Writes with" items={partners} href={authorHref} /></WithRail>
   </>;
 }

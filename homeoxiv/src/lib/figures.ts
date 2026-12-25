@@ -16,4 +16,9 @@ export function canUseFigure(caption: string, p: Pick<Paper, "studyType" | "titl
   return DRAWN.test(caption) && ![BORROWED, CLINICAL, PEOPLE_OR_GOODS].some((re) => re.test(caption));
 }
 
+/** Charts of how studies or people were chosen. They are mostly boxes with small words, which nobody can read at the size of a card. */
+const CHOSEN = /\bflow ?-?(chart|diagram|sheet)|\bflow of\b|\bprisma\b|\bconsort\b|\bsearch strategy|\b(study|data) (selection|progression)|\breview process|\b(selection|screening|inclusion|exclusion|enrol?lment|sampling|identification) (process|procedures?|of (the |all |overall |eligible |included )*(stud(y|ies)|patients?|participants?|papers?|articles?|records?|publications?|literature|trials?|reports?))\b/i;
+/** The one for a card: the first that shows something else, or none. It never looks at what a figure says about the result. */
+export const cardFigure = (p: Paper): Figure | null => figuresOf(p).find((f) => !CHOSEN.test(f.caption)) ?? null;
+
 export const figuresOf = (p: Paper): Figure[] => (p.figure ? [p.figure, ...(p.moreFigures ?? [])] : []);

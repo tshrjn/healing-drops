@@ -23,6 +23,6 @@ export function FilterSheet({ on, total, clear, children }: { /** How many filte
       </form>}>
       <div className="px-5 py-4" onClickCapture={(e) => { if ((e.target as Element).closest("a")) setFrom(here); }}>{children}</div>
     </Sheet>
-    <div className="max-lg:hidden">{!open && children}</div>
+    <div data-rail className="max-lg:hidden">{!open && children}</div>
   </>;
 }

@@ -72,7 +72,7 @@ export default async function PdfPage({ params, searchParams }: Props) {
   </div>;
   return (
     <QuotingProvider>
-      <div data-paper-page={p.id}>
+      <div data-paper-page={p.id} data-wide>
       <Head paper={p}><FollowSheet className="max-lg:hidden" authors={p.authors.map(({ id, name }) => ({ id, name }))} places={p.institutions.map(({ id, name }) => ({ id, name }))} mine={mine} signedIn={!!me} /><PaperActions bibtex="max-xl:hidden" paper={p} activity={activity.get(p.id) ?? NO_ACTIVITY} signedIn={!!me} /></Head>
       <Panels start={note ? "notes" : at.focus || at.page > 1 ? "discussion" : "summary"} front={from ? "pdf" : note ? "notes" : at.focus || at.page > 1 ? "discussion" : "pdf"} count={discussion.count} noteCount={notes.length}
         pdf={<PdfReader paperId={p.id} src={src} file={p.pdfUrl} name={name} start={from ? { page: from.page, quote: from.quote, nth: "nth" in from ? from.nth : 0 } : null} marks={marks} notes={notes} />}

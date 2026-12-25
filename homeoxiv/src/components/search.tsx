@@ -50,7 +50,7 @@ const never = () => () => {};
 export const useCtrl = () => (useSyncExternalStore(never, () => /Mac|iP(hone|ad)/.test(navigator.platform), () => false) ? "\u2318 " : "Ctrl ");
 
 /** Before a second letter is typed it offers the last searches and the topics. After that it suggests as the reader types. The arrow keys move through the list, Enter opens the chosen one, and Enter with none chosen searches. */
-export function SearchBox({ initial = "", autoFocus, hint, keep = "" }: { initial?: string; autoFocus?: boolean; /** The filters that a new search keeps. */ keep?: string; /** Shows the keys that open the list of commands. */ hint?: boolean }) {
+export function SearchBox({ initial = "", autoFocus, hint, keep = "", name }: { initial?: string; /** Tells it from the one in the header, for a screen reader. */ name?: string; autoFocus?: boolean; /** The filters that a new search keeps. */ keep?: string; /** Shows the keys that open the list of commands. */ hint?: boolean }) {
   const ref = useRef<HTMLInputElement>(null), visit = useGo(), id = useId(), ctrl = useCtrl();
   const [q, setQ] = useState(initial), [typed, setTyped] = useState(false), [open, setOpen] = useState(false), [at, setAt] = useState(-1), [past, setPast] = useState<string[]>([]);
   useEffect(() => {
@@ -71,7 +71,7 @@ export function SearchBox({ initial = "", autoFocus, hint, keep = "" }: { initia
   if (of !== list) { setOf(list); setAt(-1); }
   const go = (href: string) => { const p = href === all ? words : before.find((x) => searchHref(x, keep) === href); if (p) recent.add(p); setOpen(false); setAt(-1); if (href !== all) setQ(""); ref.current?.blur(); visit(href); };
   const row = (n: number) => ({ id: `${id}-${n}`, role: "option" as const, "aria-selected": at === n, onMouseDown: (e: React.MouseEvent) => e.preventDefault(), onMouseMove: () => setAt(n), className: OPTION });
-  return <form action="/search" role="search" className="relative w-full" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }} onSubmit={(e) => { e.preventDefault(); const chosen = shown ? flat[at] : undefined; if (chosen) go(chosen.href); else if (words) go(all); }}>
+  return <form action="/search" role="search" aria-label={name} className="relative w-full" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }} onSubmit={(e) => { e.preventDefault(); const chosen = shown ? flat[at] : undefined; if (chosen) go(chosen.href); else if (words) go(all); }}>
     {[...new URLSearchParams(keep)].map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
     <Search size={17} aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted" />
     <input ref={ref} name="q" type="search" value={q} autoFocus={autoFocus} maxLength={200} autoComplete="off" role="combobox" aria-expanded={shown} aria-controls={`${id}-list`} aria-autocomplete="list" aria-activedescendant={shown && at >= 0 ? `${id}-${at}` : undefined}

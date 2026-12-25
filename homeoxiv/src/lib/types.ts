@@ -66,7 +66,7 @@ export type Paper = {
   pdfUrl: string | null;
   /** Free full text elsewhere, whatever the licence. */
   fullTextUrl: string | null;
-  /** The first one that may be shown, which also stands on the card. */
+  /** The first one that may be shown. */
   figure: Figure | null;
   /** The others, in the order of the paper. */
   moreFigures?: Figure[];

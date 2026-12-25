@@ -10,6 +10,11 @@ import { GroupName, Kbd, OPTION, recent, searchHref, Suggested, useCtrl, useGo, 
 
 /** What can be done with a paper from the keyboard. Each presses the button that the page already has. Those without a key are only in the list of commands. */
 const ON_PAPER: [key: string | undefined, find: string, label: string][] = [["s", "[data-star]", "Star"], [undefined, "[data-follow]", "Follow its authors and institutions"], ["c", "[data-cite]", "Cite"], ["p", "[data-pdf]", "PDF"], ["d", "[data-discuss]", "Discussion"], [undefined, "[data-share]", "Share"], [undefined, "[data-copy-summary]", "Copy summary"]];
+/** Presses it. On the page of the paper the discussion has a box to write in, and the reader is in it at once. */
+const press = (find: string, paper: HTMLElement) => {
+  paper.querySelector<HTMLElement>(find)?.click();
+  if (find === "[data-discuss]" && paper.matches("[data-paper-page]") && document.querySelector("#comment-box")) startComment();
+};
 /** What the keys copy of a paper. */
 const COPIES = [["y", "Copy link", (path: string) => location.origin + path, "Link copied"], ["b", "Copy BibTeX", (path: string) => () => fetch(`${path}/cite?as=bib`).then((r) => (r.ok ? r.text() : Promise.reject())), "BibTeX copied"]] as const;
 const copyOf = async ([, , text, done]: (typeof COPIES)[number], paper: HTMLElement) => { const t = text(paperHref(paper.dataset.paper ?? paper.dataset.paperPage!)); dispatchEvent(new CustomEvent("say", { detail: await copyText(t) ? done : "That did not work. Your browser may have blocked copying." })); };
@@ -42,11 +47,8 @@ export function Shortcuts() {
         next?.scrollIntoView({ block: "center" });
         return;
       }
-      const button = ON_PAPER.find(([k]) => k === e.key);
-      if (button) paperHere()?.querySelector<HTMLElement>(button[1])?.click();
-      // On the page of the paper there is a box to write in.
-      if (e.key === "d" && !document.activeElement?.closest("[data-paper]") && document.querySelector("#comment-box")) { e.preventDefault(); startComment(); }
-      const copy = COPIES.find(([k]) => k === e.key), paper = copy && paperHere();
+      const button = ON_PAPER.find(([k]) => k === e.key), copy = COPIES.find(([k]) => k === e.key), paper = button || copy ? paperHere() : null;
+      if (button && paper) { e.preventDefault(); press(button[1], paper); } // or the letter ends up in the box
       if (copy && paper) copyOf(copy, paper);
     };
     document.addEventListener("keydown", key);
@@ -70,20 +72,22 @@ export function Shortcuts() {
   </>;
 }
 
-type Command = { label: string; key?: string; /** What it is, beside its name. */ note?: string; /** Tells two of the same name apart. */ id?: string; run: () => void };
+type Command = { label: string; key?: string; /** What it is, beside its name. */ note?: string; /** Tells two of the same name apart. */ id?: string; /** More words that find it. */ also?: string; run: () => void };
 type Here = { title: string; items: Command[]; names: ReturnType<typeof namesOf> };
+/** The other orders of the list on this page, as its tabs have them. */
+const ordersHere = (): Command[] => [...(document.querySelector('nav[aria-label="Sort papers"]')?.querySelectorAll<HTMLAnchorElement>("a:not([aria-current])") ?? [])].map((a) => ({ label: a.textContent!, also: "sort order", id: a.href, run: () => a.click() }));
 
 /** Ctrl K, or the keys on a Mac: what can be done here, the pages of the site, and what a search would suggest. */
 export function Palette({ pages }: { pages: { href: string; label: string }[] }) {
   const box = useRef<HTMLDialogElement>(null), id = useId(), go = useGo(), ctrl = useCtrl();
-  const [q, setQ] = useState(""), [at, setAt] = useState(0), [open, setOpen] = useState(false), [here, setHere] = useState<Here | null>(null);
+  const [q, setQ] = useState(""), [at, setAt] = useState(0), [open, setOpen] = useState(false), [here, setHere] = useState<Here | null>(null), [orders, setOrders] = useState<Command[]>([]);
   useEffect(() => {
     const show = () => {
       if (box.current?.open) return box.current.close();
       if (document.querySelector("dialog[open]")) return;
       const paper = paperHere(), title = paper?.querySelector("h1, h2")?.textContent;
-      setHere(paper ? { title: title ? `Paper: ${title}` : "This paper", items: [...ON_PAPER.flatMap(([key, find, label]) => { const el = paper.querySelector<HTMLElement>(find); return el ? [{ key, label: key === "s" && el.ariaPressed === "true" ? "Take back the star" : label, run: () => el.click() }] : []; }), ...COPIES.map((c) => ({ key: c[0], label: c[1], run: () => { copyOf(c, paper); } }))], names: namesOf(paper) } : null);
-      setQ(""); setAt(0); setOpen(true); box.current?.showModal();
+      setHere(paper ? { title: title ? `Paper: ${title}` : "This paper", items: [...ON_PAPER.flatMap(([key, find, label]) => { const el = paper.querySelector<HTMLElement>(find); return el ? [{ key, label: key === "s" && el.ariaPressed === "true" ? "Take back the star" : label, run: () => press(find, paper) }] : []; }), ...COPIES.map((c) => ({ key: c[0], label: c[1], run: () => { copyOf(c, paper); } }))], names: namesOf(paper) } : null);
+      setOrders(ordersHere()); setQ(""); setAt(0); setOpen(true); box.current?.showModal();
     };
     const key = (e: KeyboardEvent) => { if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) { e.preventDefault(); show(); } };
     document.addEventListener("keydown", key); addEventListener("palette:open", show);
@@ -91,12 +95,14 @@ export function Palette({ pages }: { pages: { href: string; label: string }[] })
   }, []);
   useEffect(() => { if (open) document.getElementById(`${id}-${at}`)?.scrollIntoView({ block: "nearest" }); }, [open, at, id]);
   const words = q.trim(), suggested = useSuggestions(open ? words : ""), mark = terms(words);
-  const commands: { title: string; items: Command[] }[] = [
+  const every: { title: string; items: Command[] }[] = [
     ...(here?.items.length ? [{ title: here.title, items: here.items }] : []),
     ...(here?.names.length ? [{ title: "Its authors, institutions and topics", items: here.names.filter((n) => words || n.first).map((n) => ({ label: n.label, note: n.kind, id: n.href, run: () => go(n.href) })) }] : []),
+    { title: "Sort this list", items: orders },
     { title: "Go to", items: pages.map((p) => ({ label: p.label, run: () => go(p.href) })) },
     { title: "This site", items: [{ label: "Switch between light and dark", run: switchTheme }, { label: "Keyboard shortcuts", key: "?", run: () => document.querySelector<HTMLElement>("[data-keys]")?.click() }] },
-  ].map((g) => ({ ...g, items: words ? g.items.filter((c) => begins(spaced(c.label), words)) : g.items })).filter((g) => g.items.length);
+  ];
+  const commands = every.map((g) => ({ ...g, items: words ? g.items.filter((c) => begins(spaced(`${c.label} ${c.also ?? ""}`), words)) : g.items })).filter((g) => g.items.length);
   // The search comes before what it would suggest, so the place of a chosen line does not move when the suggestions arrive.
   const groups: { title: string; items: { key: string; run: () => void; show: React.ReactNode }[] }[] = [
     ...commands.map((g) => ({ title: g.title, items: g.items.map((c) => ({ key: c.id ?? c.label, run: c.run, show: <><span className="min-w-0 truncate">{c.label}</span>{c.note && <span className="shrink-0 text-muted">{c.note}</span>}{c.key && <Kbd>{c.key}</Kbd>}</> })) })),

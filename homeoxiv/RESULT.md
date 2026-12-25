@@ -15,7 +15,7 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 - Cite and share from cards and papers, reference files for one paper, the papers of a list or the whole library, the summary as text with its reference, and RSS for the front page, topics, authors and institutions
 - Command box on Ctrl K or ⌘K, with the actions of the paper on screen and its authors, institutions and topics
 - Author and institution pages with years, citations, kinds of study and a strip of papers per year
-- Search over papers, people, institutions and topics, with suggestions while typing, recent searches, exact words, OR, and “linde 1997” for a paper by its author and year. A question that fewer than ten papers match in full also shows the closest ones, under a heading of their own. Pages for each author, institution and topic, and lists of all people and institutions
+- Search over papers, people, institutions and topics, in the funding, the conflicts and the summary as well, with suggestions while typing, recent searches, exact words, OR, and “linde 1997” for a paper by its author and year. A question that fewer than ten papers match in full also shows the closest ones, under a heading of their own. Pages for each author, institution and topic, and lists of all people and institutions
 - Accounts by email, stars, follows, threaded comments on a chosen passage, drafts that survive sign-in, notifications, reports, daily limits and moderation
 - Reported comments stay in the queue as they were written, and a moderator can suspend an account, which then holds for its email address
 - A line by the summary, and a mark on the card, when a maker of homeopathic medicines paid for the work, gave the medicine, employs an author, or is named in what an author declares (78 papers)
@@ -24,7 +24,7 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 - “Not medical advice” and the clinic's name on every page that shows research
 - A randomised trial that was open label, single-blind or without a placebo says so beside its result, and a treatment study without a comparison group is called “Uncontrolled study”
 - Points that the second AI model still questions are shown in the summary, which then does not count as checked
-- On a phone, the first paper starts about 200px from the top, the filters are in a sheet with a “Show 147 papers” button, and the PDF has the screen to itself while one scrolls down
+- On a phone, the first paper starts about 250px from the top, below a row of conditions, the filters are in a sheet with a “Show 147 papers” button, and the PDF has the screen to itself while one scrolls down
 - Dark mode, phone layout, keyboard shortcuts, share images, sitemap
 - `ingest` and `summarize` scripts that build the catalogue ahead of time, so no page view calls a model
 
@@ -34,11 +34,15 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 
 | What | How |
 |---|---|
-| Rules, catalogue, community, sign-in | 604 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
+| Rules, catalogue, community, sign-in | 625 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
 | Sign-up, code, reset, star, comment, reply, report, hide, delete my data | 40 steps driven through Chromium against that stand-in, plus 34 for private highlights and notes, 11 for drafts and PDF marks, 27 for names, the phone header, the section bar and the citation sheet, 29 for the PDF page and 35 for its contents, views and panel, 44 for the safety rules, 32 for citing, sharing, filters, figures, commands and keys, and 27 for the institution field, year bars, copying, list files and links to comments |
 | Names, reports, suspension, order of comments | 21 more steps driven through Chromium with a writer, a reader and a moderator. Then 28 for a comment sent twice or after a lost answer, a very long comment, the first-day limit, a reader named like an author, a suspension that outlasts “Delete my data”, and 300 made-up addresses, which leave nothing in the cache |
 | Search and phone | 44 steps driven through Chromium at 1440px and 390px: author and year, the closest list, kept filters, recent searches, the filter sheet, the sign-in bubble, the PDF bars, double tap, full screen and affiliations. The same author and year searches run as tests on the real catalogue, in memory and in Postgres. The height that a finger can hit was measured for the links on seven pages |
 | PDF panel, commands, citations, library, headers | 62 steps driven through Chromium at 1440px and 390px, signed in and signed out: every tab beside the PDF, each new key, the sheets in full screen, the last citation form remembered, search and order in the library, an unfollow taken back, one notification read, the dark wait for a PDF, and no motion for a reader who asked for none |
+| Search in the funding, conflicts and summaries | 63 searches on the real catalogue in a local Postgres, before and after. Median 6.9 and 6.6 ms, slowest twentieth 21.5 and 21.3 ms. The index grew from 2,400 to 2,616 kB. 49 of the 63 first results stayed, and 418 of 457 among the first ten. “Carstens” went from no paper to 5, “Weleda” from none to 8 |
+| Way past the filters | With the Tab key, the first paper came after 58 stops on the front page, 42 of them filters. With “Skip to papers” it is 14, and 25 or 26 on author and institution pages |
+| PDF page with the contents open | At 1440px the page of the PDF was 576px wide and is now 736px, and 960px without the contents. The program that draws the PDF is fetched once |
+| Cards from before a load | The new code ran on a database filled by the old code: 26 pages and files opened without an error, and three filtered lists had the same papers in number. Until the load, cards look as they did: the new “Remedy company” marks, the second caveat, the corrected “No comparison group”, the pictures without flow charts, and search in the funding, conflicts and summaries are missing |
 | Sizes of letters | Eight in use where there were sixteen. A test keeps others out |
 | The PDF on a phone | Two style rules made the browser look at the whole page again for each word of the PDF, 11 seconds of work in all. It is 0.6 now, and a test keeps such rules out. The Tab key in the bars at the top scrolled the page by 430px at a time, on every page. It no longer moves |
 | A database that drops connections | A small go-between dropped them on purpose. A lost read or a failed connection is tried once more, a write never is. With the database away, every page keeps its header and offers “Try again” |
@@ -68,7 +72,7 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 | Papers that leave | A paper that leaves the list is hidden everywhere and comes back with its stars and comments. A load that would hide many papers stops |
 | Database down | Every kind of page answers with a server error, so search engines do not index the message |
 | Same name, one journal | Two papers in one journal by the same name are joined only when they name no institution and no other author. That rule now joins 29 papers of 10 people, all read by hand, where it joined 55 before, some of them wrongly |
-| Layout | 4 cards at 1440x900, a full card on the first phone screen, no sideways scroll at 320px on 18 pages. On 60 papers on a phone, the first words of the summary, or of the abstract, stand 635px from the top at the median |
+| Layout | 4 cards at 1440x900, a full card on the first phone screen, no sideways scroll at 320px on 18 pages. On 60 papers on a phone, the first words of the summary, or of the abstract, stand 658px from the top at the median |
 | Drawings | Worked out for all 1,427 papers without a figure. None is empty. 503 show a number of people or studies, 133 say that the work was done in animals, plants or cells, and 59 show the compared groups |
 | Name search | Without an index it takes under 1 ms for 4,295 authors and 1,101 institutions on a local Postgres, so none was added |
 | No settings | A clean clone builds and runs read-only |

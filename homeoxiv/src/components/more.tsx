@@ -12,8 +12,15 @@ export function FirstOf({ first, more, about, low, children }: { first: React.Re
   const [open, setOpen] = useState(false), room = low ? "relative pt-0.5 pb-5.5 -mb-5.5" : "pt-5 pb-0.5 -mt-5";
   return <div className={low ? "text-sm text-soft" : ""}>
     <p className="flex items-baseline gap-2"><span className={`min-w-0 truncate ${room}`}>{open ? <strong className="font-semibold">{about[0].toUpperCase() + about.slice(1)}</strong> : first}</span>{more > 0 && <button type="button" className={`link relative shrink-0 pr-3 ${room}`} aria-expanded={open} aria-label={open ? undefined : `${more} more ${about}`} onClick={() => setOpen(!open)}>{open ? "Show fewer" : `+${more}`}</button>}</p>
-    <div hidden={!open} className="leading-11">{children}</div>
+    <div hidden={!open}>{children}</div>
   </div>;
+}
+
+/** On a phone one line that says the most of it, and a button for the rest. A wider screen has room for all of it, without the line. */
+export function Fold({ line, label, children }: { line: React.ReactNode; label: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return <><p className="mt-1 text-sm text-muted sm:hidden">{line} <button type="button" className="link finger" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Show less" : label}</button></p>
+    <div className={`mt-1 space-y-1 text-sm text-muted ${open ? "" : "max-sm:hidden"}`}>{children}</div></>;
 }
 
 /** Three lines on a phone, with a button for the rest. A wide screen has room for all of it. */
@@ -40,5 +47,9 @@ export function Rail({ children, className = "", inner, ...rest }: { inner?: Rea
     size.observe(el); el.addEventListener("scroll", read, { passive: true });
     return () => { size.disconnect(); el.removeEventListener("scroll", read); };
   }, [inner]);
-  return <div {...rest} ref={ref} className={`rail flex overflow-x-auto ${className}`}>{children}</div>;
+  // Words for a screen reader are taken out of the row, and only a row that they are placed in keeps them from making the page wider.
+  return <div {...rest} ref={ref} className={`rail relative flex overflow-x-auto ${className}`}>{children}</div>;
 }
+
+/** Beside a list stand some forty filters, which come before it in the page because a phone has them above it. With the keyboard this goes past them. */
+export const ToPapers = () => <a href="#papers" className="btn btn-main fixed top-2 left-2 z-50 -translate-y-20 focus:translate-y-0 max-lg:hidden">Skip to papers</a>;

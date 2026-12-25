@@ -157,8 +157,8 @@ function Contents({ items, page, go, close }: { items: Heading[]; page: number; 
   // It opens at the part that is being read.
   useEffect(() => { const el = box.current!, at = items.findLastIndex((h) => h.page <= page), b = el.querySelectorAll<HTMLElement>("li button")[Math.max(0, at)]; if (b) { el.scrollTop = b.offsetTop - el.clientHeight / 3; b.focus({ preventScroll: true }); } // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  return <nav ref={box} id="pdf-contents" aria-label="Contents of this PDF" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } }} className="overflow-y-auto text-sm max-xl:fixed max-xl:bottom-0 max-xl:left-0 max-xl:z-30 max-xl:max-h-[60dvh] max-xl:w-full max-xl:rounded-t-2xl max-xl:border max-xl:border-rule max-xl:bg-card max-xl:px-3 max-xl:pb-4 max-xl:shadow-lg sm:max-xl:w-96 xl:sticky xl:top-[calc(var(--head)+3.5rem)] xl:max-h-[calc(100dvh-var(--head)-4.5rem)]">
-    <div className="sticky top-0 flex items-center justify-between bg-card py-1 xl:bg-paper"><p className="text-sm font-bold">Contents</p><button type="button" className="quiet -mr-1 px-1.5" aria-label="Close the contents" onClick={close}><X size={16} aria-hidden /></button></div>
+  return <nav ref={box} id="pdf-contents" aria-label="Contents of this PDF" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } }} className="overflow-y-auto text-sm max-[90rem]:fixed max-[90rem]:bottom-0 max-[90rem]:left-0 max-[90rem]:z-30 max-[90rem]:max-h-[60dvh] max-[90rem]:w-full max-[90rem]:rounded-t-2xl max-[90rem]:border max-[90rem]:border-rule max-[90rem]:bg-card max-[90rem]:px-3 max-[90rem]:pb-4 max-[90rem]:shadow-lg sm:max-[90rem]:w-96 min-[90rem]:sticky min-[90rem]:top-[calc(var(--head)+3.5rem)] min-[90rem]:max-h-[calc(100dvh-var(--head)-4.5rem)]">
+    <div className="sticky top-0 flex items-center justify-between bg-card py-1 min-[90rem]:bg-paper"><p className="text-sm font-bold">Contents</p><button type="button" className="quiet -mr-1 px-1.5" aria-label="Close the contents" onClick={close}><X size={16} aria-hidden /></button></div>
     <ol>{items.map((h, i) => <li key={i}><button type="button" onClick={() => go(h)} style={{ paddingLeft: `${0.375 + Math.min(h.depth, 3) * 0.75}rem` }} className={`flex w-full items-baseline justify-between gap-2 rounded-md py-1 pr-1.5 text-left leading-snug hover:bg-sunk hover:text-ink pointer-coarse:min-h-11 pointer-coarse:items-center ${h.depth ? "text-soft" : "font-semibold"}`}><span className="min-w-0 break-words">{h.title}</span><span className="shrink-0 text-xs font-normal text-muted tabular-nums"><span className="sr-only">page </span>{h.page}</span></button></li>)}</ol>
   </nav>;
 }
@@ -208,6 +208,10 @@ type Goal = { page: number | null; quote: string | null; nth?: number; hit?: num
 const ZOOM = { min: 0.6, max: 2.6, step: 0.2 };
 /** Which spot of the PDF to keep in place: the middle of the screen, or where a finger tapped. */
 type Place = { page: number; /** From 0 to 1 down the page. None is its top. */ part: number | null; /** Where on the screen it was. The middle, unless given. */ y?: number; /** The same across. */ x?: { part: number; at: number } };
+/** The most pixels a page is wide before the reader makes it larger. Beyond that its lines are long, and less than half of it is on the screen. Without the column beside it, it may be wider. */
+const WIDEST = { beside: 960, alone: 1232 };
+/** Where the contents stand beside the pages, which have at least 700 pixels then. Elsewhere they open over them. */
+const CONTENTS_BESIDE = "(width >= 90rem)";
 /** What stands above a page: the bar, and the space around it. */
 const BAR = 64;
 /** The height of the header of the site, in pixels. */
@@ -357,7 +361,7 @@ export function PdfReader({ paperId, src, file, name, start, marks = NONE, notes
     return () => o.disconnect();
   }, [doc, width, setPage]);
 
-  const fit = size && width ? width / size.w : 1, whole = size && tall > 0 ? Math.min(1, tall / (size.h * fit)) : 1, zoom = zoomed === "page" ? whole : zoomed;
+  const fit = size && width ? Math.min(width, folded ? WIDEST.alone : WIDEST.beside) / size.w : 1, whole = size && tall > 0 ? Math.min(1, tall / (size.h * fit)) : 1, zoom = zoomed === "page" ? whole : zoomed;
   const resize = useCallback((to: (z: number) => number) => { keep(); setZoom(Math.round(Math.min(ZOOM.max, Math.max(ZOOM.min, to(zoom))) * 10) / 10); }, [keep, zoom]);
   /** One whole page on the screen, from its top. */
   const fitPage = () => { spot.current = { page: here.current, part: null }; setZoom("page"); };
@@ -382,7 +386,7 @@ export function PdfReader({ paperId, src, file, name, start, marks = NONE, notes
   const find = () => { setFinding(true); requestAnimationFrame(() => document.querySelector<HTMLInputElement>("#pdf-find")?.select()); };
   const closeContents = () => { setContents(false); requestAnimationFrame(() => document.querySelector<HTMLElement>("#pdf-outline")?.focus({ preventScroll: true })); };
   const toHeading = async (h: Heading) => {
-    if (!matchMedia("(width >= 80rem)").matches) closeContents();
+    if (!matchMedia(CONTENTS_BESIDE).matches) closeContents();
     const view = h.top === null ? null : await doc!.getPage(h.page).then((p) => p.getViewport({ scale: 1 }), () => null), y = view ? view.convertToViewportPoint(0, h.top!)[1] / view.height : 0;
     goto({ page: h.page, quote: null, part: y > 0.02 && y < 1 ? y : undefined });
   };
@@ -414,8 +418,8 @@ export function PdfReader({ paperId, src, file, name, start, marks = NONE, notes
           </div> : <span role="status">{failed ? "" : "Loading the PDF"}</span>}
           <div className="flex items-center">
             <button id="pdf-search" type="button" className="quiet px-1.5" aria-label="Search in this PDF" aria-expanded={finding} disabled={!doc} onClick={() => (finding ? closeFind() : find())}><Search size={16} aria-hidden /></button>
-            {/* On a phone there is room for four: the width of the page is what one zooms out to there, and the file is under Details. */}
-            <button type="button" className="quiet px-1.5 max-sm:hidden" aria-label="Zoom out" disabled={zoom <= ZOOM.min} onClick={() => resize((z) => z - ZOOM.step)}><Minus size={16} aria-hidden /></button><span className="w-11 text-center tabular-nums max-sm:hidden">{Math.round(zoom * 100)}%</span><button type="button" className="quiet px-1.5" aria-label="Zoom in" disabled={zoom >= ZOOM.max} onClick={() => resize((z) => z + ZOOM.step)}><Plus size={16} aria-hidden /></button>
+            {/* On a phone there is room for five, and the file is under Details. */}
+            <button type="button" className="quiet px-1.5" aria-label="Zoom out" disabled={zoom <= ZOOM.min} onClick={() => resize((z) => z - ZOOM.step)}><Minus size={16} aria-hidden /></button><span className="w-11 text-center tabular-nums max-sm:hidden">{Math.round(zoom * 100)}%</span><button type="button" className="quiet px-1.5" aria-label="Zoom in" disabled={zoom >= ZOOM.max} onClick={() => resize((z) => z + ZOOM.step)}><Plus size={16} aria-hidden /></button>
             <button type="button" className="quiet px-1.5" aria-label="Fit to the width" title="Fit to the width" disabled={zoomed === 1} onClick={() => resize(() => 1)}><MoveHorizontal size={16} aria-hidden /></button>
             <button type="button" className="quiet px-1.5 max-sm:hidden" aria-label="Fit a whole page" title="Fit a whole page" disabled={zoomed === "page"} onClick={fitPage}><MoveVertical size={16} aria-hidden /></button>
             <button type="button" className="quiet px-1.5 max-sm:-mr-2" aria-label={full ? "Leave full screen" : "Full screen"} title={full ? "Leave full screen" : "Full screen"} onClick={() => (full ? leave(place()) : enter())}>{full ? <Minimize size={16} aria-hidden /> : <Maximize size={16} aria-hidden />}</button>
@@ -425,12 +429,12 @@ export function PdfReader({ paperId, src, file, name, start, marks = NONE, notes
         </div>
         {finding && doc && <Finder doc={doc} page={page} show={show} close={closeFind} />}
       </div>
-      <div className={contents ? "xl:grid xl:grid-cols-[13rem_minmax(0,1fr)] xl:items-start xl:gap-x-4" : ""}>
+      <div className={contents ? "min-[90rem]:grid min-[90rem]:grid-cols-[13rem_minmax(0,1fr)] min-[90rem]:items-start min-[90rem]:gap-x-4" : ""}>
       {contents && <Contents items={outline} page={page} go={(h) => void toHeading(h)} close={closeContents} />}
       <div ref={wrap} data-anchor="pdf" className="touch-manipulation overflow-x-auto" onPointerUp={tap}>
         {failed && <div role="alert" className="py-16 text-center"><p>The PDF did not load.</p><p className="mt-3 flex flex-wrap justify-center gap-2"><button type="button" className="btn" onClick={() => retry(first)}>Try again</button><a className="btn" href={file}>Open the file</a></p></div>}
         {/* The shape of a page stands in until the first one is there. */}
-        {!failed && !shown && <div aria-hidden className="pdf-wait mb-4 aspect-[210/297] w-full bg-white shadow-sm shadow-ink/20" />}
+        {!failed && !shown && <div aria-hidden className="pdf-wait mx-auto mb-4 aspect-[210/297] w-full max-w-240 bg-white shadow-sm shadow-ink/20" />}
         {shown && Array.from({ length: doc.numPages }, (_, i) => <Page key={i} doc={doc} n={i + 1} scale={fit * zoom} size={size} first={i + 1 === Math.min(first, doc.numPages)} eager={eager} stalled={stalled} file={file} retry={retry} marks={byPage.get(i + 1) ?? NONE} notes={notesByPage.get(i + 1) ?? NO_NOTES} words={search.words} now={search.at?.page === i + 1 ? search.at.nth : null} onReady={onReady} />)}
       </div>
       </div>

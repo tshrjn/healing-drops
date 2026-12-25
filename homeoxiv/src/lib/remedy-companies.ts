@@ -66,6 +66,8 @@ const TIES: [word: string | ((said: string) => string), leads: string, to: strin
 /** It is the author who has it: not a university that they work at, nor the study. Family of a founder is not a founder. */
 const OTHERS = /\b(?:which|that|whose|who) (?:has|have|had|is|are|was|were)\b|\b(?:universit\w+|institut\w+|department|hospital|foundation|cent(?:re|er)|college|clinic|study|trial|project|sponsor|journal|editors?|reviewers?)\b[^,;]*\b(?:has|have|had|received|is|are|was|were)\b|\bfamil\w+[^.;()]{0,60}$|\b(?:if|any|would|should)\b/i;
 const OUTSIDE = /\boutside (?:of )?(?:the|this) (?:\w+ )?(?:work|study)\b|\b(?:unrelated|not related) to this (?:article|paper|work|study)\b|\b(?:for|on) another project\b/i;
+/** After the name of a company, or after "the company". A full stop in between is that of "Co." or "Inc.", since this is asked of one sentence. */
+const UNPAID = String.raw`[^;]{0,25}\b(?:did|has|have) not (?:(?:provided?|given?|contributed?|offer(?:ed)?) (?:any )?(?:financial support|funding|financing)|fund(?:ed)?|financed?|sponsor(?:ed)?)\b[^.;]{0,30}\b(?:paper|manuscript|article|publication|work|study|trial|research)\b`;
 /** The words of the ties that one statement declares with a company. None when it says "no" of them, before the name or right after it. */
 function tiesIn(m: Maker, statement: string): string[] {
   if (!m.named.test(statement)) return [];
@@ -108,14 +110,18 @@ export function remedyMakers(p: Pick<Paper, "funding" | "conflicts" | "instituti
   /** In a statement on funding the name is enough, unless it says what else the company did, or that it did not pay. */
   const funds = (m: Maker, s: string) => { const at = s.match(m.named); return !!at && !BOUGHT.test(s) && !gave(m, s) && !employs(m, s) && !NOBODY.test(s.slice(0, at.index)) && !new RegExp(`^[^,;.]*${NO}`, "i").test(s.slice(at.index! + at[0].length)); };
   const paid = MAKERS.filter((m) => paying.some((s) => funds(m, s)) || said.some((s) => PAID.test(s) && /\b(?:study|trial|studie|work|research|position|post)\b/i.test(s) && !NOBODY.test(s) && m.named.test(s)));
-  const ties = new Map<string, Maker[]>();
+  const ties = new Map<string, [Maker[], string]>();
+  /** The record says itself that the company did not pay: by its name, or as "the company" right after the statement that names it. */
+  const unpaid = (m: Maker) => !paid.includes(m) && both.some((s, i) => new RegExp(`(?:${m.named.source})${UNPAID}`, m.named.flags).test(s) || (i > 0 && m.named.test(both[i - 1]) && new RegExp(`^\\W*(?:the|this) company${UNPAID}`, "i").test(s)));
   for (const m of MAKERS) {
     const found = said.map((s) => ({ words: tiesIn(m, s), outside: OUTSIDE.test(s) })).filter((x) => x.words.length), words = [...new Set(found.flatMap((x) => x.words))];
-    if (words.length) { const key = `${words.join(", ")}${found.every((x) => x.outside) ? "; declared as outside this work" : ""}`; ties.set(key, [...(ties.get(key) ?? []), m]); }
+    if (!words.length) continue;
+    const tie = `${words.join(", ")}${found.every((x) => x.outside) ? "; declared as outside this work" : ""}${unpaid(m) ? "; the record says that it did not fund this paper" : ""}`, key = unpaid(m) ? m.name : tie;
+    ties.set(key, [[...(ties.get(key)?.[0] ?? []), m], tie]);
   }
-  const tied = [...ties.values()].flat(), address = MAKERS.filter((m) => m.id && where.has(m.id) && !staff.includes(m));
+  const tied = [...ties.values()].flatMap(([m]) => m), address = MAKERS.filter((m) => m.id && where.has(m.id) && !staff.includes(m));
   const roles = ([[paid, "is named as a funder", "are named as funders"], [giver, "is named as the giver of the medicine", "are named as givers of the medicine"], [staff, "is named as the employer of an author", "are named as employers of authors"],
-    ...[...ties].map(([words, m]) => [m, `is named in what an author declares (${words})`, `are named in what an author declares (${words})`] as const),
+    ...[...ties.values()].map(([m, words]) => [m, `is named in what an author declares (${words})`, `are named in what an author declares (${words})`] as const),
     [address, "is the address that an author gave", "are the addresses that authors gave"]] as [Maker[], string, string][]).filter(([m]) => m.length);
   if (!roles.length) return null;
   const all = MAKERS.filter((m) => tied.includes(m) || roles.some(([some]) => some.includes(m))), making = all.filter((m) => !m.is), kinds = [...new Set(making.map((m) => m.kind ?? "homeopathic"))].join(" or ");

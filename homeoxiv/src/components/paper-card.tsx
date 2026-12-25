@@ -30,15 +30,18 @@ export const AloneChip = () => <span className="chip text-warn">No comparison gr
 /** What a reader should know about a randomised trial before its result: all that applies, and the same for every result. */
 export const CaveatChips = ({ caveats }: { caveats: Caveat[] }) => <>{caveats.map((c) => <span key={c} className="chip" title={`${CAVEATS[c].note}. Read from the paper by AI`}>{CAVEATS[c].label}</span>)}</>;
 
+/** Where a search found a paper, when that is not its abstract. */
+const FOUND = { funding: "funding", conflicts: "conflicts of interest", summary: "AI summary" };
+
 /** Who has a stake in the medicine, before anybody opens the paper. The same whatever it found. Its page says which company, and how. */
-export const MakerChip = ({ company }: { company?: boolean }) => (company ? <span className="chip" title="The record names a company that makes or sells homeopathic or anthroposophic medicines: as a funder, as the source of the medicine, as an author's address, or in what an author declares. The paper's page says which">Remedy company</span> : null);
+export const MakerChip = ({ company }: { company?: boolean }) => (company ? <span className="chip" title="The record names a company that makes homeopathic or anthroposophic medicines, or a pharmacy, shop or clinic that sells them: as a funder, as the source of the medicine, as an author's address, or in what an author declares. The paper's page says which">Remedy company</span> : null);
 
 /** In one plain colour whatever the result, and always beside the study type, so that it never looks like a verdict of ours. */
 export const ResultChip = ({ result }: { result: Outcome | null | undefined }) => (result && result !== "unclear" ? <span className="chip" title="What the authors reported for their main outcome, read from the paper by AI. It does not say whether the treatment works">{OUTCOMES[result].label}</span> : null);
 
 /** `terms` are the words of a search, which are marked where they appear. */
-export function PaperCard({ paper: p, activity = NO_ACTIVITY, signedIn, terms }: { paper: Card; activity?: Activity; signedIn: boolean; terms?: Term[] }) {
-  const more = p.authorCount - p.authors.length, text = p.blurb, href = paperHref(p.id), place = p.places[0], topics = (p.topics ?? []).flatMap((t) => TOPIC_BY_ID.get(t) ?? []), most = p.figure ? 1 : 2;
+export function PaperCard({ paper: p, activity = NO_ACTIVITY, signedIn, terms, at }: { paper: Card; activity?: Activity; signedIn: boolean; terms?: Term[]; /** In a list of the papers of one institution, that one is named and not the first address of the paper. */ at?: { id: string; name: string } | null }) {
+  const more = p.authorCount - p.authors.length, text = p.blurb, href = paperHref(p.id), place = at ?? p.places[0], topics = (p.topics ?? []).flatMap((t) => TOPIC_BY_ID.get(t) ?? []), most = p.figure ? 1 : 2;
   // The facts of the study stand on its drawing. Where a figure of the paper takes that place, they stand beside the study type.
   return (
     <article data-paper={p.id} className="border-b border-rule py-3 sm:grid sm:grid-cols-[minmax(0,1fr)_9.5rem] sm:gap-x-6 sm:py-2.5">
@@ -56,21 +59,21 @@ export function PaperCard({ paper: p, activity = NO_ACTIVITY, signedIn, terms }:
         {/* A summary is shown whole at every width, because its last words are usually the result or a limit. */}
         {text && <p className={`mt-1 max-w-[58rem] text-soft ${text.label === "AI summary" ? "font-read text-base leading-[1.4]" : "line-clamp-3 text-sm sm:line-clamp-2"}`}>{text.label && <span className="mr-2 font-sans text-note font-semibold text-ink">{text.label}</span>}<Marked text={text.text} terms={terms} /></p>}
         {p.sample && <p className="mt-1 text-sm text-muted"><span className="font-semibold">Sample:</span> {p.sample}</p>}
-        {p.match && <p className="mt-1 line-clamp-2 text-sm text-muted"><span className="font-semibold">Found in the abstract:</span> <Marked text={p.match} terms={terms} /></p>}
+        {p.match && <p className="mt-1 line-clamp-2 text-sm text-muted"><span className="font-semibold">Found in the {p.matchIn ? FOUND[p.matchIn] : "abstract"}:</span> <Marked text={p.match} terms={terms} /></p>}
         <div className="mt-1.5 sm:mt-0.5 sm:-mb-1 sm:flex sm:items-center sm:gap-4">
-        {/* On a phone the authors have a line of their own, so a long institution never takes their room. Each line takes its room for a finger from the side away from the other. */}
+        {/* On a phone the authors have a line of their own, so a long institution never takes their room. The institution takes its room for a finger from above, the authors from both sides, and the buttons below them from beneath their icons. */}
         <p className="-my-1 py-1 max-sm:relative max-sm:z-[2] text-note text-muted max-sm:text-sm sm:min-w-0 sm:flex-1 sm:truncate">
-          {place && <span className="max-sm:block max-sm:truncate max-sm:-mt-6 max-sm:pt-6"><Link href={institutionHref(place.id)} className="name py-1 font-semibold text-soft max-sm:pt-6"><Marked text={place.name} terms={terms} /></Link>{p.placeCount > 1 && ` +${num(p.placeCount - 1)}`}{p.authors.length > 0 && <span aria-hidden className="mx-1.5 text-rule-strong max-sm:hidden">/</span>}</span>}
-          {p.authors.length > 0 && <span className="max-sm:block max-sm:truncate max-sm:-mb-6 max-sm:pb-6">{p.authors.map((a, i) => <span key={a.id}>{i > 0 && ", "}<Link href={authorHref(a.id)} className="name py-1 max-sm:pb-6"><Marked text={a.name} terms={terms} /></Link></span>)}{more > 0 && ` +${num(more)}`}</span>}
+          {place && <span className="max-sm:block max-sm:truncate max-sm:-mt-7 max-sm:pt-7"><Link href={institutionHref(place.id)} className="name py-1 font-semibold text-soft max-sm:pt-7"><Marked text={place.name} terms={terms} /></Link>{p.placeCount > 1 && ` +${num(p.placeCount - 1)}`}{p.authors.length > 0 && <span aria-hidden className="mx-1.5 text-rule-strong max-sm:hidden">/</span>}</span>}
+          {p.authors.length > 0 && <span className="max-sm:block max-sm:truncate max-sm:-mt-1 max-sm:-mb-3.5 max-sm:pt-3 max-sm:pb-3.5">{p.authors.map((a, i) => <span key={a.id}>{i > 0 && ", "}<Link href={authorHref(a.id)} className="name py-1 max-sm:pt-3 max-sm:pb-3.5"><Marked text={a.name} terms={terms} /></Link></span>)}{more > 0 && ` +${num(more)}`}</span>}
         </p>
         {/* Above the authors while it says something of its own, such as how to sign in. */}
-        <div className="relative z-[1] -mb-1.5 -ml-2 flex has-[[role=alert]]:z-[3] max-sm:mt-6 shrink-0 items-center gap-x-0.5 text-note text-muted sm:mb-0">
+        <div className="card-icons relative z-[1] -ml-2 flex shrink-0 items-center gap-x-0.5 text-note text-muted has-[[role=alert]]:z-[3]">
           {(!underRetraction(p) || activity.starred) && <StarButton id={p.id} count={activity.stars} initial={activity.starred} signedIn={signedIn} />}
           <Link href={`${href}#discussion`} data-discuss className="quiet" title={activity.comments ? "Read the discussion" : "Comment"} aria-label={activity.comments ? `Discussion, ${plural(activity.comments, "comment")}` : "Comment"}><MessageSquare size={15} aria-hidden />{activity.comments > 0 && <span className="tabular-nums">{num(activity.comments)}</span>}</Link>
           <CiteMenu small id={p.id} retracted={p.isRetracted} trial={!!p.retractedTrial} />
           <CopyLink path={href} />
           {p.hasPdf && <Link href={`${href}/pdf`} data-pdf className="quiet shrink-0" title="Read the PDF here"><FileText size={15} aria-hidden />PDF</Link>}
-          {topics[0] && <Link href={`/topic/${topics[0].id}`} className="name ml-auto min-w-0 truncate pl-3 font-medium max-[22.5rem]:hidden sm:hidden pointer-coarse:leading-11">{topics[0].name}</Link>}
+          {topics[0] && <Link href={`/topic/${topics[0].id}`} className="name ml-auto min-w-0 truncate pb-7 pl-3 leading-4 font-medium max-[22.5rem]:hidden sm:hidden">{topics[0].name}</Link>}
         </div>
         </div>
       </div>
@@ -85,6 +88,6 @@ export function PaperLine({ paper: p }: { paper: Card }) {
     <Link href={paperHref(p.id)} className={`block font-display leading-snug font-medium hover:text-green pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center ${p.isRetracted ? "line-through decoration-warn decoration-1" : ""}`}>{p.title}</Link>
     <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-note text-muted"><span>{studyLabel(p.studyType, p.alone)}, {p.publishedAt.slice(0, 4)}</span>{p.alone && <AloneChip />}<CaveatChips caveats={caveatsIn(p)} /><ResultChip result={p.result} /><SampleChip n={p.participants} analysed={p.analysed} /><MakerChip company={p.company} /><Notices paper={p} /></p>
     {p.blurb && <p className={`mt-1 text-soft ${p.blurb.label === "AI summary" ? "font-read text-base leading-[1.4]" : "line-clamp-2 text-sm"}`}>{p.blurb.label && <span className="mr-2 font-sans text-note font-semibold text-ink">{p.blurb.label}</span>}{p.blurb.text}</p>}
-    {(who || place) && <p className="mt-1 flex text-note text-muted pointer-coarse:leading-11">{who && <span className={place ? "shrink-0" : ""}><Link href={authorHref(who.id)} className="name pointer-coarse:py-3.5">{who.name}</Link>{p.authorCount > 1 && ` +${num(p.authorCount - 1)}`}{place && <span aria-hidden className="mx-1.5 text-rule-strong">/</span>}</span>}{place && <Link href={institutionHref(place.id)} className="name truncate pointer-coarse:py-3.5">{place.name}</Link>}</p>}
+    {(who || place) && <p className="mt-1 flex text-note text-muted pointer-coarse:leading-11">{who && <span className={place ? "shrink-0" : ""}><Link href={authorHref(who.id)} className="name pointer-coarse:py-3.5">{who.name}</Link>{p.authorCount > 1 && ` +${num(p.authorCount - 1)}`}{place && <span aria-hidden className="mx-1.5 text-rule-strong">/</span>}</span>}{place && <span className="min-w-0 truncate"><Link href={institutionHref(place.id)} className="name pointer-coarse:py-3.5">{place.name}</Link></span>}</p>}
   </li>;
 }

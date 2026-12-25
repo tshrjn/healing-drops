@@ -184,7 +184,7 @@ function Item({ n, to, inPdf, linked }: { n: Note; to?: string; inPdf?: boolean;
 export function Notes({ paperId, notes: listed, inPdf = false }: { paperId: string; notes: Note[]; inPdf?: boolean }) {
   const [write, setWrite] = useState(false), router = useRouter(), notes = useOwnNotes(listed, paperId);
   return <section id="notes" aria-labelledby="notes-title">
-    <h2 id="notes-title" className="font-display text-2xl font-semibold">Your notes{notes.length > 0 && <span className="ml-2 text-lg font-normal text-muted tabular-nums">{num(notes.length)}</span>}</h2>
+    <h2 id="notes-title" className="font-display text-lg font-semibold sm:text-2xl">Your notes{notes.length > 0 && <span className="ml-2 text-lg font-normal text-muted tabular-nums">{num(notes.length)}</span>}</h2>
     <p className="mt-1 text-sm text-muted">Only you can see these. Select any passage of the {inPdf ? "PDF" : "summary or abstract"} to highlight it, and click a highlight to write a note on it.</p>
     {notes.length > 0 && <ul className="mt-2 divide-y divide-rule">{notes.map((n) => <Item key={n.id} n={n} inPdf={inPdf} linked />)}</ul>}
     <div className="mt-3">{write ? <Editor label="Your note on this paper" save={async (note) => { const r = await addNote({ paperId, note }); if (r.ok) { noteSaved({ id: r.id!, paperId, anchor: null, quote: null, page: null, nth: 0, note: note.trim(), createdAt: new Date().toISOString(), current: null }); router.refresh(); } return r; }} close={() => setWrite(false)} /> : <button type="button" className="btn" onClick={() => setWrite(true)}><NotebookPen size={15} aria-hidden />Add a note on the whole paper</button>}</div>

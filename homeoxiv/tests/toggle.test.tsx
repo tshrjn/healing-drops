@@ -11,7 +11,7 @@ const server = (name: string) => (input: object) => new Promise<Result>((answer)
 let refreshed = 0;
 const went: string[] = [];
 vi.mock("../src/lib/act", () => new Proxy({}, { get: (_, name) => (name === "then" ? undefined : server(String(name))), has: () => true, getOwnPropertyDescriptor: () => ({ configurable: true, enumerable: true }) }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/paper/1", useRouter: () => ({ push(to: string) { went.push(to); }, replace() {}, refresh() { refreshed++; startTransition(() => new Promise<void>(() => {})); } }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/paper/1", useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push(to: string) { went.push(to); }, replace() {}, refresh() { refreshed++; startTransition(() => new Promise<void>(() => {})); } }) }));
 
 let root: Root, box: HTMLElement;
 /** Waits for what React shows by itself. Nothing here runs inside act, which would wait for the save. The server stays silent until `answer`. */
@@ -37,6 +37,45 @@ describe("Sharing from a phone", async () => {
     expect(sent[0]).toMatchObject({ title: p.title, url: expect.stringMatching(/\/paper\/9002$/) });
     expect(sent[0].text).toMatch(/Case report, no comparison group\. .*AI-generated summary, not medical advice/s);
     Reflect.deleteProperty(navigator, "share");
+  });
+});
+
+describe("A sheet that opens", async () => {
+  const { CiteMenu, ShareMenu } = await import("../src/components/share"), { FollowSheet } = await import("../src/components/follow"), { FilterSheet } = await import("../src/components/filter-sheet");
+  const texts = { apa: "Fixture A", ama: "Fixture B", vancouver: "Fixture C", bibtex: "Fixture D", ris: "Fixture E", markdown: "Fixture F" }, at = () => document.activeElement?.textContent;
+  it("puts the keyboard at what it is for, and not at Close", async () => {
+    mount(<ShareMenu id="1" title="Fixture" doi={null} text="Fixture" />); await press(/^Share$/); await sees(at, "Copy link");
+    mount(<FollowSheet authors={[{ id: "a", name: "A Fixture" }]} places={[]} mine={{ author: [], institution: [], topic: [] }} signedIn />); await press(/^Follow author$/); await sees(() => document.activeElement?.getAttribute("aria-label"), "Follow A Fixture");
+    mount(<FilterSheet on={0} total={3} clear="/"><a href="/?study=rct">Randomised trial</a></FilterSheet>); await press(/^Filters$/); await sees(at, "Randomised trial");
+    mount(<CiteMenu id="1" texts={texts} />); await press(/^Cite$/); await sees(at, "Copy APA");
+  });
+  it("waits for what is still to come, leaves a reader who has gone on where they are, and has a warning read out", async () => {
+    let arrive = () => {};
+    vi.stubGlobal("fetch", () => new Promise((ok) => { arrive = () => ok(new Response(JSON.stringify(texts))); }));
+    mount(<CiteMenu id="1" small retracted />); await press(/^Cite$/); await sees(() => !!button(/^Close$/), true); arrive(); await sees(at, "Copy APA");
+    const sheet = box.querySelector("dialog")!; expect(document.getElementById(sheet.getAttribute("aria-describedby")!)!.textContent).toContain("has been retracted");
+    sheet.close(); mount(<div key="2"><CiteMenu id="2" small /></div>); await press(/^Cite$/); await sees(() => !!button(/^Close$/), true); button(/^Close$/)!.focus(); arrive(); await sees(() => !!button(/^Copy APA$/), true); expect(at()).toBe("Close");
+  });
+});
+
+describe("The list of commands", async () => {
+  const { Palette } = await import("../src/components/palette");
+  /** Asks until it listens, which it does a moment after it is on the page. */
+  const open = () => vi.waitFor(() => { if (box.querySelector("dialog[open]")) return; dispatchEvent(new Event("palette:open")); if (!box.querySelector("dialog[open]")) throw Error("it does not listen yet"); }, { timeout: 3000, interval: 5 }), lines = (group: string) => [...box.querySelectorAll(`[role=group][aria-label="${group}"] [role=option]`)].map((x) => x.textContent);
+  const choose = (name: string) => [...box.querySelectorAll<HTMLElement>("[role=option]")].find((x) => x.textContent!.startsWith(name))!.click();
+  beforeEach(() => { vi.stubGlobal("fetch", async () => new Response("{}")); Element.prototype.scrollIntoView = () => {}; });
+  it("offers the other orders of the list on the page, and presses their tabs", async () => {
+    const pressed: string[] = [];
+    mount(<><nav aria-label="Sort papers" onClick={(e) => { e.preventDefault(); pressed.push((e.target as Element).textContent!); }}><a href="/" aria-current="page">New</a><a href="/?sort=cited">Most cited</a><a href="/?sort=starred">Most starred</a></nav><Palette pages={[]} /></>);
+    await open(); await sees(() => lines("Sort this list"), ["Most cited", "Most starred"]);
+    choose("Most cited"); expect(pressed).toEqual(["Most cited"]);
+  });
+  it("puts the reader in the comment box of the paper, and on a card only follows its link", async () => {
+    const went: string[] = [], note = (e: React.MouseEvent) => { e.preventDefault(); went.push((e.target as Element).textContent!); };
+    mount(<><div data-paper-page="1" onClick={note}><h1>Fixture</h1><a href="#discussion" data-discuss>Discussion</a><article data-paper="2"><h2><a href="/paper/2">Other</a></h2><a href="/paper/2#discussion" data-discuss>Its discussion</a></article><textarea id="comment-box" /></div><Palette pages={[]} /></>);
+    await open(); await sees(() => lines("Paper: Fixture")[0]?.startsWith("Discussion"), true); choose("Discussion");
+    await sees(() => document.activeElement?.id, "comment-box"); expect(went).toEqual(["Discussion"]);
+    box.querySelector<HTMLElement>("h2 a")!.focus(); await open(); await sees(() => lines("Paper: Other").length > 0, true); choose("Discussion"); expect(went).toEqual(["Discussion", "Its discussion"]); expect(document.activeElement?.id).not.toBe("comment-box");
   });
 });
 

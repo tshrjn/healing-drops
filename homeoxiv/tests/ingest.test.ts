@@ -11,7 +11,7 @@ import { canSummarize, canUseFullText, checkSummary, countsPeople, peopleOnly } 
 import CHECKED from "../src/lib/study-types.json";
 import { aboutHomeopathy, classifyStudy, classifyTopics, recheckStudy, STUDY_TYPES } from "../src/lib/taxonomy";
 import { journalName, plain, sentenceCase } from "../src/lib/text";
-import { canUseFigure, figuresOf } from "../src/lib/figures";
+import { canUseFigure, cardFigure, figuresOf } from "../src/lib/figures";
 import { passages } from "../src/lib/quotes";
 import { onlyFunding, onlyInterests } from "../src/lib/statements";
 import { readPapers } from "../src/lib/store";
@@ -225,6 +225,12 @@ describe("several figures", () => {
     const p = applyOa(paper, meta, three);
     expect(figuresOf(p).map((f) => [f.label, f.caption])).toEqual([["Fig. 1", "Flow diagram"], ["Fig. 3", "Forest plot of the trials"], [undefined, "Bar chart of scores"]]);
     expect(passages(p, "figure")).toEqual(["Flow diagram", "Forest plot of the trials", "Bar chart of scores"]);
+    expect(cardFigure(p)?.caption).toBe("Forest plot of the trials");
+  });
+  it("leave a chart of how studies or people were chosen off the card, and nothing else", () => {
+    const one = (caption: string) => cardFigure({ ...paper, figure: { url: "x", caption, license: "CC BY", attribution: "Invented" } });
+    for (const c of ["CONSORT flow diagram. ITT, intention to treat.", "PRISMA 2020 flowchart", "Flow-chart of the study", "Literature review process.", "Selection process of the eligible papers", "Data selection", "Search strategy.", "Screening of studies", "Flow of participants"]) expect(one(c), c).toBeNull();
+    for (const c of ["Forest plot of the selected trials", "Simplified selection of a homeopathic remedy", "Primary screening of 26 homeopathic medicines", "Blood flow after 10 minutes", "Workflow of the preparation", "Number of studies per year"]) expect(one(c), c).not.toBeNull();
   });
   it("are none on a retracted paper, a case report, or under a NonCommercial licence", () => {
     for (const p of [applyOa({ ...paper, isRetracted: true }, meta, three), applyOa({ ...paper, studyType: "case-report" }, meta, three), applyOa(paper, { ...meta, license_code: "CC BY-NC" }, three)]) expect([figuresOf(p), p.moreFigures]).toEqual([[], undefined]);

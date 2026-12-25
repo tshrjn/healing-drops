@@ -1,5 +1,6 @@
 import { blurb, partialSample, type Blurb } from "./blurb";
 import { groupsIn, subjectIn, type Subject } from "./drawing";
+import { cardFigure } from "./figures";
 import { num } from "./format";
 import { peopleIn } from "./sample";
 import { remedyMakers } from "./remedy-companies";
@@ -9,7 +10,7 @@ import type { Paper } from "./types";
 /** What a list shows of a paper, and nothing else. It is worked out when the catalogue is loaded, so a list never reads whole papers. */
 export type Card = Pick<Paper, "id" | "pmid" | "doi" | "title" | "journal" | "publishedAt" | "studyType" | "aboutHomeopathy" | "isPreprint" | "isRetracted" | "citedBy"> & {
   authors: { id: string; name: string }[]; authorCount: number; places: { id: string; name: string }[]; placeCount: number;
-  figure: string | null; hasPdf: boolean; participants: number | null; /** They are only those whose results were analysed. */ analysed?: true; /** What is known of the sample when the total is not. */ sample?: string; /** No comparison group. */ alone: boolean; /** All that sets a randomised trial apart from a double-blind one against placebo. */ caveats?: Caveat[]; /** On cards made before that: the first of them. */ caveat?: Caveat; /** What the authors report, for studies that can show it. */ result?: Outcome; blurb: Blurb | null;
+  /** Not a flow chart, so a paper can have figures and none here. */ figure: string | null; /** Its page shows at least one. */ pictured?: true; hasPdf: boolean; participants: number | null; /** They are only those whose results were analysed. */ analysed?: true; /** What is known of the sample when the total is not. */ sample?: string; /** No comparison group. */ alone: boolean; /** All that sets a randomised trial apart from a double-blind one against placebo. */ caveats?: Caveat[]; /** On cards made before that: the first of them. */ caveat?: Caveat; /** What the authors report, for studies that can show it. */ result?: Outcome; blurb: Blurb | null;
   /** What it was compared with. */ against?: Against; /** How many studies a systematic review took in. */ pooled?: { n: number; of: string };
   /** The summary was made from the full paper. */ fullText?: true;
   /** The sizes of the compared groups, when they are on record and add up to everybody. */ groups?: number[]; /** What laboratory work was done in, when that is on record. */ subject?: Subject;
@@ -17,15 +18,16 @@ export type Card = Pick<Paper, "id" | "pmid" | "doi" | "title" | "journal" | "pu
   /** A maker of the medicines paid for it, gave the medicine, employs an author, or is named in what an author declares. */ company?: true;
   /** A correction or a retraction notice, which no count of papers includes. */ notice?: true;
   /** Ids. Cards made before they were added do not have them. */ topics?: string[];
-  /** In search results only: the part of the abstract that matched, when nothing else on the card shows why the paper was found. */
+  /** In search results only: the part of the abstract that matched, when nothing else on the card shows why the paper was found, or of another text of the record. */
   match?: string;
+  matchIn?: "funding" | "conflicts" | "summary";
 };
 
 export const cardOf = (p: Paper): Card => ({
   id: p.id, pmid: p.pmid, doi: p.doi, title: p.title, journal: p.journal, publishedAt: p.publishedAt, studyType: p.studyType, aboutHomeopathy: p.aboutHomeopathy,
   isPreprint: p.isPreprint, isRetracted: p.isRetracted, citedBy: p.citedBy,
   authors: p.authors.slice(0, 3).map(({ id, name }) => ({ id, name })), authorCount: p.authors.length, places: p.institutions.slice(0, 1).map(({ id, name }) => ({ id, name })), placeCount: p.institutions.length,
-  figure: p.isRetracted ? null : p.figure?.url ?? null, hasPdf: !!p.pdfUrl, participants: peopleIn(p)?.n ?? null, analysed: peopleIn(p)?.analysed || undefined, sample: partialSample(p) ?? undefined, alone: noComparison(p), caveats: some(caveatsOf(p)), result: resultOf(p) ?? undefined, against: againstOf(p) ?? undefined, pooled: pooled(p) ?? undefined, groups: groupsOf(p) ?? undefined, fullText: (!p.isRetracted && p.summary?.basis === "full-text") || undefined, subject: (p.studyType === "laboratory" && !p.isRetracted && subjectIn(p.summary?.studyDesign, p.title)) || undefined, blurb: short(blurb(p)), retractedTrial: p.retractedTrial ? true : undefined, company: remedyMakers(p) ? true : undefined, notice: isCorrection(p.title) || undefined,
+  figure: p.isRetracted ? null : cardFigure(p)?.url ?? null, pictured: (!p.isRetracted && !!p.figure) || undefined, hasPdf: !!p.pdfUrl, participants: peopleIn(p)?.n ?? null, analysed: peopleIn(p)?.analysed || undefined, sample: partialSample(p) ?? undefined, alone: noComparison(p), caveats: some(caveatsOf(p)), result: resultOf(p) ?? undefined, against: againstOf(p) ?? undefined, pooled: pooled(p) ?? undefined, groups: groupsOf(p) ?? undefined, fullText: (!p.isRetracted && p.summary?.basis === "full-text") || undefined, subject: (p.studyType === "laboratory" && !p.isRetracted && subjectIn(p.summary?.studyDesign, p.title)) || undefined, blurb: short(blurb(p)), retractedTrial: p.retractedTrial ? true : undefined, company: remedyMakers(p) ? true : undefined, notice: isCorrection(p.title) || undefined,
   topics: some(p.topics),
 });
 const some = <T>(list: T[]) => (list.length ? list : undefined);

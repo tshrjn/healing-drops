@@ -4,6 +4,8 @@ import { db } from "@/db";
 import { BRAND } from "@/lib/brand";
 import { catalog } from "@/lib/catalog";
 import { num, plural } from "@/lib/format";
+import { facetsOf, type ListOf } from "@/lib/lists";
+import { feedHref, filtersOn } from "@/lib/params";
 import { followerCount, followsOf } from "@/lib/social";
 import { STUDY_TYPES } from "@/lib/taxonomy";
 import type { StudyType } from "@/lib/types";
@@ -24,13 +26,13 @@ export async function Follow({ kind, id, name }: { kind: FollowKind; id: string;
 /** Readers should know who runs the site, and what it is not, before they read a result. */
 export const Publisher = ({ className = "", brief, only }: { className?: string; /** Where the advice has a place of its own nearby. */ only?: boolean; /** One line on a phone, where the full name is at the foot of the page. */ brief?: boolean }) => <p className={`text-sm text-muted ${brief ? "max-sm:text-note max-sm:leading-4.5" : ""} ${className}`}>{!only && <><strong className="font-semibold text-warn">Not medical advice.</strong> </>}{brief ? <><span className="sm:hidden">Run by {BRAND.runBy}.</span><span className="max-sm:hidden">This site is published by {BRAND.publisher}.</span></> : <>This site is published by {BRAND.publisher}.</>}</p>;
 
-/** What the catalogue holds of a person or a place: papers, years, citations and kinds of study. The numbers come from the same papers as the list below. */
-export async function Holdings({ kind, id, papers, path, what = "here", children }: { kind: "author" | "institution"; id: string; papers: number; path: string; /** After "12 papers". */ what?: string; children?: React.ReactNode }) {
-  const [counts, years] = await Promise.all([catalog.counts(kind, id), catalog.years(kind, id)]), had = Object.keys(years).sort(), [first, last] = [had[0], had.at(-1)];
-  const studies = (Object.keys(STUDY_TYPES) as StudyType[]).filter((s) => counts.study[s]);
+/** What the catalogue holds of a person or a place: papers, years, citations and kinds of study. The numbers come from the same papers as the list below. With filters on, each kind of study has the number of papers that its link leads to. */
+export async function Holdings({ kind, id, papers, list: { path, state, fallback, scope }, what, children }: { kind: "author" | "institution"; id: string; papers: number; /** The list below, whose filters the links keep. */ list: ListOf; /** After "12 papers here", where there is room for it. */ what?: string; children?: React.ReactNode }) {
+  const [counts, years, facets] = await Promise.all([catalog.counts(kind, id), catalog.years({ sort: "new", [kind]: id }), filtersOn(state) || state.q ? facetsOf(state, scope) : null]), had = Object.keys(years).sort(), [first, last] = [had[0], had.at(-1)];
+  const n = facets?.study ?? counts.study, only = (s: StudyType) => state.study?.length === 1 && state.study[0] === s, studies = (Object.keys(STUDY_TYPES) as StudyType[]).filter((s) => n[s] || only(s));
   return <>
-    <p className="text-sm text-muted">{papers ? plural(papers, "paper") : "No papers"} {what}{first && (first === last ? `, from ${first}` : `, from ${first} to ${last}`)}{counts.retracted > 0 && <>, <strong className="font-semibold text-warn">{num(counts.retracted)} retracted</strong></>}{counts.trials > 0 && <>, <strong className="font-semibold text-warn">{num(counts.trials)} on a trial with a retracted report</strong></>}{kind === "author" && counts.notices > 0 && `, and ${plural(counts.notices, "correction or notice", "corrections or notices")}`}. {counts.citations > 0 && <span title={COUNTED}>{plural(counts.citations, "citation")}, as counted by Europe PMC{counts.retracted + counts.trials > 0 && ", leaving those out"}. </span>}{children}</p>
-    {papers > 1 && <Rail className="mt-1 max-sm:-mx-4 max-sm:px-4 sm:overflow-visible"><ul aria-label="Kinds of study" className="flex gap-x-4 text-sm whitespace-nowrap sm:flex-wrap">{studies.map((s) => <li key={s}><Link href={`${path}?study=${s}`} className="name inline-block py-0.5 pointer-coarse:py-2.5">{STUDY_TYPES[s].label} <span className="text-muted tabular-nums">{num(counts.study[s])}</span></Link></li>)}</ul></Rail>}
+    <p className="text-sm text-muted">{papers ? plural(papers, "paper") : "No papers"} here{what && <span className="max-sm:hidden"> {what}</span>}{first && (first === last ? `, from ${first}` : `, from ${first} to ${last}`)}{counts.retracted > 0 && <>, <strong className="font-semibold text-warn">{num(counts.retracted)} retracted</strong></>}{counts.trials > 0 && <>, <strong className="font-semibold text-warn">{num(counts.trials)} on a trial with a retracted report</strong></>}{kind === "author" && counts.notices > 0 && `, and ${plural(counts.notices, "correction or notice", "corrections or notices")}`}. {counts.citations > 0 && <span title={COUNTED}>{plural(counts.citations, "citation")}, as counted by Europe PMC{counts.retracted + counts.trials > 0 && ", leaving those out"}. </span>}{children}</p>
+    {papers > 1 && <Rail className="mt-1 max-sm:-mx-4 max-sm:px-4 sm:overflow-visible"><ul aria-label="Kinds of study" className="flex gap-x-4 text-sm whitespace-nowrap sm:flex-wrap">{studies.map((s) => <li key={s}><Link href={feedHref(path, state, { study: only(s) ? undefined : [s] }, fallback)} scroll={false} aria-current={only(s) ? "true" : undefined} className="name inline-block py-0.5 aria-[current]:font-semibold aria-[current]:text-green pointer-coarse:py-2.5">{STUDY_TYPES[s].label} <span className="text-muted tabular-nums">{num(n[s] ?? 0)}</span></Link></li>)}</ul></Rail>}
   </>;
 }
 
