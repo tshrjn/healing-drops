@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { atomically, type Db } from "../db";
 import { actionUsage, chatUsage, comments, commentVotes, follows, notifications, papers, reports, stars, suspendedEmails, users } from "../db/schema";
-import { matching, stands } from "./catalog/postgres";
+import { matching, settled, stands } from "./catalog/postgres";
 import type { Follows } from "./catalog/types";
 import { matches } from "./follows";
 import { nameProblem, tidyName } from "./display-name";
@@ -10,7 +10,7 @@ import { isQuoted, type Anchor } from "./quotes";
 import { withheld } from "./store";
 import { UNSAFE } from "./reports";
 import { authorNames, namesake } from "./namesakes";
-import { slug, tidyComment } from "./text";
+import { slug, straight, tidyComment } from "./text";
 import type { Paper } from "./types";
 
 /** A message that is safe to show to the reader as it is, with the HTTP status that fits it. */
@@ -205,9 +205,12 @@ export function readingOrder(rows: Row[], by: ThreadOrder = "oldest"): { id: str
 
 /** One page of a discussion. `focus` picks the page that holds that comment. */
 export async function thread(db: Db, paperId: string, viewerId: string | null, at: { page?: number; focus?: string; order?: ThreadOrder } = {}): Promise<Thread> {
-  const rows = await db.select({ id: comments.id, parentId: comments.parentId, votes: comments.voteCount, removed: sql<boolean>`(${comments.deletedAt} is not null or ${comments.hiddenAt} is not null)` })
+  const by = at.order ?? "oldest";
+  // As with stars, a vote by an account younger than a day is shown and does not move a comment up.
+  const votesThatCount = by === "helpful" ? sql<number>`(select count(*)::int from comment_votes v join users u on u.id = v.user_id where v.comment_id = ${comments}.id and ${settled})` : comments.voteCount;
+  const rows = await db.select({ id: comments.id, parentId: comments.parentId, votes: votesThatCount, removed: sql<boolean>`(${comments.deletedAt} is not null or ${comments.hiddenAt} is not null)` })
     .from(comments).where(eq(comments.paperId, paperId)).orderBy(asc(comments.createdAt), asc(comments.id));
-  const by = at.order ?? "oldest", order = readingOrder(rows, by), pages = Math.max(1, Math.ceil(order.length / THREAD_PAGE));
+  const order = readingOrder(rows, by), pages = Math.max(1, Math.ceil(order.length / THREAD_PAGE));
   const found = at.focus ? order.findIndex((o) => o.id === at.focus) : -1;
   const page = Math.min(pages, Math.max(1, found >= 0 ? Math.floor(found / THREAD_PAGE) + 1 : at.page ?? 1));
   const shown = order.slice((page - 1) * THREAD_PAGE, page * THREAD_PAGE), ids = shown.map((o) => o.id);
@@ -235,6 +238,11 @@ export async function thread(db: Db, paperId: string, viewerId: string | null, a
   return { items, count, page, pages, order: by };
 }
 
+/** The papers with the newest comments. As in the lists of popular papers, an account younger than a day does not bring one here. */
+export const recentDiscussions = (db: Db, limit: number) => db.select({ id: papers.id, comments: papers.commentCount, latest: sql<Date>`max(${comments.createdAt})`.mapWith(comments.createdAt) })
+  .from(comments).innerJoin(papers, eq(papers.id, comments.paperId)).innerJoin(sql`users u`, sql`u.id = ${comments.userId}`)
+  .where(and(isNull(comments.deletedAt), isNull(comments.hiddenAt), eq(papers.listed, true), settled)).groupBy(papers.id, papers.commentCount).orderBy(desc(sql`max(${comments.createdAt})`)).limit(limit);
+
 /** Where readers commented in the PDF, on every page of the discussion. */
 export async function pdfMarks(db: Db, paperId: string): Promise<PdfMark[]> {
   const rows = await db.select({ id: comments.id, page: comments.page, quote: comments.quote }).from(comments)
@@ -246,7 +254,7 @@ export async function pdfMarks(db: Db, paperId: string): Promise<PdfMark[]> {
 export function quoteFrom(paper: Paper, input: { anchor?: Anchor | null; quote?: string | null; page?: number | null }, longest = 600) {
   const none = { anchor: null, quote: null, page: null }, quote = input.quote?.trim().slice(0, longest);
   if (!quote || !input.anchor) return none;
-  if (input.anchor === "pdf") return paper.pdfUrl ? { anchor: input.anchor, quote, page: input.page ?? null } : none;
+  if (input.anchor === "pdf") return paper.pdfUrl ? { anchor: input.anchor, quote: straight(quote), page: input.page ?? null } : none;
   return isQuoted(withheld(paper), input.anchor, quote) ? { anchor: input.anchor, quote, page: null } : none;
 }
 
@@ -350,7 +358,7 @@ export async function reportComment(db: Db, userId: string, id: string, reason: 
     await spend(tx, userId, "report");
     const [c] = await tx.select({ body: comments.body, quote: comments.quote }).from(comments).where(and(eq(comments.id, id), isNull(comments.deletedAt), isNull(comments.hiddenAt))).for("no key update");
     if (!c) throw new UserError("That comment is no longer there.", 404);
-    await tx.insert(reports).values({ userId, commentId: id, reason: reason.trim().slice(0, 500) || "No reason given", ...c }).onConflictDoNothing();
+    await tx.insert(reports).values({ userId, commentId: id, reason: straight(reason).trim().slice(0, 500) || "No reason given", ...c }).onConflictDoNothing();
   });
 }
 

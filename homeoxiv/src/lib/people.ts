@@ -1,7 +1,8 @@
 import { acronym, words } from "./find";
 import { institutionsIn, joinInstitutions } from "./institutions";
-import { compatible, fold, nameKey, type NameKey } from "./names";
+import { compatible, fold, nameKey, nearly, type NameKey } from "./names";
 import SAME from "./same-authors.json";
+import { isCorrection, underRetraction } from "./taxonomy";
 import { slug } from "./text";
 export { searchable } from "./text";
 import type { Paper } from "./types";
@@ -159,11 +160,23 @@ function joinBlock(list: Rec[]): Group[] {
   return groups;
 }
 
-/** Others whose name fits but whom nothing else links, so a reader can judge. */
-export const maybeSame = (a: AuthorEntry, among: AuthorEntry[]): AuthorEntry[] => {
-  const key = nameKey(a);
-  return among.filter((x) => { const k = nameKey(x); return x.id !== a.id && compatible(key, k) && (!(x.orcid && a.orcid) || (k.full && spelled(k) === spelled(key))); });
-};
+/** As many people who wrote with both make a name one letter apart worth showing where no institution does. */
+const SHARED = 4;
+/** Those whose name is one letter apart. Two people with an ORCID each are two people. */
+export const oneApart = (a: AuthorEntry, among: AuthorEntry[]) => { const key = nameKey(a); return among.filter((x) => { const k = nameKey(x); return x.id !== a.id && !(x.orcid && a.orcid) && !compatible(key, k) && nearly(key, k); }); };
+const together = (a: AuthorEntry, x: AuthorEntry) => x.institutionIds.some((i) => a.institutionIds.includes(i));
+/**
+ * Others whose name fits, or is one letter apart with an institution or several co-authors in common, but whom nothing else links, so a
+ * reader can judge. `wroteWith` gives the ids of all who wrote with someone, and is asked only where it decides. Nobody is joined for this.
+ */
+export async function maybeSame(a: AuthorEntry, among: AuthorEntry[], wroteWith: (id: string) => Promise<string[]>): Promise<AuthorEntry[]> {
+  const key = nameKey(a), near = oneApart(a, among), unsure = near.filter((x) => !together(a, x)), out = new Set(near.filter((x) => together(a, x)));
+  if (unsure.length) {
+    const [own, ...theirs] = await Promise.all([a, ...unsure].map(async (x) => new Set(await wroteWith(x.id))));
+    unsure.forEach((x, i) => { if ([...theirs[i]].filter((id) => own.has(id)).length >= SHARED) out.add(x); });
+  }
+  return among.filter((x) => { const k = nameKey(x); return out.has(x) || (x.id !== a.id && compatible(key, k) && (!(x.orcid && a.orcid) || (k.full && spelled(k) === spelled(key)))); });
+}
 
 /** What is read back of a stored paper to see which ids have changed. */
 export type Stored = Pick<Paper, "id" | "publishedAt" | "authors" | "institutions">;
@@ -214,8 +227,8 @@ export function directory(papers: Paper[]) {
       const printed = names.get(a.id) ?? names.set(a.id, new Map()).get(a.id)!;
       printed.set(a.name, (printed.get(a.name) ?? 0) + 1);
       const e = authors.get(a.id) ?? authors.set(a.id, { id: a.id, name: a.name, orcid: a.orcid, institutionIds: [], paperCount: 0, recentCount: 0, topics: [] }).get(a.id)!;
-      e.paperCount++;
-      if (p.aboutHomeopathy && p.publishedAt > since) e.recentCount++;
+      // A correction or a retraction notice is not one more paper, and neither it nor a paper that a retraction touches puts anybody forward.
+      if (!isCorrection(p.title)) { e.paperCount++; if (p.aboutHomeopathy && p.publishedAt > since && !underRetraction(p)) e.recentCount++; }
       const t = about.get(a.id) ?? about.set(a.id, new Map()).get(a.id)!;
       for (const x of p.topics) t.set(x, (t.get(x) ?? 0) + 1);
       const places = from.get(a.id) ?? from.set(a.id, new Map()).get(a.id)!;

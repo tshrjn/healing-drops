@@ -162,6 +162,23 @@ describe.skipIf(!base)("community (postgres)", () => {
     await db.execute(sql`update papers set comment_count = 0`);
   });
 
+  it("orders the most discussed papers by how many readers wrote, and shows the newest discussions", async () => {
+    const order = async () => (await cat.list({ sort: "discussed" })).items.map((p) => p.id), recent = async () => (await s.recentDiscussions(db, 9)).map((d) => [d.id, d.comments]);
+    const say = async (who: string, paperId: string) => { const id = await s.addComment(db, who, { paperId, body: `By ${who}` }); await db.execute(sql`update comments set created_at = clock_timestamp() where id = ${id}`); return id; };
+    expect([await order(), await recent()]).toEqual([[], []]);
+    for (let i = 0; i < 3; i++) await say("cy", "9003");
+    const gone = await say("ana", "9004"), hidden = await say("bo", "9004"), last = await say("ana", "9006"); await say("cy", "9004");
+    expect(await order()).toEqual(["9004", "9003", "9006"]); // three readers come before one who wrote three times
+    expect(await recent()).toEqual([["9004", 3], ["9006", 1], ["9003", 3]]);
+    await user("new"); await say("new", "9002"); await say("new", "9006"); // an account of today brings nothing up
+    expect([await order(), (await recent()).map(([id]) => id)]).toEqual([["9004", "9003", "9006"], ["9004", "9006", "9003"]]);
+    await say("ana", "9005"); expect(await order()).not.toContain("9005"); // retracted: it keeps its discussion and is not popular
+    await s.deleteComment(db, "ana", gone); await db.execute(sql`update comments set hidden_at = now() where id = ${hidden}`);
+    expect((await order())[0]).toBe("9003"); // one reader each now, and more comments here
+    await s.deleteComment(db, "ana", last); expect(await order()).not.toContain("9006");
+    await db.execute(sql`update users set suspended_at = now() where id = 'cy'`); expect(await order()).toEqual([]);
+    await db.execute(sql`update users set suspended_at = null`); await s.eraseUser(db, "new"); await db.execute(sql`delete from comments`); await db.execute(sql`update papers set comment_count = 0`);
+  });
   it("stops one account from flooding the site", async () => {
     await user("busy");
     const used = (action: string, n: number) => db.execute(sql`insert into action_usage values ('busy', ${action}, current_date, ${n}) on conflict (user_id, action, day) do update set count = ${n}`);
@@ -247,13 +264,26 @@ describe.skipIf(!base)("community (postgres)", () => {
     await s.deleteComment(db, "ana", id);
   });
 
+  it("orders the most helpful comments by the votes of accounts older than a day, and shows every vote", async () => {
+    for (const u of ["old1", "fresh1", "fresh2", "fresh3", "says"]) await user(u);
+    const [pushed, liked] = [await s.addComment(db, "says", { paperId: "9006", body: "Pushed by new accounts" }), await s.addComment(db, "says", { paperId: "9006", body: "Liked by an older one" })];
+    for (const u of ["fresh1", "fresh2", "fresh3"]) await s.setCommentVote(db, u, pushed, true);
+    await s.setCommentVote(db, "old1", liked, true);
+    const order = async () => (await s.thread(db, "9006", null, { order: "helpful" })).items.map((c) => [c.id, c.votes]);
+    expect(await order()).toEqual([[pushed, 3], [liked, 1]]); // nobody counts yet, so the older comment is first
+    await db.execute(sql`update users set created_at = now() - interval '2 days' where id = 'old1'`);
+    expect(await order()).toEqual([[liked, 1], [pushed, 3]]);
+    await db.execute(sql`update users set suspended_at = now() where id = 'old1'`);
+    expect((await order())[0][0]).toBe(pushed);
+    for (const u of ["old1", "fresh1", "fresh2", "fresh3", "says"]) await s.eraseUser(db, u);
+  });
   it("votes on, edits and reports comments", async () => {
     const id = await s.addComment(db, "cy", { paperId: "9004", body: "First" });
     await expect(s.setCommentVote(db, "cy", id, true)).rejects.toThrow(s.UserError);
     await s.setCommentVote(db, "bo", id, true);
     await s.editComment(db, "cy", id, "Second");
     expect((await s.thread(db, "9004", "bo")).items[0]).toMatchObject({ body: "Second", votes: 1, voted: true });
-    await s.reportComment(db, "bo", id, "spam");
+    await s.reportComment(db, "bo", id, "sp\u202eam");
     await s.reportComment(db, "bo", id, "spam again");
     expect(await s.openReports(db)).toMatchObject([{ commentId: id, n: 1, reasons: ["spam"] }]);
     await user("third");
@@ -467,7 +497,10 @@ describe.skipIf(!base)("community (postgres)", () => {
     expect(await body()).toBe("Top\n\nmiddle\n\nend");
     await s.editComment(db, "tall", id, "One\r\n\r\n\r\n\r\n  two  ");
     expect(await body()).toBe("One\n\n  two");
-    for (const empty of ["\u200b\u200b", "\u2800", "\u3164 \u115f", " \n\u2060\n ", "\u0301"]) {
+    // Marks that turn the order of the letters are left out. What joins letters in Hindi or Arabic stays.
+    await s.editComment(db, "tall", id, "It \u202edid not\u202c help\u2066 me\u2069. क्\u200dष");
+    expect(await body()).toBe("It did not help me. क्\u200dष");
+    for (const empty of ["\u202e\u2066", "\u200b\u200b", "\u2800", "\u3164 \u115f", " \n\u2060\n ", "\u0301"]) {
       await expect(s.addComment(db, "tall", { paperId: "9002", body: empty }), JSON.stringify(empty)).rejects.toMatchObject({ status: 400 });
       await expect(s.editComment(db, "tall", id, empty)).rejects.toMatchObject({ status: 400 });
     }

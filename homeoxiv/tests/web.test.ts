@@ -84,6 +84,14 @@ describe("requests", () => {
     expect(await readBody(new Request("http://x", { method: "POST", body: JSON.stringify({ a: "x\u0000y", b: ["\u0000"] }) }))).toEqual({ a: "xy", b: [""] });
     expect(await readBody(new Request("http://x", { method: "POST", body: "{" }))).toBeNull();
   });
+  it("gives a shared link its picture, the name of the site and the address from the site's setting", async () => {
+    vi.resetModules(); vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://papers.test");
+    const { BRAND } = await import("../src/lib/brand"), { shareTags } = await import("../src/lib/share-tags");
+    expect(BRAND.url).toBe("https://papers.test"); // the layout hands it to Next, which puts it before every path
+    expect(shareTags("/paper/1")).toMatchObject({ siteName: BRAND.name, url: "/paper/1", images: [{ url: "/opengraph-image", width: 1200, height: 630 }] });
+    expect(shareTags("/paper/1", { url: "/paper/1/opengraph-image", alt: "x" }).images).toMatchObject([{ url: "/paper/1/opengraph-image", alt: "x" }]);
+    vi.unstubAllEnvs();
+  });
   it("sends people back only to an address of this site", async () => {
     vi.resetModules();
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://papers.test");
@@ -92,6 +100,14 @@ describe("requests", () => {
     const { siteOrigin } = await import("../src/lib/origin");
     expect(["https://papers.test", "https://branch.vercel.test", "https://evil.test", "http://localhost:3000", "https://papers.test.evil.test", null].map(siteOrigin)).toEqual(["https://papers.test", "https://branch.vercel.test", "https://papers.test", "https://papers.test", "https://papers.test", "https://papers.test"]);
     vi.unstubAllEnvs();
+  });
+});
+
+describe("a word from the address", () => {
+  it("finds only what was put there, and never what every object knows", async () => {
+    const { known, whyAccount } = await import("../src/lib/format");
+    for (const word of ["constructor", "toString", "__proto__", "hasOwnProperty", "", undefined]) { expect(known({ reset: 1 }, word), String(word)).toBeUndefined(); expect(whyAccount(word ?? "")).toBeUndefined(); }
+    expect(known({ reset: 1 }, "reset")).toBe(1);
   });
 });
 

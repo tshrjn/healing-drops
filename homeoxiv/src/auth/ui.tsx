@@ -2,7 +2,7 @@
 import Link from "@/components/link";
 import { useActionState } from "react";
 import { drafts } from "@/lib/drafts";
-import { initials } from "@/lib/format";
+import { initials, whyAccount } from "@/lib/format";
 import * as actions from "./actions";
 
 type State = actions.FormState;
@@ -16,7 +16,7 @@ const Email = ({ value }: { value?: string }) => <Field label="Email address" na
 const NewPassword = ({ label }: { label: string }) => <Field label={label} name="password" type="password" autoComplete="new-password" required minLength={8} maxLength={128} hint="At least 8 characters." />;
 const Message = ({ s }: { s: State }) => <>{s.error && <p role="alert" className="rounded-lg border border-warn px-3 py-2 text-warn">{s.error}</p>}{s.note && <p role="status" className="rounded-lg bg-sunk px-3 py-2">{s.note}</p>}</>;
 const Submit = ({ busy, children }: { busy: boolean; children: React.ReactNode }) => <button className="btn btn-main min-h-11 w-full" disabled={busy}>{busy ? "One moment" : children}</button>;
-const Shell = ({ title, children }: { title: string; children: React.ReactNode }) => <div className="mx-auto w-full max-w-sm py-12"><h1 className="font-display text-3xl font-semibold">{title}</h1><div className="mt-5 space-y-4">{children}</div></div>;
+const Shell = ({ title, why, children }: { title: string; /** What the reader wanted to open. */ why?: string; children: React.ReactNode }) => <div className="mx-auto w-full max-w-sm py-12"><h1 className="font-display text-3xl font-semibold">{title}</h1>{why && <p className="mt-2 text-soft">{why}</p>}<div className="mt-5 space-y-4">{children}</div></div>;
 const other = (path: string, to: string) => (to === "/" ? path : `${path}?redirect_url=${encodeURIComponent(to)}`);
 
 function Google({ to }: { to: string }) {
@@ -38,7 +38,7 @@ export function ConfirmForm({ to, email, first }: { to: string; email: string; f
 export function SignInForm({ to, google, note }: { to: string; google: boolean; note?: State }) {
   const [s, act, busy] = useActionState(actions.signIn, note ?? {});
   if (s.step === "code") return <ConfirmForm to={to} email={s.email!} first={s} />;
-  return <Shell title="Sign in">{google && <Google to={to} />}<Message s={s} />
+  return <Shell title="Sign in" why={whyAccount(to)}>{google && <Google to={to} />}<Message s={s} />
     <form action={act} className="space-y-4"><input type="hidden" name="to" value={to} /><Email value={s.email} /><Field label="Password" name="password" type="password" autoComplete="current-password" required /><Submit busy={busy}>Sign in</Submit></form>
     <p className="flex flex-wrap justify-between gap-x-4 gap-y-2"><Link className="link" href={other("/sign-up", to)}>Create an account</Link><Link className="link" href="/reset-password">Forgotten password</Link></p>
     <p className="text-sm text-muted">You need an account only to star, follow and comment. Reading and searching are open to everyone.</p>
@@ -48,7 +48,7 @@ export function SignInForm({ to, google, note }: { to: string; google: boolean; 
 export function SignUpForm({ to, google }: { to: string; google: boolean }) {
   const [s, act, busy] = useActionState(actions.signUp, {} as State);
   if (s.step === "code") return <ConfirmForm to={to} email={s.email!} first={s} />;
-  return <Shell title="Create an account">{google && <Google to={to} />}<Message s={s} />
+  return <Shell title="Create an account" why={whyAccount(to)}>{google && <Google to={to} />}<Message s={s} />
     <form action={act} className="space-y-4"><input type="hidden" name="to" value={to} /><Field label="Name" name="name" autoComplete="name" required maxLength={80} defaultValue={s.name} hint="Shown beside your comments. It does not have to be your real name." /><Email value={s.email} /><NewPassword label="Password" /><Submit busy={busy}>Create account</Submit></form>
     <p>Already have an account? <Link className="link" href={other("/sign-in", to)}>Sign in</Link></p>
     <p className="text-sm text-muted">Your email address is never shown. You can delete your account from your profile.</p>
@@ -66,5 +66,5 @@ export function SetPasswordForm({ token }: { token: string }) {
   return <Shell title="Choose a new password"><Message s={s} /><form action={act} className="space-y-4"><input type="hidden" name="token" value={token} /><NewPassword label="New password" /><Submit busy={busy}>Save password</Submit></form><p><Link className="link" href="/reset-password">Ask for a new link</Link></p></Shell>;
 }
 
-export const AccountButton = ({ name, handle }: { name: string; handle: string }) => <Link href={`/u/${handle}`} aria-label={`Your profile, signed in as ${name}`} className="mx-1 grid size-8 place-items-center rounded-full bg-green text-xs font-bold text-on-green">{initials(name)}</Link>;
+export const AccountButton = ({ name, handle }: { name: string; handle: string }) => <Link href={`/u/${handle}`} aria-label={`Your account, signed in as ${name}`} title={`Your account: ${name}`} className="mx-1 grid size-8 place-items-center rounded-full bg-green text-xs font-bold text-on-green">{initials(name)}</Link>;
 export const SignOut = ({ label = "Sign out" }: { label?: string }) => <form action={actions.signOut} onSubmit={() => drafts.clear()}><button className="btn">{label}</button></form>;

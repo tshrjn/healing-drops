@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const config: NextConfig = {
   // The seed catalogue is read at run time, so it has to be shipped with the server functions.
-  outputFileTracingIncludes: { "/**": ["./data/papers.ndjson", "./data/sources.json"], "/**/opengraph-image*": ["./node_modules/@fontsource/{fraunces,plus-jakarta-sans}/files/*-latin-600-normal.woff"] },
+  outputFileTracingIncludes: { "/**": ["./data/papers.ndjson", "./data/sources.json", "./data/references.tsv"], "/**/opengraph-image*": ["./node_modules/@fontsource/{fraunces,plus-jakarta-sans}/files/*-latin-600-normal.woff"] },
   turbopack: { root: import.meta.dirname },
   poweredByHeader: false,
   // Google Scholar and reference managers read the tags in the head and do not run scripts, so those are never streamed in later.

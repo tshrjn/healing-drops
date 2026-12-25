@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blurb, description, partialSample } from "../src/lib/blurb";
+import { blurb, description, partialSample, shareText } from "../src/lib/blurb";
 import { withheld } from "../src/lib/store";
 import { noComparison, resultOf } from "../src/lib/taxonomy";
 import type { Paper, StudyType } from "../src/lib/types";
@@ -13,6 +13,10 @@ describe("short text about a paper", () => {
     expect(blurb(long)).toEqual({ label: "AI summary", text: long.summary!.tldr });
     expect(description(long)).toBe(`AI summary: ${long.summary!.tldr} Not medical advice.`);
     expect(description({ ...long, studyType: "case-report" })).toMatch(/^No comparison group\. AI summary: .* Not medical advice\.$/);
+    // Wherever the paper is shown without its page, a company that makes such remedies is named as one of its facts.
+    const paid = { ...long, funding: "The study was funded by Heel GmbH." };
+    expect([description(paid), shareText(paid)]).toEqual([`The record names a company that makes or sells such remedies. AI summary: ${long.summary!.tldr} Not medical advice.`, expect.stringContaining("\nThe record names a company that makes or sells such remedies.\n")]);
+    expect(shareText(long)).not.toContain("company");
     expect(blurb(bare)).toEqual({ label: "From the abstract", text: "Invented abstract number 9001." });
     const cut = description({ ...bare, abstract: [{ label: null, text: "word ".repeat(100) }] });
     expect(cut).toMatch(/^From the abstract: .*word\.\.\. Not medical advice\.$/);
@@ -50,7 +54,7 @@ describe("reported results", () => {
     expect(resultOf({ ...long, summary: { ...long.summary!, check: undefined } }), "a summary no second model has checked").toBeNull();
   });
   it("are marked when there was nothing to compare with", () => {
-    const of = (studyType: StudyType, control: string | null, text = "", extra: Partial<Paper> = {}) => noComparison({ ...long, studyType, abstract: [{ label: null, text }], summary: { ...long.summary!, control }, ...extra });
+    const of = (studyType: StudyType, control: string | null, text = "", extra: Partial<Paper> = {}) => noComparison({ ...long, studyType, abstract: [{ label: null, text }], summary: { ...long.summary!, studyDesign: "Prospective study", control }, ...extra });
     expect(of("clinical-trial", "No comparison group")).toBe(true);
     expect(of("observational", "None")).toBe(true);
     expect(of("case-report", null)).toBe(true);

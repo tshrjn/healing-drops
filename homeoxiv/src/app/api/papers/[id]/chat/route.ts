@@ -1,11 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { db } from "@/db";
 import { AskInput, askRequest } from "@/lib/ask";
 import { catalog } from "@/lib/catalog";
 import { CHAT_DAILY_LIMIT, chatEnabled } from "@/lib/env";
 import { param } from "@/lib/format";
 import { hasFullText, openArticle } from "@/lib/ingest/pmc-oa";
+import { liveDb } from "@/lib/live";
 import { fromThisSite, readBody } from "@/lib/origin";
+import { underRetraction } from "@/lib/taxonomy";
 import { canUseFullText } from "@/lib/summary";
 import { takeChatTurn } from "@/lib/social";
 import type { Paper } from "@/lib/types";
@@ -24,8 +25,10 @@ async function fullText(p: Paper): Promise<string | null> {
 }
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  if (!chatEnabled || !db) return say(404, "Questions are switched off on this site.");
+  if (!chatEnabled) return say(404, "Questions are switched off on this site.");
   if (!fromThisSite(req)) return say(403, "That request did not come from this site.");
+  const db = await liveDb();
+  if (!db) return say(503, "Accounts cannot be reached right now, so questions cannot be answered. Try again in a few minutes.");
   const me = await getViewer(true).catch(() => undefined);
   if (me === undefined) return say(503, "The sign-in service is not answering. Try again in a moment.");
   if (!me) return say(401, "Sign in to ask a question.");
@@ -34,7 +37,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!input.success) return say(400, "Questions can be up to 1,000 characters.");
   const p = await catalog.get(param((await params).id));
   if (!p) return say(404, "That paper is not in the catalogue.");
-  if (p.isRetracted) return say(409, "This paper has been retracted, so questions about it are not answered here.");
+  if (underRetraction(p)) return say(409, `${p.isRetracted ? "This paper" : "Another report of this trial"} has been retracted, so questions about this paper are not answered here.`);
   if ((await takeChatTurn(db, me.id, CHAT_DAILY_LIMIT)) === null) return say(429, `You have asked ${CHAT_DAILY_LIMIT} questions today. The limit resets at midnight UTC.`);
 
   const stream = new Anthropic().messages.stream(askRequest(p, await fullText(p), input.data));

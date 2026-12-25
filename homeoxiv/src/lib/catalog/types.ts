@@ -6,12 +6,14 @@ import type { Paper, Sources, StudyType } from "../types";
 
 export type { Card };
 export const PAGE_SIZE = 20;
-export type Sort = "new" | "trending" | "starred" | "cited" | "relevance";
+export type Sort = "new" | "trending" | "starred" | "discussed" | "cited" | "relevance";
 export type Follows = { author: string[]; institution: string[]; topic: string[] };
 export type ListQuery = {
   sort: Sort; page?: number; pageSize?: number;
   q?: string; /** Also papers without every word, when they come close to the one with the rarest words of the search. */ any?: boolean; /** Any of these topics, */ topic?: string[]; /** and any of these kinds of study. */ study?: StudyType[]; author?: string; institution?: string;
-  outcome?: Outcome;
+  outcome?: Outcome; /** By the name we show, see `shortJournal`. */ journal?: string;
+  /** Whether the record names a company that makes or sells the remedies. "no" is every other paper, also one that declares nothing. */ company?: "yes" | "no";
+  /** Papers that this author also wrote, */ with?: string; /** that name this institution too, */ partner?: string; /** or that this author wrote from `institution`. */ by?: string;
   /** Years, inclusive. */
   from?: number; to?: number; openAccess?: boolean; /** Can be read here. */ pdf?: boolean; /** Has a comment. */ discussed?: boolean; /** Has a figure that we may show. */ figures?: boolean; /** Has a summary made from the full paper, not only from its abstract. */ fullText?: boolean; follows?: Follows;
   /** Leaves out papers that only mention homeopathy, unless the search is for the paper's own number. */
@@ -20,7 +22,7 @@ export type ListQuery = {
   sound?: boolean;
 };
 /** For each filter, how many papers of the current list each choice would show. The filter's own setting is left out, so the other choices keep their counts. */
-export type Facets = { study: Record<string, number>; outcome: Record<string, number>; topic: Record<string, number>; institution: { id: string; name: string; n: number }[]; openAccess: number; pdf: number; figures: number; fullText: number; mentions: number };
+export type Facets = { study: Record<string, number>; outcome: Record<string, number>; topic: Record<string, number>; institution: { id: string; name: string; n: number }[]; journal: { id: string; name: string; n: number }[]; /** How many papers name a remedy company, and how many do not. */ company: { yes: number; no: number }; openAccess: number; pdf: number; figures: number; fullText: number; mentions: number };
 export type Stats = {
   /** Papers about homeopathy, and papers that only mention it. The catalogue holds both, so add them for a total. */
   about: number; mentions: number; authors: number; institutions: number; newest: string | null;
@@ -59,12 +61,14 @@ export interface Catalog {
   institutions(o: PlaceQuery): Promise<{ items: InstitutionEntry[]; total: number }>;
   /** Who gave this address on the most papers, with how many. Their other papers are not counted. */
   authorsAt(institution: string, limit: number): Promise<{ id: string; name: string; n: number }[]>;
+  /** Every journal here, by the name we show, those with the most papers first. */
+  journals(): Promise<{ name: string; n: number }[]>;
   /** Every country with an institution here, by name, and how many institutions it has. */
   countries(): Promise<{ name: string; n: number }[]>;
-  /** How many papers of this person or place each year has. Years without one are left out. */
-  years(kind: "author" | "institution", id: string): Promise<Record<string, number>>;
-  /** Of the papers of this person or place: how many are retracted, how many there are of each kind of study, and the citations of those on homeopathy that no retraction touches. */
-  counts(kind: "author" | "institution", id: string): Promise<{ retracted: number; citations: number; study: Record<string, number> }>;
+  /** How many papers of the list each year has, whatever years are chosen. Years without one are left out. */
+  years(q: ListQuery): Promise<Record<string, number>>;
+  /** Of the papers of this person or place: how many are retracted, how many report a trial of which another report was retracted, how many are corrections or notices, how many there are of each kind of study, and the citations of those on homeopathy that no retraction touches. */
+  counts(kind: "author" | "institution", id: string): Promise<{ retracted: number; trials: number; notices: number; citations: number; study: Record<string, number> }>;
   /** Who, or which institutions, share the most papers with this one. */
   partners(kind: "author" | "institution", id: string, limit: number): Promise<{ id: string; name: string; shared: number }[]>;
   stats(): Promise<Stats>;
@@ -82,6 +86,6 @@ export interface Catalog {
  * A retracted paper, or another report of a trial that a retraction was about, is in none of the lists ordered by what readers
  * or other papers did with it.
  */
-export const POPULAR: Sort[] = ["trending", "starred", "cited"];
+export const POPULAR: Sort[] = ["trending", "starred", "discussed", "cited"];
 export const TRENDING = { windowDays: 30, decayDays: 7, accountHours: 24 };
 

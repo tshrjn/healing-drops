@@ -1,7 +1,7 @@
 import { desc } from "drizzle-orm";
 import { unstable_cache } from "next/cache";
 import { join } from "node:path";
-import { db, type Db } from "../../db";
+import { answers, db, lostConnection, type Db } from "../../db";
 import { loads } from "../../db/schema";
 import { readPapers, readSources } from "../store";
 import { memoryCatalog } from "./memory";
@@ -22,9 +22,9 @@ type Keep = "load" | "minute" | "no";
  * with two choices at most, one person's or one place's papers with none, and never a range of years, which people type by hand.
  */
 export function keepList(q: ListQuery): Keep {
-  if (q.follows || q.discussed || q.sort === "starred" || q.sort === "trending" || (q.pageSize ?? 0) > 50) return "no";
+  if (q.follows || q.discussed || q.sort === "starred" || q.sort === "discussed" || q.sort === "trending" || (q.pageSize ?? 0) > 50) return "no";
   if (q.q) return "minute";
-  const choices = [...(q.topic ?? []), ...(q.study ?? []), q.outcome, q.openAccess, q.pdf, q.figures, q.fullText].filter(Boolean).length;
+  const choices = [...(q.topic ?? []), ...(q.study ?? []), q.outcome, q.journal, q.company, q.with, q.partner, q.by, q.openAccess, q.pdf, q.figures, q.fullText].filter(Boolean).length;
   return q.from || q.to || choices > (q.author || q.institution ? 0 : 2) ? "no" : "load";
 }
 /** What people type into a search box is held for a minute, so that a second page or a step back is quick. It is written nowhere. */
@@ -76,10 +76,20 @@ export function kept(c: Catalog, on: Db): Catalog {
       return words!.list;
     },
     list: keep("list", c.list, list), facets: keep("facets", c.facets, list), get: keep("get", c.get), related: keep("related", c.related, undefined, (p, n) => [p.id, n]),
-    partners: keep("partners", c.partners), years: keep("years", c.years), counts: keep("counts", c.counts), authorsAt: keep("authorsAt", c.authorsAt),
+    partners: keep("partners", c.partners), years: keep("years", c.years, list), counts: keep("counts", c.counts), journals: keep("journals", c.journals), authorsAt: keep("authorsAt", c.authorsAt),
     authors: keep("authors", c.authors, keepSearch), institutions: keep("institutions", c.institutions, keepSearch),
     stats: keep("stats", c.stats), ids: keep("ids", c.ids),
   };
 }
 
-export const catalog: Catalog = db ? kept(postgresCatalog(db), db) : memoryCatalog(readPapers(join(process.cwd(), "data/papers.ndjson")), readSources(join(process.cwd(), "data/sources.json")));
+/** Every question goes to the database while it answers, and otherwise to the file, which can always be read. */
+export const steady = (live: Catalog, file: () => Catalog, up: () => Promise<boolean>): Catalog => Object.fromEntries(Object.entries(live).map(([name, ask]) => [name, async (...a: unknown[]) => {
+  const from = (c: Catalog) => (c[name as keyof Catalog] as (...a: unknown[]) => Promise<unknown>)(...a);
+  if (!(await up())) return from(file());
+  return (ask as (...a: unknown[]) => Promise<unknown>)(...a).catch((e: unknown) => { if (!lostConnection(e)) throw e; return from(file()); });
+}])) as unknown as Catalog;
+
+let shipped: Catalog | undefined;
+/** The papers as they were when this version of the site was built. Read once, when first needed. */
+const file = () => (shipped ??= memoryCatalog(readPapers(join(process.cwd(), "data/papers.ndjson")), readSources(join(process.cwd(), "data/sources.json"))));
+export const catalog: Catalog = db ? steady(kept(postgresCatalog(db), db), file, answers) : file();

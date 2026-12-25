@@ -16,9 +16,9 @@ if [ -n "$there" ]; then
   [ "$others" = 0 ] || fail "This was not saved, because the branch $branch has commits by somebody else. Merge or close its pull request, delete the branch, and run this again."
 fi
 
-cp "$from/papers.ndjson" "$from/sources.json" homeoxiv/data/
+cp "$from/papers.ndjson" "$from/sources.json" "$from/references.tsv" homeoxiv/data/
 git checkout --quiet -B "$branch"
-git add homeoxiv/data/papers.ndjson homeoxiv/data/sources.json
+git add homeoxiv/data/papers.ndjson homeoxiv/data/sources.json homeoxiv/data/references.tsv
 if git diff --cached --quiet; then echo "Nothing has changed."; exit 0; fi
 git commit --quiet -m "$title"
 # Only if the branch still stands where it was looked at above.

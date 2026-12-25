@@ -43,6 +43,14 @@ describe("feed address", () => {
     const none = readFeed({}, "new");
     expect([filtersOn(none), feedHref("/search", s, NO_FILTERS, "relevance")]).toEqual([0, "/search?q=x"]);
   });
+  it("keeps the journal, the remedy company, and whose joint papers are listed, and carries only the first two to a new search", () => {
+    const s = readFeed({ journal: " Second Journal ", company: "yes", with: "bo-sample", partner: "beta-hospital", by: "ana" }, "new"), href = feedHref("/author/ana", s, {}, "new");
+    expect(s).toMatchObject({ journal: "Second Journal", company: "yes", with: "bo-sample", partner: "beta-hospital", by: "ana" });
+    expect(readFeed(Object.fromEntries(new URL(href, "https://x.example").searchParams), "new")).toEqual(s);
+    expect([filtersOn(s), feedHref("/author/ana", s, NO_FILTERS, "new"), filtersIn(new URL(href, "https://x.example").searchParams)]).toEqual([5, "/author/ana", expect.stringMatching(/^journal=Second(\+|%20)Journal&company=yes$/)]);
+    expect(new URL(exportHref(s, "bib", { author: "ana" }), "https://x.example").searchParams.get("with")).toBe("bo-sample");
+    expect([readFeed({ company: "maybe" }, "new").company, readFeed({ journal: "x".repeat(900) }, "new").journal!.length, readFeed({ sort: "discussed" }, "new").sort]).toEqual([undefined, 200, "discussed"]);
+  });
   it("orders people and institutions by citations only when asked", () => {
     expect([readPeople({}).sort, readPeople({ sort: "cited" }).sort, readPlaces({ sort: "cited" }).sort, readPlaces({ sort: "recent" }).sort]).toEqual(["papers", "cited", "cited", "papers"]);
   });

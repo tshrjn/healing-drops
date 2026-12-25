@@ -1,6 +1,7 @@
 import { facts, silent } from "@/lib/quotes";
 import { ADVICE, summaryText } from "@/lib/blurb";
 import { remedyMakers } from "@/lib/remedy-companies";
+import { whyNoSummary } from "@/lib/summary";
 import type { Paper, Summary } from "@/lib/types";
 import { Clamped } from "./more";
 import { CopyButton } from "./share";
@@ -8,7 +9,7 @@ import { Quotable } from "./quoting";
 
 const sourceName = (p: Paper) => (p.summary?.basis === "full-text" ? "paper" : "abstract");
 
-const Part = ({ title, children }: { title: string; children: React.ReactNode }) => <div><h3 className="font-bold">{title}</h3><div className="font-read text-lg leading-relaxed text-soft">{children}</div></div>;
+const Part = ({ title, children }: { title: string; children: React.ReactNode }) => <div><h3 className="font-bold">{title}</h3><div className="font-read text-base leading-[1.55] text-soft @md:text-lg @md:leading-relaxed">{children}</div></div>;
 
 const Rows = ({ rows }: { rows: [string, React.ReactNode][] }) => <dl className="text-base">{rows.map(([k, v]) => <div key={k} className="border-t border-rule py-2 @md:grid @md:grid-cols-[8.25rem_minmax(0,1fr)] @md:gap-x-4"><dt className="text-muted @max-md:text-sm">{k}</dt><dd className="min-w-0 break-words">{v}</dd></div>)}</dl>;
 
@@ -45,7 +46,7 @@ function checkedBy(p: Paper, s: Summary): string {
   return !s.check ? "AI-generated." : n ? `AI-generated. A second AI model compared it with the ${sourceName(p)} and left ${n === 1 ? "one point" : `${n} points`} open, shown above.` : `AI-generated, checked against the ${sourceName(p)} by a second AI model.`;
 }
 
-export function SummaryBlock({ paper: p, red }: { paper: Paper; /** Where nothing above it says so already. */ red?: boolean }) {
+export function SummaryBlock({ paper: p, red }: { paper: Paper; /** Where nothing above it says so already, but on a phone. */ red?: boolean }) {
   const s = p.summary;
   return (
     <section id="summary" aria-labelledby="summary-title" className="@container rounded-xl border border-rule bg-card px-4 py-3 @md:p-6">
@@ -53,9 +54,9 @@ export function SummaryBlock({ paper: p, red }: { paper: Paper; /** Where nothin
         <h2 id="summary-title" className="font-display text-lg font-semibold @md:text-xl">{s ? "Summary" : "At a glance"}</h2>
         <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-note @md:gap-x-2">{s && <><span className="chip">AI-generated</span><span className="chip">{s.basis === "full-text" ? "From the full paper" : "From the abstract only"}</span></>}</p>
       </div>
-      <p className="mb-3 text-sm text-soft"><strong className={`font-semibold ${red ? "text-warn" : "text-ink"}`}>Not medical advice.</strong> {ADVICE}</p>
+      <p className="mb-3 text-sm text-soft"><strong className={`font-semibold ${red ? "text-warn max-sm:hidden" : "text-ink"}`}>Not medical advice. </strong>{ADVICE}</p>
       {s ? <div className="space-y-4">
-        <Quotable anchor="summary" className="space-y-4"><p className="font-read text-xl leading-normal">{s.tldr}</p><Facts paper={p} /></Quotable>
+        <Quotable anchor="summary" className="space-y-4"><p className="font-read text-lg leading-normal @md:text-xl @md:leading-normal">{s.tldr}</p><Facts paper={p} /></Quotable>
         <Makers paper={p} />
         <OpenPoints paper={p} summary={s} />
         {/* What was found, then what limits it and who paid, and only then how it was done. */}
@@ -67,7 +68,7 @@ export function SummaryBlock({ paper: p, red }: { paper: Paper; /** Where nothin
         <Quotable anchor="summary" className="space-y-4"><Part title="Question">{s.question}</Part><Part title="Methods">{s.methods}</Part></Quotable>
         <p className="border-t border-rule pt-3 text-sm text-muted">{checkedBy(p, s)} Written by {s.model.startsWith("claude") ? "Claude" : "an AI model"} from the {s.basis === "full-text" ? "full paper" : "abstract only"}. It can contain mistakes, so check it against the source before relying on it. Funding and conflicts are copied from the paper&apos;s record.</p>
         <CopyButton mark={{ "data-copy-summary": true }} label="Copy summary with its reference" text={summaryText(p) ?? ""} />
-      </div> : <><Facts paper={p} /><Makers paper={p} /><Declared paper={p} /><p className="border-t border-rule pt-3 text-sm text-muted">{p.isRetracted ? "There is no summary, because this paper has been retracted." : p.abstractIsExcerpt ? "There is no summary, because this record holds only an excerpt of the abstract." : "There is no summary of this paper yet."}</p></>}
+      </div> : <><Facts paper={p} /><Makers paper={p} /><Declared paper={p} /><p className="border-t border-rule pt-3 text-sm text-muted">{whyNoSummary(p)}</p></>}
     </section>
   );
 }

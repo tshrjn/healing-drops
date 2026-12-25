@@ -7,6 +7,10 @@ const TINT: Record<StudyType | "retracted", [string, string, string, string]> = 
   review: ["#efe9dc", "#6b5a3c", "#312d28", "#cdb98f"], protocol: ["#f1e3d6", "#855028", "#382a1f", "#ddb08a"], commentary: ["#f3e3ea", "#8a4163", "#3a2431", "#e29dbd"], other: ["#e6eae9", "#4f6468", "#22303a", "#a3b8bf"],
 };
 export const studyColours = (type: StudyType | "retracted", plain?: boolean) => { const [bg, fg, dbg, dfg] = TINT[plain && type !== "retracted" ? "other" : type]; return { "--bg": bg, "--fg": fg, "--dbg": dbg, "--dfg": dfg } as React.CSSProperties; };
+/** Those on which small letters can be read, and that differ from each other at a glance. */
+const PEOPLE: StudyType[] = ["systematic-review", "rct", "clinical-trial", "case-report", "laboratory", "protocol", "commentary"];
+/** Tells people with the same initials apart. It comes from the id, so a person has the same one everywhere, and it means nothing. */
+export const personColours = (id: string) => studyColours(PEOPLE[[...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % PEOPLE.length]);
 
 /** `x`, `y` is the middle of its round end. */
 const Drop = ({ x, s }: { x: number; s: number }) => <path d="M0-50C10-28 30-12 30 8A30 30 0 1 1-30 8C-30-12-10-28 0-50Z" transform={`translate(${x} 11) scale(${s})`} strokeWidth={1.5 / s} />;

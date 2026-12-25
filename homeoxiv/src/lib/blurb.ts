@@ -2,8 +2,9 @@ import { BRAND } from "./brand";
 import { vancouver } from "./cite";
 import { paperHref } from "./format";
 import { remedyMakers } from "./remedy-companies";
+import { facts, silent } from "./quotes";
 import { peopleIn } from "./sample";
-import { caveatOf, designWords, noComparison } from "./taxonomy";
+import { caveatsOf, designWords, noComparison } from "./taxonomy";
 import type { Paper } from "./types";
 
 /** On a page about one paper, next to what the paper found. */
@@ -37,28 +38,32 @@ export function description(p: Paper): string {
   if (!b) return BRAND.description;
   if (!b.label) return `Retracted. ${b.text}`;
   const text = b.label === "From the abstract" && b.text.length > 180 ? `${b.text.slice(0, 177).replace(/\s+\S*$/, "")}...` : b.text;
-  return `${p.retractedTrial ? "Another report of this trial was retracted. " : ""}${noComparison(p) ? "No comparison group. " : ""}${b.label}: ${text} Not medical advice.`;
+  return `${p.retractedTrial ? "Another report of this trial was retracted. " : ""}${noComparison(p) ? "No comparison group. " : ""}${remedyMakers(p) ? `${COMPANY} ` : ""}${b.label}: ${text} Not medical advice.`;
 }
 
 /** Its title, the kind of study, where it appeared, and any warning about it. */
-const heading = (p: Paper) => [`${p.isRetracted ? "[Retracted] " : ""}${p.title}`, `${[designWords({ ...p, alone: noComparison(p), caveat: caveatOf(p) }).join(", "), `${p.journal}, ${p.publishedAt.slice(0, 4)}`].join(". ")}.`, ...(p.retractedTrial ? ["Another report of this trial was retracted."] : [])];
+/** In a few words, for places that show the paper without its page. The page says which company, and how. */
+export const COMPANY = "The record names a company that makes or sells such remedies.";
+const heading = (p: Paper) => [`${p.isRetracted ? "[Retracted] " : ""}${p.title}`, `${[designWords({ ...p, alone: noComparison(p), caveats: caveatsOf(p) }).join(", "), `${p.journal}, ${p.publishedAt.slice(0, 4)}`].join(". ")}.`, ...(p.retractedTrial ? ["Another report of this trial was retracted."] : [])];
 
 /** What is sent when a paper is shared: enough to see what kind of study it is, who wrote the summary, and any warning. The link follows it. */
 export function shareText(p: Paper): string {
-  const text = p.isRetracted ? blurb(p)!.text : p.summary ? `AI-generated summary, not medical advice: ${p.summary.tldr}` : "";
-  return [...heading(p), ...(text ? [`\n${text}`] : [])].join("\n");
+  const text = p.isRetracted ? `${blurb(p)!.text} Not medical advice.` : p.summary ? `AI-generated summary, not medical advice: ${p.summary.tldr}` : "Not medical advice.";
+  return [...heading(p), ...(remedyMakers(p) ? [COMPANY] : []), `\n${text}`].join("\n");
 }
 
-/** The summary as text to paste somewhere else. Everything a reader sees around it here goes along: who wrote it, from what, its limits, what the check left open, who paid, and the reference. */
+/** The summary as text to paste somewhere else. Everything a reader sees around it here goes along: who wrote it, from what, the kind and size of the study, its question and methods, its limits, what the check left open, who paid, and the reference. */
 export function summaryText(p: Paper): string | null {
   const s = p.summary, open = s?.check?.notes ?? [], makers = remedyMakers(p), list = (l: string[]) => l.map((x) => `- ${x}`).join("\n");
   if (!s || p.isRetracted) return null;
   return [
     heading(p).join("\n"),
     `AI-generated summary, made from the ${s.basis === "full-text" ? "full paper" : "abstract only"}. It can contain mistakes. Not medical advice. ${ADVICE}\n${s.tldr}`,
+    facts(p).map((f) => `${f.label}: ${(f.text ?? silent(p)).replace(/\.$/, "")}.${f.note ? ` ${f.note.replace(/\.$/, "")}.` : ""}`).join("\n"),
     `Findings: ${s.findings}`, ...(s.limitations.length ? [`Limits:\n${list(s.limitations)}`] : []),
     ...(open.length ? [`${open.length === 1 ? "One open point" : `${open.length} open points`} in this summary, from a second AI model that compared it with the ${s.basis === "full-text" ? "paper" : "abstract"}:\n${list(open)}`] : []),
     ["Funding and conflicts of interest, copied from the record of the paper:", `Funding: ${p.funding ?? "The record we hold does not state it."}`, `Conflicts of interest, as declared: ${p.conflicts ?? "The record we hold does not state them."}`, ...(makers ? [makers] : [])].join("\n"),
+    `Question: ${s.question}`, `Methods: ${s.methods}`,
     `Reference: ${vancouver(p)}`, `${BRAND.name}: ${BRAND.url}${paperHref(p.id)}`,
   ].join("\n\n");
 }

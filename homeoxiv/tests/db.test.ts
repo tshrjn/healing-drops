@@ -24,7 +24,7 @@ async function unsteady(drop: number, cut?: { at: RegExp; times: number }) {
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const url = new URL(base!); url.hostname = "127.0.0.1"; url.port = String((server.address() as AddressInfo).port);
   stop.push(() => { for (const s of sockets) s.destroy(); server.close(); });
-  return { db: connect(url.toString()), seen };
+  return { db: connect(url.toString()), seen, url: url.toString() };
 }
 describe.skipIf(!base)("two transactions that wait for each other", () => {
   /** Each takes one lock, waits until the other has the other one, and then asks for it. `again` makes that happen on every try. */
@@ -90,4 +90,34 @@ describe.skipIf(!base)("a database that drops connections", () => {
     expect((await db.execute(sql`select 1 as n`)).rows).toEqual([{ n: 1 }]);
     quiet.mockRestore();
   });
+});
+
+describe.skipIf(!base)("whether the database answers", () => {
+  const fresh = async () => { vi.resetModules(); return import("../src/db"); };
+  it("is asked once for all who want to know, and not again for a moment after a failure", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { answers, connect } = await fresh(), { seen, url } = await unsteady(99), db = connect(url);
+    expect(await Promise.all([answers(db), answers(db), answers(db)])).toEqual([false, false, false]);
+    expect(seen.opened).toBe(2); // one question, and the second try that every connection gets
+    expect(await answers(db)).toBe(false);
+    expect([seen.opened, quiet.mock.calls.length]).toEqual([2, 1]);
+    quiet.mockRestore();
+  });
+  it("is known without asking right after it did, and asked again after a connection was lost", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { answers, connect } = await fresh(), { seen, url } = await unsteady(0, { at: /insert into nowhere/, times: 1 }), db = connect(url), asked = () => seen.statements.filter((s) => /select 1/.test(s)).length;
+    expect([await answers(db), await answers(db), asked()]).toEqual([true, true, 1]);
+    await db.execute(sql`insert into nowhere values (1)`).catch(() => {});
+    expect([await answers(db), asked()]).toEqual([true, 2]);
+    quiet.mockRestore();
+  });
+  it("is no after four seconds of silence", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {}), silent = createServer(() => {}), { answers, connect } = await fresh();
+    await new Promise<void>((done) => silent.listen(0, "127.0.0.1", done)); stop.push(() => silent.close());
+    const start = Date.now();
+    expect(await answers(connect(`postgres://x:x@127.0.0.1:${(silent.address() as AddressInfo).port}/x`))).toBe(false);
+    expect(Date.now() - start).toBeLessThan(5_000);
+    expect(await answers(null)).toBe(false);
+    quiet.mockRestore();
+  }, 10_000);
 });

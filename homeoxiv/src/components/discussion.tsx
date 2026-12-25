@@ -20,7 +20,7 @@ const WHERE = { abstract: "On the abstract", summary: "On the AI summary", figur
 /** Words we could not find on the page are the reader's account of the paper, not the paper's own. */
 const source = (c: ThreadComment) => (c.quoteChecked ? WHERE[c.anchor!] : c.anchor === "pdf" ? `The reader's own selection from the PDF${c.page ? `, page ${c.page}` : ""}. Not checked against the file` : "Quoted by the reader. These words are not in the current text");
 /** `open` is false while accounts are not set up. Threads can then be read but not added to. */
-type Viewer = { open: boolean; signedIn: boolean; isAdmin: boolean; suspended?: boolean };
+type Viewer = { open: boolean; /** The comments cannot be read now, so nobody knows whether there are any. */ away?: boolean; signedIn: boolean; isAdmin: boolean; suspended?: boolean };
 const offline = (): Result => ({ ok: false, error: "No connection. Your text is still here, so try again." });
 
 function Ago({ iso }: { iso: string }) {
@@ -43,7 +43,7 @@ function Composer({ paperId, parentId, viewer, onDone, onPosted, autoFocus }: { 
   const [back, setBack] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null), loaded = useRef(false), sent = useRef<{ id: string; what: string } | null>(null);
   const router = useRouter();
-  const leave = () => { pending.put(key); router.push(signInHref(parentId ? `#c-${parentId}` : "#discussion")); };
+  const leave = () => router.push(signInHref(parentId ? `#c-${parentId}` : "#discussion", pending.put(key)));
   const post = () => { setError(null); start(async () => {
     // One id for one text, kept with the draft: a second press or a try after a lost answer posts nothing twice, and a changed text is a new one.
     const what = JSON.stringify([body, target?.quote]);
@@ -164,22 +164,23 @@ export function Discussion({ paperId, thread: { items, count, page, pages, order
   }, [path, pages, router]);
   // A reply whose comment has gone moves to the main box, so the words are not lost.
   useEffect(() => {
+    if (viewer.away) return;
     for (const id of drafts.replies(paperId)) if (pages === 1 && !items.some((c) => c.id === id && !c.removed)) {
       const d = drafts.get(paperId, id);
       drafts.drop(paperId, id);
       if (d && !drafts.get(paperId)) { drafts.set(paperId, undefined, d); setLost((n) => n + 1); }
     }
-  }, [paperId, items, pages]);
+  }, [paperId, items, pages, viewer.away]);
   // In a long discussion a new comment can land on another page, so follow it there.
   const posted = (id?: string) => { if (id && (pages > 1 || items.length >= 50)) return router.push(at({ comment: id }, `c-${id}`)); setFresh(id ?? null); router.refresh(); };
   const to = (n: number) => at({ thread: n }, "discussion");
   return (
     <section id="discussion" aria-labelledby="discussion-title">
-      <h2 id="discussion-title" className="font-display text-2xl font-semibold">Discussion{count > 0 && <span className="ml-2 text-lg font-normal text-muted tabular-nums">{num(count)}</span>}</h2>
+      <h2 id="discussion-title" className="font-display text-lg font-semibold sm:text-2xl">Discussion{count > 0 && <span className="ml-2 text-lg font-normal text-muted tabular-nums">{num(count)}</span>}</h2>
       <p className="mt-1 mb-4 text-sm text-muted">Comments are readers&apos; own views. They are not reviewed and are not medical advice. {viewer.open && `Select any passage of the ${inPdf ? "PDF" : "summary or abstract"} to comment on it.`}</p>
-      {viewer.open ? <Composer key={lost} paperId={paperId} viewer={viewer} onPosted={posted} /> : <p className="rounded-lg bg-sunk px-4 py-3 text-soft">{who.suspended ? "A moderator has suspended your account, so you cannot comment. You can still read everything." : "Accounts are not open yet, so commenting is unavailable."}</p>}
+      {viewer.open ? <Composer key={lost} paperId={paperId} viewer={viewer} onPosted={posted} /> : <p className="rounded-lg bg-sunk px-4 py-3 text-soft">{who.suspended ? "A moderator has suspended your account, so you cannot comment. You can still read everything." : who.away ? "The comments on this paper cannot be shown right now, and nobody can comment. Try again in a few minutes. What you have begun to write is kept in this browser." : "Accounts are not open yet, so commenting is unavailable."}</p>}
       {count > 1 && <label className="mt-6 flex items-center justify-end gap-2 text-sm text-muted">Order<select value={order} onChange={(e) => router.push(at({ order: e.target.value }, "discussion"), { scroll: false })} className="field w-auto py-1.5 text-ink">{ORDERS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>}
-      {items.length ? <ul className="[--step:0.625rem] sm:[--step:1.5rem]">{items.map((c, i) => <Item key={c.id} c={c} showParent={i === 0 || c.depth >= 5} paperId={paperId} viewer={viewer} inPdf={inPdf} onPosted={posted} />)}</ul> : <p className="mt-6 text-soft">No comments yet.</p>}
+      {items.length ? <ul className="[--step:0.625rem] sm:[--step:1.5rem]">{items.map((c, i) => <Item key={c.id} c={c} showParent={i === 0 || c.depth >= 5} paperId={paperId} viewer={viewer} inPdf={inPdf} onPosted={posted} />)}</ul> : !who.away && <p className="mt-6 text-soft">No comments yet.</p>}
       {pages > 1 && <nav aria-label="Pages of the discussion" className="mt-6 flex items-center justify-between border-t border-rule pt-4">
         {page > 1 ? <Link className="btn" href={to(page - 1)}><ArrowLeft size={15} aria-hidden />Previous</Link> : <span className="w-24" />}
         <span className="text-sm text-muted">Page {num(page)} of {num(pages)}</span>

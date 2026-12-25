@@ -40,6 +40,20 @@ export function compatible(a: NameKey, b: NameKey): boolean {
   if ((a.lead || b.lead) && !(a.lead ? b : a).full) return false; // "E Jones" is not enough to mean Weatherley-Jones
   return fits(a.given, b.given);
 }
+/** One letter more or less, one that moved ("Shukdeb", "Sukhdeb"), or one vowel for another ("Dmitry", "Dmitri"). `loose` lets one letter go from each. */
+function oneLetter(a: string, b: string, loose = false): boolean {
+  if (a === b || Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1) return false;
+  const without = (w: string, i: number) => w.slice(0, i) + w.slice(i + 1), [s, l] = a.length < b.length ? [a, b] : [b, a];
+  if (s.length < l.length) return [...l].some((_, i) => without(l, i) === s);
+  return [...a].some((x, i) => [...b].some((y, j) => without(a, i) === without(b, j) && (x === y || (i === j ? /[aeiouy]/.test(x) && /[aeiouy]/.test(y) : loose))));
+}
+/** Two names that are written out and differ by one letter, in the first name or in the surname, and fit in all else. A hint for a reader. Nobody is joined for it. */
+export function nearly(a: NameKey, b: NameKey): boolean {
+  if (!a.full || !b.full) return false;
+  const [x, y] = [a, b].map((k) => k.block.split(" ")[0]), [f, g] = [a.given[0], b.given[0]];
+  if (x === y) return oneLetter(f, g, true) && compatible(a, { ...b, block: a.block, given: [f, ...b.given.slice(1)] });
+  return f === g && oneLetter(x, y) && compatible(a, { ...b, block: a.block });
+}
 function fits(a: string[], b: string[]): boolean {
   if (!a.length || !b.length) return true;
   const [x, y] = [a[0], b[0]];

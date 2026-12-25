@@ -28,7 +28,7 @@ describe("a check of the sources", () => {
     if (u.pathname.endsWith("efetch.fcgi")) { const all = ${JSON.stringify({ 71: article("71"), 72: article("72", retracted), 75: article("75", retracted) })}; return say("<PubmedArticleSet>" + u.searchParams.get("id").split(",").map((i) => all[i] ?? "").join("") + "</PubmedArticleSet>"); }
     throw new Error("not expected: " + url);
   };`;
-  const ingest = (cwd: string) => spawnSync(resolve("node_modules/.bin/tsx"), [resolve("scripts/ingest.ts"), "--out", "data/papers.ndjson"], { cwd, encoding: "utf8", env: { ...process.env, NODE_OPTIONS: `--import=${pathToFileURL(join(cwd, "stub.mjs"))}` } });
+  const ingest = (cwd: string, ...more: string[]) => spawnSync(resolve("node_modules/.bin/tsx"), [resolve("scripts/ingest.ts"), "--out", "data/papers.ndjson", ...more], { cwd, encoding: "utf8", env: { ...process.env, NODE_OPTIONS: `--import=${pathToFileURL(join(cwd, "stub.mjs"))}` } });
 
   it("asks PubMed about papers that the lists no longer give, and says how many nobody could tell about", () => {
     const cwd = folder(), file = join(cwd, "data/papers.ndjson"), sources = join(cwd, "data/sources.json");
@@ -46,6 +46,44 @@ describe("a check of the sources", () => {
     expect(ingest(cwd).status).toBe(0);
     expect(readSources(sources)!.checked).toBe(then.toISOString().slice(0, 10));
   }, 60_000);
+  it("writes the same file again when no source has changed, and one line when one has", () => {
+    const cwd = folder(), file = join(cwd, "data/papers.ndjson"), copy = join(cwd, "before.ndjson");
+    // Invented records, as an index gives them: capitals, a label the text contradicts, an empty funder, a licence without the mark for open access.
+    const record = (n: number, title: string, more: object = {}) => ({ id: String(n), source: "MED", pmid: String(n), doi: `10.9999/x.${n}`, title, firstPublicationDate: `2020-01-${n}`, citedByCount: n, journalInfo: { journal: { title: "TEST JOURNAL OF MEDICINE" } },
+      abstractText: "<h4>BACKGROUND:</h4> Background: Invented words on homeopathy.", authorList: { author: [{ firstName: "Ana", lastName: "Exemplo", authorAffiliationDetailsList: { authorAffiliation: [{ affiliation: "Alpha University, Berlin, Germany" }] } }] }, ...more });
+    const world = (cited: number, copies = true) => writeFileSync(join(cwd, "stub.mjs"), `
+      const records = ${JSON.stringify([record(11, "HOMEOPATHY FOR INVENTED PAIN IN RATS", { pubTypeList: { pubType: ["Randomized Controlled Trial"] }, grantsList: { grant: [{ agency: "Funded by" }] }, citedByCount: cited }), record(12, "Homeopathy in the clinic: an observational study", { pubTypeList: { pubType: ["Clinical Trial"] }, abstractText: "Patients were randomized into two groups.", license: "cc by-nc", isOpenAccess: "N" }), record(13, "Homeopathy with an open copy", { pmcid: "PMC13" }), { ...record(14, "Homeopathy with an open copy"), doi: "10.9999/x.13", abstractText: "" }])};
+      const figure = (n) => \`<fig><label>Figure \${n}.</label><caption><p>Flow chart number \${n} of the invented trial</p></caption><graphic xlink:href="f\${n}.jpg"/></fig>\`;
+      const S3 = "s3://pmc-oa-opendata/PMC13.1/";
+      globalThis.fetch = async (url) => {
+        const u = new URL(url), say = (b) => new Response(typeof b === "string" ? b : JSON.stringify(b));
+        if (u.host === "www.ebi.ac.uk") return say({ hitCount: 4, resultList: { result: records } });
+        if (u.pathname.endsWith("esearch.fcgi")) return say({ esearchresult: { idlist: [] } });
+        if (u.pathname.endsWith("efetch.fcgi")) return say("<PubmedArticleSet></PubmedArticleSet>");
+        if (${!copies}) return new Response("", { status: 403 });
+        if (u.searchParams.get("list-type")) return say("<Key>metadata/PMC13.1.json</Key>");
+        if (u.pathname === "/metadata/PMC13.1.json") return say({ pmcid: "PMC13", version: 1, license_code: "CC BY", pdf_url: S3 + "a.pdf", xml_url: S3 + "a.xml", media_urls: [S3 + "f1.jpg", S3 + "f2.jpg"] });
+        if (u.pathname === "/PMC13.1/a.xml") return say("<article><front><funding-statement>Funding: The Invented Fund</funding-statement></front><body><p>" + "Invented words. ".repeat(200) + "</p>" + figure(1) + figure(2) + "</body></article>");
+        throw new Error("not expected: " + url);
+      };`);
+    mkdirSync(join(cwd, "data")); world(5);
+    const again = (...more: string[]) => { const r = ingest(cwd, "--fresh", ...more); expect(r.status, r.stderr).toBe(0); return readFileSync(file, "utf8"); };
+    again();
+    const now = () => new Map(readPapers(file).map((p) => [p.id, p])), first = now();
+    expect([...first.values()].map((p) => [p.id, p.studyType, p.isOpenAccess, p.funding, p.moreFigures?.length, p.also])).toEqual([["13", "other", true, "The Invented Fund", 1, ["14"]], ["12", "rct", true, null, undefined, undefined], ["11", "laboratory", false, null, undefined, undefined]]);
+    // Then somebody writes a summary, and a paper stands there that no list gives any more.
+    writePapers(file, [...first.values()].map((p) => (p.id === "13" ? { ...p, summary: { ...fixturePapers[1].summary!, sourceHash: "" } } : p)).concat(paper("15")));
+    const kept = readFileSync(file, "utf8"); writeFileSync(copy, kept);
+    expect(again()).toBe(kept); expect(now().get("13")!.summary).not.toBeNull();
+    const told = () => sourcesReport(readPapers(copy), readPapers(file), { checked: "2026-12-25", missed: 1 }, { tests: true }).body;
+    expect(told()).toContain("- Nothing else differs in the papers that were here before.");
+    // The open copies cannot be fetched this time. That takes no figure, PDF or licence away.
+    world(5, false); expect(again()).toBe(kept);
+    // One paper is cited once more.
+    world(6); const lines = kept.split("\n"), next = again().split("\n");
+    expect(next.filter((l, i) => l !== lines[i])).toEqual([lines.find((l) => l.startsWith('{"id":"11"'))!.replace('"citedBy":5', '"citedBy":6')]);
+    expect(told()).toContain("- 1 paper that was here before differs, by field: `citedBy` 1. Citation counts change every week.");
+  }, 120_000);
   it("reads the day only from a whole file", () => {
     const file = join(folder(), "sources.json");
     expect(readSources(file)).toBeNull();
@@ -105,7 +143,7 @@ case "$*" in *compare*) cat "$SAYS/others";; *"-X POST"*) [ ! -e "$SAYS/refuse" 
     writeFileSync(`${d}/work/homeoxiv/data/papers.ndjson`, "old\n");
     sh("git checkout -q -B main && git add . && git commit -qm first && git push -q origin main");
     const run = (papers: string, title = "Sources: 1 NEW RETRACTION") => {
-      for (const [f, t] of Object.entries({ "papers.ndjson": papers, "sources.json": "{}\n", "title.txt": `${title}\n`, "body.md": "Body\n" })) writeFileSync(`${d}/from/${f}`, t);
+      for (const [f, t] of Object.entries({ "papers.ndjson": papers, "sources.json": "{}\n", "references.tsv": "", "title.txt": `${title}\n`, "body.md": "Body\n" })) writeFileSync(`${d}/from/${f}`, t);
       writeFileSync(`${d}/log`, ""); sh("git checkout -q main");
       const r = spawnSync("homeoxiv/scripts/sources-pr.sh", [`${d}/from`], { cwd: `${d}/work`, env, encoding: "utf8" });
       return { status: r.status, out: r.stdout, asked: readFileSync(`${d}/log`, "utf8") };
@@ -137,7 +175,7 @@ case "$*" in *compare*) cat "$SAYS/others";; *"-X POST"*) [ ! -e "$SAYS/refuse" 
     writeFileSync(`${d}/says/refuse`, "");
     const r = run("new\n");
     expect(r.status).toBe(1); expect(r.out).toContain("Allow GitHub Actions to create and approve pull requests");
-    sh("git checkout -q main && printf '{}\\n' > homeoxiv/data/sources.json && git add . && git commit -qm second && git push -q origin main");
+    sh("git checkout -q main && printf '{}\\n' > homeoxiv/data/sources.json && touch homeoxiv/data/references.tsv && git add . && git commit -qm second && git push -q origin main");
     const none = run("old\n");
     expect([none.status, none.out]).toEqual([0, "Nothing has changed.\n"]);
   });

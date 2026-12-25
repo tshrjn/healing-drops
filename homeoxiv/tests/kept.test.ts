@@ -5,7 +5,7 @@ import type { Catalog, ListQuery } from "../src/lib/catalog/types";
 // Stands in for the store of Next, which works only inside it: it keeps what was returned, and nothing that failed.
 const store = vi.hoisted(() => new Map<string, unknown>());
 vi.mock("next/cache", () => ({ unstable_cache: (run: () => Promise<unknown>, key: string[]) => async () => { const k = key.join("|"); if (!store.has(k)) store.set(k, JSON.parse(JSON.stringify(await run()))); return store.get(k); } }));
-const { kept, keepList } = await import("../src/lib/catalog");
+const { kept, keepList, steady } = await import("../src/lib/catalog");
 
 const loads = { select: () => ({ from: () => ({ orderBy: () => ({ limit: async () => [{ id: 7 }] }) }) }) } as unknown as Db;
 const asked: string[] = [];
@@ -32,7 +32,7 @@ describe("what the site keeps between visits", () => {
   it("keeps the lists that many people open, and not every mix of filters", () => {
     const keep = (q: Partial<ListQuery>) => keepList({ sort: "new", about: true, page: 2, ...q });
     for (const q of [{}, { topic: ["skin"] }, { topic: ["skin"], study: ["rct" as const] }, { institution: "x" }, { pdf: true, sort: "cited" as const }]) expect(keep(q), JSON.stringify(q)).toBe("load");
-    for (const q of [{ from: 1900 }, { to: 1999 }, { topic: ["a", "b", "c"] }, { topic: ["a"], pdf: true, fullText: true }, { institution: "x", topic: ["skin"] }, { sort: "starred" as const }, { sort: "trending" as const }, { discussed: true }]) expect(keep(q), JSON.stringify(q)).toBe("no");
+    for (const q of [{ from: 1900 }, { to: 1999 }, { topic: ["a", "b", "c"] }, { topic: ["a"], pdf: true, fullText: true }, { institution: "x", topic: ["skin"] }, { sort: "starred" as const }, { sort: "trending" as const }, { sort: "discussed" as const }, { discussed: true }, { journal: "x", company: "yes" as const, with: "y" }]) expect(keep(q), JSON.stringify(q)).toBe("no");
     expect(keep({ q: "asthma", topic: ["a", "b", "c"] })).toBe("minute");
   });
   it("keeps the file of a list when it keeps the list, and never that of a search or of someone's library", async () => {
@@ -61,5 +61,20 @@ describe("what the site keeps between visits", () => {
     await ask("asthma");
     expect(times("list")).toBe(203);
     vi.useRealTimers();
+  });
+});
+
+describe("the papers when the database is away", () => {
+  const from = (what: string, fail?: unknown) => new Proxy({} as Catalog, { get: () => async () => { if (fail) throw fail; return what; }, ownKeys: () => ["get", "list"], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) });
+  it("come from the file, also when it goes away while it is being asked", async () => {
+    const c = (up: boolean, fail?: unknown) => steady(from("database", fail), () => from("file"), async () => up);
+    expect([await c(true).get("1"), await c(false).get("1"), await c(true, { cause: { code: "ECONNREFUSED" } }).list({ sort: "new" })]).toEqual(["database", "file", "file"]);
+    // A mistake of ours is not an outage, and is not hidden behind old data.
+    await expect(c(true, new Error("no such column")).get("1")).rejects.toThrow("no such column");
+  });
+  it("are not read from the file while the database answers", async () => {
+    const file = vi.fn(() => from("file"));
+    await steady(from("database"), file, async () => true).get("1");
+    expect(file).not.toHaveBeenCalled();
   });
 });

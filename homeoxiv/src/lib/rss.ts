@@ -1,3 +1,4 @@
+import { COMPANY } from "./blurb";
 import { BRAND } from "./brand";
 import { catalog, type Catalog, type ListQuery } from "./catalog";
 import type { Card } from "./card";
@@ -13,7 +14,7 @@ const xml = (s: string) => s.replace(/[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\u{10000}-
 /** A reader of feeds sees this without the page around it, so it says what kind of study it is, who wrote the text, and any warning. */
 export function about(p: Card): string {
   const b = p.blurb, text = b && (b.label === "AI summary" ? `AI-generated summary, not medical advice: ${b.text}` : b.label ? `${b.label}: ${b.text}` : b.text);
-  return [`${[...designWords(p), p.isPreprint && "preprint, not peer reviewed", p.journal].filter(Boolean).join(", ")}.`, p.retractedTrial && "Another report of this trial was retracted.", text].filter(Boolean).join(" ");
+  return [`${[...designWords(p), p.isPreprint && "preprint, not peer reviewed", p.journal].filter(Boolean).join(", ")}.`, p.retractedTrial && "Another report of this trial was retracted.", p.company && COMPANY, text].filter(Boolean).join(" ");
 }
 
 /** The newest papers of a list, as the page of the same address shows them without filters. */

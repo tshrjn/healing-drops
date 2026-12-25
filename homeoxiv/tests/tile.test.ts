@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardOf, tileOf } from "../src/lib/card";
+import { besideFigure, cardOf, tileOf } from "../src/lib/card";
 import { groupsIn, pack, share, subjectIn } from "../src/lib/drawing";
 import { againstOf, pooled } from "../src/lib/taxonomy";
 import type { Paper, StudyType, Summary } from "../src/lib/types";
@@ -12,8 +12,18 @@ const blinded = { tldr: "A double-blind trial.", studyDesign: "Randomised, doubl
 
 describe("the drawing on a card without a figure", () => {
   it("shows people, comparison, blinding and the authors' result, in plain words", () => {
-    expect(tile("rct", { ...blinded, participants: 1240, reportedResult: "no-difference" })).toEqual({ count: ["1,240", "people"], kind: null, lines: ["Double-blind, placebo"], warn: false, result: "no difference", groups: [1240] });
+    expect(tile("rct", { ...blinded, participants: 1240, reportedResult: "no-difference" })).toEqual({ count: ["1,240", "people"], kind: null, lines: ["Double-blind, placebo"], warn: false, result: ["Authors report", "no difference"], groups: [1240] });
     expect(tile("rct", { ...blinded, participants: 1 }).count).toEqual(["1", "person"]);
+  });
+
+  it("says that a result is unclear as plainly as it says that there was a benefit", () => {
+    const of = (reportedResult: Summary["reportedResult"]) => tile("rct", { ...blinded, participants: 40, reportedResult }).result;
+    expect([of("unclear"), of("favours-homeopathy")]).toEqual([["Result:", "unclear"], ["Authors report", "a benefit"]]);
+  });
+  it("loses no fact when a figure of the paper takes its place", () => {
+    const of = (...p: Parameters<typeof make>) => besideFigure(cardOf(make(...p)));
+    expect([of("laboratory", { control: null }), of("systematic-review", { sampleSize: "32 trials with 1,778 people" }), of("protocol"), of("rct", blinded)]).toEqual([["Not in people"], ["32 trials"], ["No results yet"], []]);
+    expect(of("systematic-review", { sampleSize: "32 trials" }, { isRetracted: true })).toEqual([]);
   });
 
   it("never claims a comparison or blinding that is not on record", () => {
@@ -39,7 +49,7 @@ describe("the drawing on a card without a figure", () => {
   });
 
   it("names the kind of study and the topic of a paper without a summary, so that it is never empty", () => {
-    expect(tileOf(cardOf({ ...bare, abstract: [], summary: null } as Paper))).toMatchObject({ count: null, kind: "Randomised trial", lines: ["Respiratory & allergy"], result: null, groups: null });
+    expect(tileOf(cardOf({ ...bare, abstract: [], summary: null } as Paper))).toMatchObject({ count: null, kind: "Randomised trial", lines: ["Blinding not stated"], result: null, groups: null });
     expect(tileOf(cardOf({ ...bare, studyType: "other", summary: null, topics: ["skin"] } as Paper))).toMatchObject({ kind: "Other paper", lines: ["Skin"] });
   });
 

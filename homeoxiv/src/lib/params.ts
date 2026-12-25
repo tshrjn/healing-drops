@@ -6,7 +6,7 @@ import type { StudyType } from "./types";
 
 export type Search = Record<string, string | string[] | undefined>;
 export type FeedState = {
-  sort: Sort | "following"; topic?: string[]; study?: StudyType[]; outcome?: Outcome; institution?: string; from?: number; to?: number; oa: boolean; pdf: boolean; discussed: boolean; figures: boolean; full: boolean; mentions: boolean; page: number; q?: string;
+  sort: Sort | "following"; topic?: string[]; study?: StudyType[]; outcome?: Outcome; institution?: string; journal?: string; company?: "yes" | "no"; /** On the page of a person or a place: who or which place shares the papers, and who wrote them there. */ with?: string; partner?: string; by?: string; from?: number; to?: number; oa: boolean; pdf: boolean; discussed: boolean; figures: boolean; full: boolean; mentions: boolean; page: number; q?: string;
 };
 
 /** The same shape that a page gets, with every value of a name that is given more than once. */
@@ -24,21 +24,21 @@ const TOPIC_IDS = [...TOPIC_BY_ID.keys()], STUDY_IDS = Object.keys(STUDY_TYPES) 
 /** Reads the address bar. Anything unknown falls back to the default. */
 export function readFeed(s: Search, fallback: Sort): FeedState {
   const get = (k: string) => one(s[k]);
-  const outcome = get("outcome"), page = Number(get("page"));
+  const outcome = get("outcome"), company = get("company"), name = (k: string, longest = 100) => get(k)?.trim().slice(0, longest) || undefined, page = Number(get("page"));
   let from = year(get("from")), to = year(get("to"));
   if (from && to && from > to) [from, to] = [to, from];
   return {
-    sort: (["new", "trending", "starred", "cited", "following", "relevance"] as const).find((x) => x === get("sort")) ?? fallback,
+    sort: (["new", "trending", "starred", "discussed", "cited", "following", "relevance"] as const).find((x) => x === get("sort")) ?? fallback,
     topic: several(s.topic, TOPIC_IDS), study: several(s.study, STUDY_IDS),
     outcome: outcome && Object.hasOwn(OUTCOMES, outcome) ? (outcome as Outcome) : undefined,
-    institution: get("institution")?.slice(0, 100) || undefined,
+    institution: name("institution"), journal: name("journal", 200), company: company === "yes" || company === "no" ? company : undefined, with: name("with"), partner: name("partner"), by: name("by"),
     from, to, oa: get("oa") === "1", pdf: get("pdf") === "1", discussed: get("discussed") === "1", figures: get("figures") === "1", full: get("full") === "1", mentions: get("mentions") === "1",
     page: Number.isInteger(page) && page > 0 && page < 10_000 ? page : 1,
     q: get("q")?.trim().slice(0, 200) || undefined,
   };
 }
 
-const KEYS = ["q", ...FILTERS] as const;
+const KEYS = ["q", ...FILTERS, "with", "partner", "by"] as const;
 
 /** Changing a filter goes back to page 1 unless the change is the page itself. */
 export function feedHref(path: string, state: FeedState, change: Partial<FeedState>, fallback: Sort): string {
@@ -55,11 +55,11 @@ export function feedHref(path: string, state: FeedState, change: Partial<FeedSta
 export const narrows = (f: FeedState, scope?: Partial<ListQuery>) => (f.sort === "new" || f.sort === "cited" || f.sort === "relevance") && !scope?.author && !scope?.institution;
 
 export const toQuery = (f: FeedState): ListQuery => ({
-  sort: f.sort === "following" ? "new" : f.sort, page: f.page, q: f.q, topic: f.topic, study: f.study, outcome: f.outcome, institution: f.institution, openAccess: f.oa || undefined, pdf: f.pdf || undefined, discussed: f.discussed || undefined, figures: f.figures || undefined, fullText: f.full || undefined, from: f.from, to: f.to,
+  sort: f.sort === "following" ? "new" : f.sort, page: f.page, q: f.q, topic: f.topic, study: f.study, outcome: f.outcome, institution: f.institution, journal: f.journal, company: f.company, with: f.with, partner: f.partner, by: f.by, openAccess: f.oa || undefined, pdf: f.pdf || undefined, discussed: f.discussed || undefined, figures: f.figures || undefined, fullText: f.full || undefined, from: f.from, to: f.to,
 });
 /** Everything a list shows, from the address bar, the page it is on and who the reader follows. */
 export const listQuery = (f: FeedState, scope?: Partial<ListQuery>, follows?: Follows): ListQuery => ({ ...toQuery(f), ...scope, follows, about: (narrows(f, scope) && !f.mentions) || undefined });
-export const NO_FILTERS = { topic: undefined, study: undefined, outcome: undefined, institution: undefined, from: undefined, to: undefined, oa: false, pdf: false, discussed: false, figures: false, full: false, mentions: false } satisfies Partial<FeedState>;
+export const NO_FILTERS = { topic: undefined, study: undefined, outcome: undefined, institution: undefined, journal: undefined, company: undefined, with: undefined, partner: undefined, by: undefined, from: undefined, to: undefined, oa: false, pdf: false, discussed: false, figures: false, full: false, mentions: false } satisfies Partial<FeedState>;
 /** The most papers in one file of references from a list. */
 export const EXPORTED = 500;
 /** The address of that file. `scope` is the person, place or topic whose page the list is on. */
@@ -69,7 +69,7 @@ export function exportHref(state: FeedState, as: "bib" | "ris", scope?: Partial<
   return `/export?${p}`;
 }
 /** How many filters are on. */
-export const filtersOn = (f: FeedState) => [...(f.topic ?? []), ...(f.study ?? []), f.outcome, f.institution, f.from ?? f.to, f.oa, f.pdf, f.discussed, f.figures, f.full].filter(Boolean).length;
+export const filtersOn = (f: FeedState) => [...(f.topic ?? []), ...(f.study ?? []), f.outcome, f.institution, f.journal, f.company, f.with, f.partner, f.by, f.from ?? f.to, f.oa, f.pdf, f.discussed, f.figures, f.full].filter(Boolean).length;
 
 export type PeopleState = { q?: string; topic?: string; /** Only who gave this address. */ institution?: string; sort: NonNullable<PeopleQuery["sort"]>; page: number };
 export function readPeople(s: Search): PeopleState {

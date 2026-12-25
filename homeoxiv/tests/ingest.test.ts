@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseAffiliation } from "../src/lib/affiliations";
+import { REMEDY_COMPANIES } from "../src/lib/remedy-companies";
 import { normalizeRecord, parseAbstract, type EpmcRecord } from "../src/lib/ingest/europepmc";
 import { applyOa, readJats } from "../src/lib/ingest/pmc-oa";
 import { parsePubmed } from "../src/lib/ingest/pubmed";
@@ -11,7 +12,7 @@ import { canSummarize, canUseFullText, checkSummary, countsPeople, peopleOnly } 
 import CHECKED from "../src/lib/study-types.json";
 import { aboutHomeopathy, classifyStudy, classifyTopics, recheckStudy, STUDY_TYPES } from "../src/lib/taxonomy";
 import { journalName, plain, sentenceCase } from "../src/lib/text";
-import { canUseFigure, figuresOf } from "../src/lib/figures";
+import { canUseFigure, cardFigure, figuresOf } from "../src/lib/figures";
 import { passages } from "../src/lib/quotes";
 import { onlyFunding, onlyInterests } from "../src/lib/statements";
 import { readPapers } from "../src/lib/store";
@@ -97,6 +98,21 @@ describe("affiliations", () => {
     ["Institute of Complementary Medicine, University of Bern, Bern, Switzerland", "University of Bern", "Switzerland"],
   ])("%s", (raw, name, country) => expect(parseAffiliation(raw)).toMatchObject({ name, country }));
   it("leaves out what it cannot recognise", () => expect(parseAffiliation("Private practice, 12 High Street, Leeds, UK")).toBeNull());
+  // These name no university, hospital or "GmbH", and were dropped. So a paper by people at a maker of remedies did not say so.
+  it.each([
+    ["Laboratoires Boiron, Messimy, France", "boiron", "France"], ["Boiron, 20 Rue de la Liberation, 69110 Sainte Foy-lès-Lyon, France", "boiron", "France"],
+    ["SIGO Homeopathy, Campo Grande, Mato Grosso do Sul, Brazil.", "sigo-homeopatia", "Brazil"], ["Department of Research, Biosimilia Private Limited, Mumbai, India", "biosimilia", "India"],
+    ["DHU-Arzneimittel, Karlsruhe, Germany", "deutsche-homoopathie-union", "Germany"], ["Deutsche Homöopathie-Union, Karlsruhe, Germany", "deutsche-homoopathie-union", "Germany"], ["Dr. Willmar Schwabe, Karlsruhe, Germany", "willmar-schwabe-gmbh", "Germany"],
+    ["Heel GmbH, Baden-Baden, Germany", "biologische-heilmittel-heel-gmbh", "Germany"], ["Hevert-Arzneimittel, Nussbaum, Germany", "hevert-arzneimittel-gmbh", "Germany"], ["Weleda AG, Arlesheim, Switzerland", "weleda", "Switzerland"],
+  ])("knows a maker of remedies by its name alone: %s", (raw, id, country) => {
+    expect(parseAffiliation(raw)).toMatchObject({ id, country });
+    expect(REMEDY_COMPANIES).toHaveProperty(id);
+  });
+  it.each([["Heel Pain Centre, Leeds, UK", "Heel Pain Centre"], ["Boiron Chair, Example University, Lyon, France", "Example University"], ["Boiron Foundation, Lyon, France", "Boiron Foundation"], ["World Health Organization (WHO), Geneva, Switzerland", "World Health Organization (WHO)"], ["Karl und Veronica Carstens-Stiftung, Essen, Germany", "Karl und Veronica Carstens-Stiftung"]])("takes no other place for a company: %s", (raw, name) => {
+    const place = parseAffiliation(raw)!;
+    expect(place.name).toBe(name);
+    expect(REMEDY_COMPANIES).not.toHaveProperty(place.id);
+  });
 });
 
 describe("classification", () => {
@@ -176,6 +192,11 @@ describe("licences", () => {
     expect(normalizeLicense("cc by-nc-nd")).toBe("CC BY-NC-ND");
     expect(normalizeLicense("https://creativecommons.org/licenses/by/4.0/")).toBe("CC BY");
     expect(normalizeLicense("TDM")).toBeNull();
+    for (const zero of ["CC0", "cc-0", "CC Zero", "https://creativecommons.org/publicdomain/zero/1.0/"]) expect(normalizeLicense(zero), zero).toBe("CC0");
+    // The mark says that someone believes no copyright is left. It gives nobody a right.
+    for (const not of ["https://creativecommons.org/publicdomain/mark/1.0/", "Public domain", "public-domain", "acc01"]) expect(normalizeLicense(not), not).toBeNull();
+    // Many papers under CC BY add that CC0 is for their data.
+    expect(normalizeLicense("http://creativecommons.org/licenses/by/4.0/ The waiver http://creativecommons.org/publicdomain/zero/1.0/ applies to the data")).toBe("CC BY");
   });
   it("never shows NonCommercial or unlicensed material", () => {
     for (const l of ["CC BY-NC", "CC BY-NC-SA", "CC BY-NC-ND", null]) { expect(canShowFigure(l)).toBe(false); expect(canShowPdf(l)).toBe(false); }
@@ -225,6 +246,12 @@ describe("several figures", () => {
     const p = applyOa(paper, meta, three);
     expect(figuresOf(p).map((f) => [f.label, f.caption])).toEqual([["Fig. 1", "Flow diagram"], ["Fig. 3", "Forest plot of the trials"], [undefined, "Bar chart of scores"]]);
     expect(passages(p, "figure")).toEqual(["Flow diagram", "Forest plot of the trials", "Bar chart of scores"]);
+    expect(cardFigure(p)?.caption).toBe("Forest plot of the trials");
+  });
+  it("leave a chart of how studies or people were chosen off the card, and nothing else", () => {
+    const one = (caption: string) => cardFigure({ ...paper, figure: { url: "x", caption, license: "CC BY", attribution: "Invented" } });
+    for (const c of ["CONSORT flow diagram. ITT, intention to treat.", "PRISMA 2020 flowchart", "Flow-chart of the study", "Literature review process.", "Selection process of the eligible papers", "Data selection", "Search strategy.", "Screening of studies", "Flow of participants"]) expect(one(c), c).toBeNull();
+    for (const c of ["Forest plot of the selected trials", "Simplified selection of a homeopathic remedy", "Primary screening of 26 homeopathic medicines", "Blood flow after 10 minutes", "Workflow of the preparation", "Number of studies per year"]) expect(one(c), c).not.toBeNull();
   });
   it("are none on a retracted paper, a case report, or under a NonCommercial licence", () => {
     for (const p of [applyOa({ ...paper, isRetracted: true }, meta, three), applyOa({ ...paper, studyType: "case-report" }, meta, three), applyOa(paper, { ...meta, license_code: "CC BY-NC" }, three)]) expect([figuresOf(p), p.moreFigures]).toEqual([[], undefined]);
@@ -245,6 +272,9 @@ describe("conflict statements", () => {
       ["StatementThe authors declare none.", "The authors declare none."], ["Declaration of Interests: One author sells remedies.", "One author sells remedies."],
       ["Source of support: Nil Conflict of interest: One author sells remedies.", "One author sells remedies."], ["Statements by one author were paid for.", "Statements by one author were paid for."],
       ["Ethics approval: Granted. Consent to participate: Given.", null], ["", null], [null, null],
+      ["All authors have read and approved the final manuscript.", null], ["All authors read and approved it. One author sells remedies.", "One author sells remedies."],
+      ["The authors have read the policy on conflicts of interest and declare none.", "The authors have read the policy on conflicts of interest and declare none."],
+      ["the authors declare none.", "The authors declare none."], ["maker of remedies paid one author.", "… maker of remedies paid one author."],
       ["The disclosure of this trial was funding: none.", "The disclosure of this trial was funding: none."],
     ] as const) expect(onlyInterests(from), String(from)).toBe(to);
     const said = `One author is paid. ${"More words here. ".repeat(100)}And by a maker of remedies.`;
@@ -254,7 +284,7 @@ describe("conflict statements", () => {
   it("leave who paid without a heading, and nothing where the record breaks off", () => {
     for (const [from, to] of [
       ["Funding: The authors received none.", "The authors received none."], ["Funding Information This work was paid for by a maker.", "This work was paid for by a maker."], ["Funding None.", "None."], ["Sources of funding: None.", "None."],
-      ["Funding for this study came from a maker.", "Funding for this study came from a maker."], ["Funding/Support:A maker paid.", "A maker paid."], ["funded by", null], ["This study was supported by", null], ["Supported by a maker.", "Supported by a maker."], ["Boiron", "Boiron"], [null, null],
+      ["Funding for this study came from a maker.", "Funding for this study came from a maker."], ["Funding/Support:A maker paid.", "A maker paid."], ["funded by", null], ["This study was supported by", null], ["Supported by a maker.", "Supported by a maker."], ["Boiron", "Boiron"], [null, null], ["of Invented University; Error! Hyperlink reference not valid.", "Invented University"], ["the state paid.", "The state paid."],
     ] as const) expect(onlyFunding(from), String(from)).toBe(to);
   });
   it("are found under their own title in a block of declarations", () => {
@@ -262,6 +292,12 @@ describe("conflict statements", () => {
     expect(back('<notes><title>Declarations</title><notes id="a"><title>Ethics approval</title><p>Approved.</p></notes><notes notes-type="COI-statement"><title>Competing interests</title><p>None.</p></notes></notes>')).toBe("None.");
     expect(back('<fn-group><fn fn-type="COI-statement"><p><bold>Human subjects:</bold> Consent was obtained.</p><p><bold>Conflicts of interest:</bold> One author sells remedies.</p></fn></fn-group>')).toBe("One author sells remedies.");
     expect(back('<sec sec-type="COI-statement"><title>Declarations</title><sec><title>Ethics approval</title><p>Approved.</p></sec><sec><title>Competing interests</title><p>None.</p></sec></sec>')).toBe("None.");
+    // In the body, "Disclosure" can be a part of the paper itself.
+    const body = (x: string) => readJats(`<article><body><sec><title>Results</title><p>${"Invented. ".repeat(20)}</p></sec>${x}</body></article>`).conflicts;
+    expect(body("<sec><title>Disclosure</title><p>Disclosure theory sets out why patients tell their doctors.</p></sec>")).toBeNull();
+    expect(body("<sec><title>Disclosure</title><p>The authors have no financial interests to disclose.</p></sec>")).toBe("The authors have no financial interests to disclose.");
+    expect(body("<sec><title>Conflicts of interest</title><p>One author sells remedies.</p></sec>")).toBe("One author sells remedies.");
+    expect(back("<sec><title>Disclosure</title><p>One author sells remedies.</p></sec>")).toBe("One author sells remedies.");
     expect(back('<sec sec-type="COI-statement"><sec><title>Key messages</title><p>It works.</p></sec></sec>')).toBeNull();
   });
 });
@@ -365,6 +401,15 @@ describe("study types from the text", () => {
     expect(recheckStudy("review", "Testum on mice", "")).toBe("review");
     expect(recheckStudy("other", "Testum on mice", "")).toBe("laboratory");
     expect(recheckStudy("rct", "Testum in piglets", "")).toBe("laboratory");
+    // By the index a trial, by its title observational, and by its methods randomised after all.
+    expect(recheckStudy("clinical-trial", "Testum in the clinic: an observational study", "Patients were seen twice.")).toBe("observational");
+    expect(recheckStudy("clinical-trial", "Testum in the clinic: an observational study", "Patients were randomized into two groups.")).toBe("rct");
+  });
+  it("a cohort study is one, even when it calls itself open-label or an index files it as a trial", () => {
+    const title = "Testum in the prevention of fever: a prospective, open-label, community-based, parallel cohort study";
+    expect([classifyStudy([], title, ""), classifyStudy(["Clinical Trial"], title, ""), recheckStudy("clinical-trial", title, "")]).toEqual(["observational", "observational", "observational"]);
+    expect(classifyStudy([], "Testum for pain: a randomised trial within a cohort study", "")).toBe("rct");
+    expect(classifyStudy([], "Testum for pain: an open-label study", "")).toBe("clinical-trial");
   });
   it("chemists and surgeons use the word for something else", () => {
     expect(aboutHomeopathy("Towards \"homeopathic\" palladium-catalysed coupling", "Chem")).toBe(false);

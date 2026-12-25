@@ -64,6 +64,7 @@ export function sourceText(p: Paper, fullText: string | null): string {
   return [
     `Title: ${p.title}`, `Journal: ${p.journal} (${p.publishedAt.slice(0, 4)})`,
     p.isRetracted ? "Status: this paper has been RETRACTED. Say so in the tldr." : "",
+    !p.isRetracted && p.retractedTrial ? "Status: another report of the same trial has been RETRACTED. Say so in the tldr, and list it as a limitation." : "",
     p.isPreprint ? "Status: preprint, not peer reviewed. List this as a limitation." : "",
     p.funding ? `Funding, as the paper states it: ${p.funding}` : "", p.conflicts ? `Conflicts of interest, as the paper states them: ${p.conflicts}` : "",
     `<abstract>\n${abstract}\n</abstract>`,
@@ -75,9 +76,15 @@ export function sourceText(p: Paper, fullText: string | null): string {
 export const canUseFullText = (p: Paper) => canShowFigure(p.license);
 
 /** Too little text gives the model nothing to summarise, and it would have to guess. A retracted paper gets the notice, not a summary. */
-export function canSummarize(p: Paper): boolean {
-  return !p.isRetracted && !p.abstractIsExcerpt && p.abstract.reduce((n, s) => n + s.text.length, 0) >= 250;
-}
+export const canSummarize = (p: Paper): boolean => !p.isRetracted && !p.abstractIsExcerpt && letters(p) >= 250;
+const letters = (p: Paper) => p.abstract.reduce((n, s) => n + s.text.length, 0);
+/** What a paper without a summary says about it. Only a reason that its record shows, and otherwise none. */
+export const whyNoSummary = (p: Paper): string =>
+  p.isRetracted ? "There is no summary, because this paper has been retracted."
+  : p.abstractIsExcerpt ? "There is no summary, because this record holds only an excerpt of the abstract."
+  : !letters(p) ? "There is no summary, because the record of this paper has no abstract."
+  : !canSummarize(p) ? "There is no summary, because the abstract is too short to summarise."
+  : "There is no summary of this paper yet.";
 
 const NOT_PEOPLE = /\b(pig(let)?s?|swine|sows?|mice|mouse|rats?|rabbits?|dogs?|cats?|cows?|cattle|calves|heifers?|sheep|lambs?|goats?|horses?|chicks?|chickens?|broilers?|hens?|birds?|fish|tilapia|animals?|plants?|seeds?|seedlings?|larvae|cells?|samples?|studies|articles|papers|trials)\b/i;
 const INVENTED_PEOPLE = /\b(hypothetical|simulated|virtual|model(l?ed)?) (population|cohort)\b/i;

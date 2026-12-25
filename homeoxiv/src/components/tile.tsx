@@ -51,7 +51,7 @@ export function StudyTile({ paper: p }: { paper: Card }) {
       {t.count && <p className="flex flex-wrap items-baseline justify-between gap-x-2"><span><strong className="mr-0.5 text-sm leading-none font-bold tabular-nums">{t.count[0]}</strong> {t.count[1]}</span>{each > 1 && <span className="tabular-nums">1 {sheets ? "sheet" : "dot"} = {num(each)}</span>}</p>}
       {t.kind && <p className="font-bold">{t.kind}</p>}
       {t.lines.map((l, i) => <p key={l} className={i === 0 && t.warn ? "font-semibold text-warn" : ""}>{l.replaceAll("-", "\u2011")}</p>)}
-      {t.result && <p>Authors<span className="sr-only"> report</span>: <strong className="font-bold">{t.result}</strong></p>}
+      {t.result && <p>{t.result[0] === "Authors report" ? <>Authors<span className="sr-only"> report</span>:</> : t.result[0]} <strong className="font-bold">{t.result[1]}</strong></p>}
     </div>
   </div>;
 }

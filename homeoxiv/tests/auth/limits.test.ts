@@ -95,6 +95,20 @@ describe.skipIf(!base)("how often one person can try", () => {
     await signIn("other@example.com", "wrong one");
     expect((await db.execute(sql`select count(*)::int n from sign_in_limits where since < now() - interval '1 day'`)).rows[0].n).toBe(0);
   });
+  it("allows 300 searches in five minutes and 60 files in ten from one place, and counts nothing else", async () => {
+    const { tooMany } = await import("../../src/auth/limits"), ask = (path: string, ip = "192.0.2.9") => tooMany(new URL(path, SITE), new Headers(ip ? { "x-real-ip": ip } : {}));
+    for (let i = 0; i < 3; i++) for (const path of ["/", "/paper/9001", "/search", "/search?q=%20", "/api/suggest?q=arnica", "/topic/skin?study=rct"]) expect(await ask(path)).toBeNull();
+    expect((await db.execute(sql`select 1 from sign_in_limits`)).rows).toEqual([]);
+    for (const path of ["/search?q=arnica", "/topic/skin?q=arnica"]) expect(await ask(path)).toBeNull();
+    await db.execute(sql`update sign_in_limits set count = 299`);
+    expect([await ask("/search?q=arnica"), await ask("/search?q=other"), await ask("/export?as=bib&q=arnica"), await ask("/search?q=arnica", "192.0.2.10"), await ask("/search?q=arnica", "")]).toEqual([null, 300, null, null, null]);
+    for (let i = 0; i < 59; i++) expect(await ask("/export?as=bib")).toBeNull();
+    expect(await ask("/export?as=ris")).toBe(600);
+    expect(JSON.stringify((await db.execute(sql`select * from sign_in_limits`)).rows)).not.toMatch(/arnica|192\.0/);
+    // The page says so in words, and when to come back.
+    const { default: proxy } = await import("../../src/proxy"), { NextRequest } = await import("next/server"), page = await proxy(new NextRequest(`${SITE}/search?q=again`, { headers: { "x-real-ip": "192.0.2.9" } }));
+    expect([page.status, page.headers.get("retry-after"), await page.text()]).toEqual([429, "300", expect.stringContaining("Too many searches from your network")]);
+  });
   it("knows a suspended address again however it is written, and keeps only a code of it", async () => {
     const { suspendedKey, keyed } = await import("../../src/auth/keyed");
     expect(new Set(["Ana.Example@gmail.com", " anaexample+two@GMAIL.com", "ana.example@googlemail.com"].map(suspendedKey)).size).toBe(1);

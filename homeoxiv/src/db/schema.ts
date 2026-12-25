@@ -128,7 +128,7 @@ export const actionUsage = pgTable("action_usage", { userId: userId(), action: t
   (t) => [primaryKey({ columns: [t.userId, t.action, t.day] })]);
 
 /**
- * Tries to sign in and codes sent, so that nobody can guess a password or fill someone's inbox. `key` is a keyed hash of an email
+ * Tries to sign in and codes sent, so that nobody can guess a password or fill someone's inbox, and searches and files from one network, so that nobody can keep the site busy. `key` is a keyed hash of an email
  * or network address, never the address itself. Rows are deleted a day after they were made.
  */
 export const signInLimits = pgTable("sign_in_limits", { key: text().notNull(), action: text().notNull(), since: at("since").notNull().defaultNow(), count: integer().notNull().default(1) },

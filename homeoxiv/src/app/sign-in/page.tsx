@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { accountsOpen, devAuth } from "@/auth/config";
+import { devAuth } from "@/auth/config";
 import { googleEnabled } from "@/auth/neon";
 import { unconfirmedEmail } from "@/auth/session";
 import { ConfirmForm, SignInForm, SignOut } from "@/auth/ui";
 import { Closed } from "@/components/closed";
-import { localPath } from "@/lib/format";
+import { known, localPath } from "@/lib/format";
+import { canUseAccounts } from "@/lib/live";
 import { one, type Search } from "@/lib/params";
 import { getViewer } from "@/lib/viewer";
 
@@ -18,10 +19,10 @@ const DONE: Record<string, { note?: string; error?: string }> = {
 };
 
 export default async function SignInPage({ searchParams }: { searchParams: Promise<Search> }) {
-  if (!accountsOpen) return <Closed title="Sign in" />;
+  if (!(await canUseAccounts())) return <Closed title="Sign in" />;
   const q = await searchParams, to = localPath(one(q.redirect_url));
   if (devAuth) redirect(`/dev-login?to=${encodeURIComponent(to)}`);
   if (await getViewer()) redirect(to);
   const waiting = await unconfirmedEmail();
-  return waiting ? <><ConfirmForm to={to} email={waiting} /><div className="flex justify-center"><SignOut label="Use a different address" /></div></> : <SignInForm to={to} google={googleEnabled} note={DONE[one(q.done) ?? ""]} />;
+  return waiting ? <><ConfirmForm to={to} email={waiting} /><div className="flex justify-center"><SignOut label="Use a different address" /></div></> : <SignInForm to={to} google={googleEnabled} note={known(DONE, one(q.done))} />;
 }

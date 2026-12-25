@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { normalizeAuthors } from "../src/lib/ingest/europepmc";
-import { compatible, nameKey, splitName } from "../src/lib/names";
+import { compatible, nameKey, nearly, splitName } from "../src/lib/names";
 import SAME from "../src/lib/same-authors.json";
 import { readPapers } from "../src/lib/store";
 import { directory, maybeSame, nameSearch, resolveAuthors, sameName } from "../src/lib/people";
+import type { Paper } from "../src/lib/types";
 import { fixturePapers } from "./fixtures/papers";
 
 type A = [name: string, orcid: string | null, place: string | null];
@@ -67,12 +68,34 @@ describe("different spellings of one name", () => {
     const branch = "Regional Research Institute (H), India";
     expect(new Set(resolveAuthors([paper("1", 2020, ["R K Sample", null, branch]), paper("2", 2021, ["Raj K Sample", null, branch])]).map((p) => p.authors[0].id)).size).toBe(2);
   });
-  it("lists who else could be the same person", () => {
+  it("lists who else could be the same person", async () => {
     const all = [...directory(resolveAuthors([paper("1", 2020, ["Corina Güthlin", null, "Alpha University"]), paper("2", 2021, ["C Guethlin", null, "Beta University"]), paper("3", 2022, ["Carl Güthlin", null, "Gamma University"])])).authors.values()];
-    expect(maybeSame(all[0], all).map((a) => a.name)).toEqual(["C Guethlin"]);
-    expect(maybeSame(all[1], all).map((a) => a.name)).toEqual(["Corina Güthlin", "Carl Güthlin"]);
+    const nobody = async () => []; expect((await maybeSame(all[0], all, nobody)).map((a) => a.name)).toEqual(["C Guethlin"]);
+    expect((await maybeSame(all[1], all, nobody)).map((a) => a.name)).toEqual(["Corina Güthlin", "Carl Güthlin"]);
     expect(nameSearch("Corina Güthlin")).toBe(" corina guthlin"); // each word starts after a space
     expect(nameSearch("C Guethlin")).toBe(" c guethlin c guthlin");
+  });
+});
+
+describe("names one letter apart", () => {
+  const near = (a: string, b: string) => { const [x, y] = [a, b].map((name) => nameKey({ name })); expect(nearly(y, x)).toBe(nearly(x, y)); return nearly(x, y); };
+  it("are found in a first name and in a surname, when all else fits", () => {
+    for (const [a, b] of [["Subhash Kaushik", "Subash Kaushik"], ["Sukhdeb Maiti", "Shukdeb Maiti"], ["Giovanni Bravin Peres", "Giovani Bravin Peres"], ["Dmitry Chabanov", "Dmitri Chabanov"], ["Dmitriy Chabanov", "Dmitry Chabanov"], ["Shashikant Vaidya", "Shashikant Vaidhya"], ["Aigerim Kukeyeva", "Aigerim A Kukeeva"], ["Alok Kumar Upadhyay", "Alok Upadhyaya"]]) expect(near(a, b), `${a}, ${b}`).toBe(true);
+  });
+  it("are not two people whose names only look alike, and never rest on an initial", () => {
+    for (const [a, b] of [["Rajesh Shah", "Rajesh Sahu"], ["Umesh Kumar", "Udesh Kumar"], ["Marina Xavier da Cunha", "Maria de Lourdes da Cunha"], ["S Shaw", "Subhranil Saha"], ["M Egger", "Marianne Heger"], ["Eva Jansen", "Eva Hansen"], ["Subhash K Sample", "Subash P Sample"], ["Rajan Sample", "Rajan Sample"]]) expect(near(a, b), `${a}, ${b}`).toBe(false);
+  });
+  it("are pointed out at one institution or with four co-authors in common, are never two people with an ORCID each, and are never joined", async () => {
+    const at = "Alpha University", two = (p: string, q: string, x: string | null = null, y: string | null = null) => [...directory(resolveAuthors([paper("1", 2020, ["Subhash Kaushik", x, p]), paper("2", 2021, ["Subash Kaushik", y, q])])).authors.values()];
+    const all = two(at, at); expect(all).toHaveLength(2);
+    let asked = 0; const withFour = async () => { asked++; return ["w", "x", "y", "z"]; };
+    for (const [i, name] of ["Subash Kaushik", "Subhash Kaushik"].entries()) expect((await maybeSame(all[i], all, withFour)).map((a) => a.name)).toEqual([name]);
+    expect(asked).toBe(0); // the institution has settled it
+    const apart = two(at, "Beta University"), ids = apart.map((a) => a.id); expect(apart).toHaveLength(2);
+    expect((await maybeSame(apart[0], apart, withFour)).map((a) => a.id)).toEqual([ids[1]]); expect(asked).toBe(2);
+    // Three in common are too few, and so are four on each side of whom three are the same.
+    expect(await maybeSame(apart[0], apart, async (id) => ["x", "y", "z", id])).toEqual([]);
+    const known = two(at, at, O, O2); expect(known).toHaveLength(2); expect(await maybeSame(known[0], known, withFour)).toEqual([]);
   });
 });
 
@@ -113,6 +136,18 @@ describe("the people joined by hand", () => {
     const all = resolveAuthors([...papers, other]), page = (id: string) => all.find((p) => p.id === id)!.authors.find((a) => a.name.endsWith("Fisher"))!.id;
     expect(page("x1")).not.toBe(page(first.papers[0]));
   });
+});
+
+it("counts neither a notice nor a paper that a retraction touches as recent work, and no notice as a paper", () => {
+  const of = (...extra: Paper[]) => { const e = directory([paper("1", 2024, ["Sam Lee", O, "Alpha University"]), ...extra]).authors.get(O)!; return [e.paperCount, e.recentCount]; };
+  const more = (title: string, x: Partial<Paper> = {}): Paper => ({ ...paper("2", 2024, ["Sam Lee", O, "Alpha University"]), title, ...x });
+  expect(of()).toEqual([1, 1]);
+  expect(of(more("Testum for pain"))).toEqual([2, 2]);
+  for (const t of ["Retraction Note: Testum for pain", "Retraction of: Testum for pain", "Correction to: Testum for pain", "Corrigendum to \"Testum\"", "Erratum: Testum", "Expression of Concern: Testum"]) expect(of(more(t)), t).toEqual([1, 1]);
+  // The author's own writing, and papers that are kept with their marks.
+  for (const t of ["Reply to the letter on Testum", "Comment on Testum", "Corrections in practice"]) expect(of(more(t)), t).toEqual([2, 2]);
+  expect(of(more("Testum for pain", { isRetracted: true }))).toEqual([2, 1]);
+  expect(of(more("Testum for pain", { retractedTrial: { number: "NCT1", report: "3" } }))).toEqual([2, 1]);
 });
 
 it("puts an author's institutions in the order of their own papers there, not of the size of the place", () => {

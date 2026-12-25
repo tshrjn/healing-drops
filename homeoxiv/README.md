@@ -36,7 +36,7 @@ Run `db:migrate` and `db:load` by hand, never from a build: previews and product
 
 ## Launch step: limit how often one visitor can read
 
-Do this before the site opens to the public. Writing has limits in the code. Reading has none, because the place for that is in front of the site, where a refused request costs nothing. The file of a list (`/export`) is the heaviest thing that anybody can ask for without an account. In Vercel, open the project's Firewall, add a custom rule and publish it:
+Do this before the site opens to the public. Writing has limits in the code, and so have the two heaviest things that anybody can ask for without an account: 300 searches in five minutes and 60 files of a list (`/export`) in ten minutes from one network (`LIMITS` in `src/auth/limits.ts`). They need the database and the secret of the sign-in service. All other reading has no limit, because the place for that is in front of the site, where a refused request costs nothing. In Vercel, open the project's Firewall, add a custom rule and publish it:
 
 | Field | Value |
 |---|---|
@@ -54,7 +54,7 @@ npm run ingest                              # Europe PMC, PubMed and PMC open ac
 ANTHROPIC_API_KEY=... npm run summarize     # AI summaries, each checked by a second model, batch API
 ```
 
-Both write `data/papers.ndjson`. Both can be stopped and run again: fetched pages and the running batch are remembered in `.cache/`.
+Both write `data/papers.ndjson`, and `ingest` writes the reference lists into `data/references.tsv`. Both can be stopped and run again: fetched pages and the running batch are remembered in `.cache/`.
 Run them on the same machine, because `summarize` reads the full texts that `ingest` saves in `.cache/fulltext/`.
 Try `npm run summarize -- --limit 20` first and read the results. `--writer` and `--checker` choose the models, and `--command` calls them through a program of your own instead of the API (see `scripts/ask.ts`).
 Then `npm run db:load` copies the file into the database.
@@ -70,8 +70,11 @@ The workflow **HomeoXiv sources** (`.github/workflows/homeoxiv-sources.yml`) ask
 - GitHub starts no checks by itself on a pull request that an Action has opened, so the tests run in the workflow. When they fail on the new data, the pull request is still there, says so in its title, and the run is red.
 - An open pull request is written anew by the next run. If somebody has added a commit to its branch, summaries for example, the run leaves the branch alone, turns red and says what it found.
 - After merging, run `npm run db:load`. Until then readers see the old list, and /about the old date.
+- The diff shows only what a source has changed. `writePapers` corrects every value by the same rules as `readPapers`, and writes the fields in one order, so a check that finds nothing new changes only the date in `data/sources.json`. When a rule in `src/lib/` changes, the next check also shows the papers that it touches. The text of the pull request counts the changes by field.
 
 "Sources last checked" on /about comes from `data/sources.json`, which `ingest` writes and `db:load` copies into the database. It is the day of the oldest answer that the run used, not the day of a build. Beside it stands the number of papers that neither source could tell anything about, because the searches no longer list them and they have no PubMed number or PubMed does not know it.
+
+**Reference lists.** `data/references.tsv` holds one paper per line, with tabs between its id, the papers here that it cites, and its whole list as JSON. A list comes from the open-access full text where there is one, and otherwise from Europe PMC, which is asked once for each paper without a list, and again while the paper is less than a year old. The first run with this code asks for about 1,150 of them. The site reads the file from the build, so new lists show after the next deployment and need no `db:load`.
 
 ### By hand
 
@@ -79,7 +82,7 @@ To bring in new papers, corrections and retractions, and to write the summaries 
 
 1. `npm run ingest`. Papers already in the file stay and are updated. A summary is dropped when its paper's title, abstract or retraction status has changed.
 2. `npm run summarize -- --dry-run` says how many papers have no checked summary, and the same without `--dry-run` writes them. Papers that have one are left alone.
-3. Look at the change in `data/papers.ndjson`, which holds one paper per line, and at `data/summary-checks.json`, which says what the checker objected to. Commit them with `data/sources.json`.
+3. Look at the change in `data/papers.ndjson`, which holds one paper per line, and at `data/summary-checks.json`, which says what the checker objected to. Commit them with `data/sources.json` and `data/references.tsv`.
 4. `npm run db:load`. Readers see the new list within half a minute, or a minute for a search, and the site needs no new build.
 
 ### What a load changes

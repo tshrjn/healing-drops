@@ -11,7 +11,7 @@ const server = (name: string) => (input: object) => new Promise<Result>((answer)
 let refreshed = 0;
 const went: string[] = [];
 vi.mock("../src/lib/act", () => new Proxy({}, { get: (_, name) => (name === "then" ? undefined : server(String(name))), has: () => true, getOwnPropertyDescriptor: () => ({ configurable: true, enumerable: true }) }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/paper/1", useRouter: () => ({ push(to: string) { went.push(to); }, replace() {}, refresh() { refreshed++; startTransition(() => new Promise<void>(() => {})); } }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/paper/1", useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push(to: string) { went.push(to); }, replace() {}, refresh() { refreshed++; startTransition(() => new Promise<void>(() => {})); } }) }));
 
 let root: Root, box: HTMLElement;
 /** Waits for what React shows by itself. Nothing here runs inside act, which would wait for the save. The server stays silent until `answer`. */
@@ -25,6 +25,59 @@ const answer = async (n: number, r: Result) => { await sees(() => asked.length >
 beforeEach(() => { asked.length = 0; refreshed = 0; box = document.body.appendChild(document.createElement("div")); root = createRoot(box); sessionStorage.clear(); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false); });
 afterEach(() => { root.unmount(); box.remove(); vi.unstubAllGlobals(); });
 const mount = (page: ReactNode) => root.render(page);
+
+describe("Sharing from a phone", async () => {
+  const { ShareMenu } = await import("../src/components/share"), { shareText } = await import("../src/lib/blurb"), { fixturePapers } = await import("./fixtures/papers");
+  it("hands over the kind of study and its warnings, not only the title", async () => {
+    const sent: ShareData[] = [], p = { ...fixturePapers[1], studyType: "case-report" as const };
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    Object.defineProperty(navigator, "share", { configurable: true, value: async (d: ShareData) => { sent.push(d); } });
+    mount(<ShareMenu id={p.id} title={p.title} doi={null} text={shareText(p)} />); await press(/^Share$/); await press(/More apps on this device/);
+    await sees(() => sent.length, 1);
+    expect(sent[0]).toMatchObject({ title: p.title, url: expect.stringMatching(/\/paper\/9002$/) });
+    expect(sent[0].text).toMatch(/Case report, no comparison group\. .*AI-generated summary, not medical advice/s);
+    Reflect.deleteProperty(navigator, "share");
+  });
+});
+
+describe("A sheet that opens", async () => {
+  const { CiteMenu, ShareMenu } = await import("../src/components/share"), { FollowSheet } = await import("../src/components/follow"), { FilterSheet } = await import("../src/components/filter-sheet");
+  const texts = { apa: "Fixture A", ama: "Fixture B", vancouver: "Fixture C", bibtex: "Fixture D", ris: "Fixture E", markdown: "Fixture F" }, at = () => document.activeElement?.textContent;
+  it("puts the keyboard at what it is for, and not at Close", async () => {
+    mount(<ShareMenu id="1" title="Fixture" doi={null} text="Fixture" />); await press(/^Share$/); await sees(at, "Copy link");
+    mount(<FollowSheet authors={[{ id: "a", name: "A Fixture" }]} places={[]} mine={{ author: [], institution: [], topic: [] }} signedIn />); await press(/^Follow author$/); await sees(() => document.activeElement?.getAttribute("aria-label"), "Follow A Fixture");
+    mount(<FilterSheet on={0} total={3} clear="/"><a href="/?study=rct">Randomised trial</a></FilterSheet>); await press(/^Filters$/); await sees(at, "Randomised trial");
+    mount(<CiteMenu id="1" texts={texts} />); await press(/^Cite$/); await sees(at, "Copy APA");
+  });
+  it("waits for what is still to come, leaves a reader who has gone on where they are, and has a warning read out", async () => {
+    let arrive = () => {};
+    vi.stubGlobal("fetch", () => new Promise((ok) => { arrive = () => ok(new Response(JSON.stringify(texts))); }));
+    mount(<CiteMenu id="1" small retracted />); await press(/^Cite$/); await sees(() => !!button(/^Close$/), true); arrive(); await sees(at, "Copy APA");
+    const sheet = box.querySelector("dialog")!; expect(document.getElementById(sheet.getAttribute("aria-describedby")!)!.textContent).toContain("has been retracted");
+    sheet.close(); mount(<div key="2"><CiteMenu id="2" small /></div>); await press(/^Cite$/); await sees(() => !!button(/^Close$/), true); button(/^Close$/)!.focus(); arrive(); await sees(() => !!button(/^Copy APA$/), true); expect(at()).toBe("Close");
+  });
+});
+
+describe("The list of commands", async () => {
+  const { Palette } = await import("../src/components/palette");
+  /** Asks until it listens, which it does a moment after it is on the page. */
+  const open = () => vi.waitFor(() => { if (box.querySelector("dialog[open]")) return; dispatchEvent(new Event("palette:open")); if (!box.querySelector("dialog[open]")) throw Error("it does not listen yet"); }, { timeout: 3000, interval: 5 }), lines = (group: string) => [...box.querySelectorAll(`[role=group][aria-label="${group}"] [role=option]`)].map((x) => x.textContent);
+  const choose = (name: string) => [...box.querySelectorAll<HTMLElement>("[role=option]")].find((x) => x.textContent!.startsWith(name))!.click();
+  beforeEach(() => { vi.stubGlobal("fetch", async () => new Response("{}")); Element.prototype.scrollIntoView = () => {}; });
+  it("offers the other orders of the list on the page, and presses their tabs", async () => {
+    const pressed: string[] = [];
+    mount(<><nav aria-label="Sort papers" onClick={(e) => { e.preventDefault(); pressed.push((e.target as Element).textContent!); }}><a href="/" aria-current="page">New</a><a href="/?sort=cited">Most cited</a><a href="/?sort=starred">Most starred</a></nav><Palette pages={[]} /></>);
+    await open(); await sees(() => lines("Sort this list"), ["Most cited", "Most starred"]);
+    choose("Most cited"); expect(pressed).toEqual(["Most cited"]);
+  });
+  it("puts the reader in the comment box of the paper, and on a card only follows its link", async () => {
+    const went: string[] = [], note = (e: React.MouseEvent) => { e.preventDefault(); went.push((e.target as Element).textContent!); };
+    mount(<><div data-paper-page="1" onClick={note}><h1>Fixture</h1><a href="#discussion" data-discuss>Discussion</a><article data-paper="2"><h2><a href="/paper/2">Other</a></h2><a href="/paper/2#discussion" data-discuss>Its discussion</a></article><textarea id="comment-box" /></div><Palette pages={[]} /></>);
+    await open(); await sees(() => lines("Paper: Fixture")[0]?.startsWith("Discussion"), true); choose("Discussion");
+    await sees(() => document.activeElement?.id, "comment-box"); expect(went).toEqual(["Discussion"]);
+    box.querySelector<HTMLElement>("h2 a")!.focus(); await open(); await sees(() => lines("Paper: Other").length > 0, true); choose("Discussion"); expect(went).toEqual(["Discussion", "Its discussion"]); expect(document.activeElement?.id).not.toBe("comment-box");
+  });
+});
 
 describe("The search box before anything is typed", async () => {
   const { recent, SearchBox } = await import("../src/components/search");
@@ -90,6 +143,40 @@ describe("Star and Follow", async () => {
     await sees(() => [pressed(), asked.length], ["false", 1]);
     await answer(1, { ok: true }); await answer(2, { ok: true });
     await sees(() => [pressed(), asked.map((a) => a.input.on), refreshed], ["false", [true, false], 0]);
+  });
+});
+
+describe("What a reader pressed before signing in", async () => {
+  const { FollowButton, pending, signInHref, StarButton } = await import("../src/components/client"), { Shortcuts } = await import("../src/components/palette");
+  const LOST = "You are signed in, but what you did before could not be kept. Please do it again.", said = () => [...box.querySelectorAll("[role=status]")].at(-1)?.textContent;
+  const at = (path: string) => (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(`https://x.example${path}`);
+  const full = () => vi.stubGlobal("sessionStorage", { getItem: () => null, setItem() { throw new DOMException("no room", "QuotaExceededError"); }, removeItem() {}, clear() {} });
+  const next = (href: string | null | undefined) => new URL(new URL(href!, "https://x.example").searchParams.get("redirect_url")!, "https://x.example");
+  beforeEach(() => { document.body.dataset.accounts = "1"; at("/paper/1?page=2"); vi.stubGlobal("fetch", async () => new Response("{}")); });
+  afterEach(() => { delete document.body.dataset.accounts; vi.useRealTimers(); });
+  it("is kept by the browser, and the way back is the page as it was", async () => {
+    expect(pending.put("author:a")).toBe(true);
+    expect([next(signInHref()).search, next(signInHref("#discussion")).hash]).toEqual(["?page=2", "#discussion"]);
+  });
+  it("is told of as lost on return, when the browser keeps nothing", async () => {
+    full(); expect(pending.put("author:a")).toBe(false);
+    mount(<FollowButton kind="author" id="a" name="Ana" initial={false} signedIn={false} />); await press(/Follow Ana/);
+    await sees(() => !!box.querySelector("a[href^='/sign-in']"), true);
+    const back = next(box.querySelector("a[href^='/sign-in']")!.getAttribute("href")); expect(back.search).toBe("?page=2&again=1");
+    // Back again, signed in. The mark leaves the address at once, so that a reload or a shared link does not say it again.
+    at(back.pathname + back.search);
+    const { BellLink } = await import("../src/components/client"); mount(<div key="back"><BellLink unread={0} /><FollowButton kind="author" id="a" name="Ana" initial={false} signedIn /><Shortcuts /></div>);
+    await sees(() => location.search, "?page=2"); await sees(said, LOST);
+    expect([asked, pressed()]).toEqual([[], "false"]); // nothing was followed on a guess
+  });
+  it("is told of as lost when it was too long ago to be done now", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] }); pending.put("star:1"); vi.setSystemTime(Date.now() + 16 * 60_000);
+    mount(<><StarButton id="1" count={0} initial={false} signedIn /><Shortcuts /></>); await sees(said, LOST); expect(asked).toEqual([]);
+  });
+  it("has its answer at the bottom of the screen when a key pressed the star, also over a PDF in full screen", async () => {
+    mount(<StarButton id="1" count={0} initial={false} signedIn={false} big />); await press(/Star/); // as the key does: a press that no finger made
+    await sees(() => box.querySelector("a[href^='/sign-in']")?.closest(".by-key") !== null && !!box.querySelector("a[href^='/sign-in']"), true);
+    sessionStorage.clear(); mount(<div key="in"><StarButton id="1" count={0} initial={false} signedIn big /><Shortcuts /></div>); await sees(said, ""); await new Promise((r) => setTimeout(r, 50)); /* until it listens */ await press(/Star/); await sees(said, "Starred");
   });
 });
 

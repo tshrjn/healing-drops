@@ -5,9 +5,10 @@ import { cardOf, type Card } from "../card";
 import { CITED, type Reference } from "../cite";
 import { citation, CLOSE, identifier, LIFT, loose, plainly, vocabulary, weigh, wordsOf } from "../find";
 import { withheld } from "../store";
+import { underRetraction } from "../taxonomy";
 import { searchable } from "../text";
 import type { Paper } from "../types";
-import { explain } from "./memory";
+import { explain, type Unseen } from "./memory";
 import { PAGE_SIZE, POPULAR, TRENDING, type Catalog, type Facets, type ListQuery } from "./types";
 
 // Before the first load after an update a paper has no card yet, so the whole record is read and the card made here.
@@ -17,18 +18,27 @@ const read = (r: { card: Card | null; data: Paper | null }): Card => r.card ?? c
 const reference = sql<Reference>`jsonb_build_object(${sql.join(CITED.map((k) => sql`${k}::text, ${papers.data}->${k}::text`), sql`, `)}, 'authors',
   (select coalesce(jsonb_agg(a - array['id', 'orcid', 'institutionIds'] order by i), '[]') from jsonb_array_elements(${papers.data}->'authors') with ordinality x(a, i)))`;
 
+/** Read in a query of its own, so that it is read for the papers of the page and not for every paper that was found. */
+const unseen = sql<Unseen>`(select jsonb_build_object('abstract', jsonb_path_query_array(d, '$.abstract[*].text'), 'names', jsonb_path_query_array(d, '$.authors[*].name'),
+  'summary', jsonb_path_query_array(d, '$.summary.findings') || jsonb_path_query_array(d, '$.summary.methods') || jsonb_path_query_array(d, '$.summary.limitations[*]'), 'funding', d->'funding', 'conflicts', d->'conflicts') from (select ${papers.data} as d offset 0) x)`;
+
 const escape = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 /** Every word of the query has to begin a word of the name. */
 const named = (col: typeof authors.search | typeof institutions.search, q?: string) => (q?.trim() ? and(...(wordsOf(q).length ? wordsOf(q).map((w) => like(col, `% ${escape(w)}%`)) : [sql`false`])) : undefined);
 
-/** Accounts younger than a day are left out of both lists of popular papers, so new ones cannot be made to push a paper up. Suspended ones are too. */
-const settled = sql`u.created_at < now() - make_interval(hours => ${TRENDING.accountHours}::int) and u.suspended_at is null`;
+/** Accounts younger than a day are left out of the lists of popular papers, so new ones cannot be made to push a paper up. Suspended ones are too. */
+export const settled = sql`u.created_at < now() - make_interval(hours => ${TRENDING.accountHours}::int) and u.suspended_at is null`;
 /** Who did what in the last 30 days. */
 const recent = sql`(select e.paper_id, e.user_id, max(e.created_at) as at from (
     select paper_id, user_id, created_at from stars union all select paper_id, user_id, created_at from comments where deleted_at is null and hidden_at is null
   ) e join users u on u.id = e.user_id where e.created_at > now() - make_interval(days => ${TRENDING.windowDays}::int) and ${settled} group by 1, 2)`;
 const activity = sql`(select sum(exp(-extract(epoch from now() - a.at) / 86400 / ${TRENDING.decayDays}::float)) from ${recent} a where a.paper_id = ${papers}.id)`;
 
+/** Different readers, so that one who writes much does not push a paper up alone. */
+const readersWhoWrote = sql`(select count(distinct c.user_id) from comments c join users u on u.id = c.user_id where c.paper_id = ${papers}.id and c.deleted_at is null and c.hidden_at is null and ${settled})`;
+/** The same as `shortJournal`. */
+const printed = sql`coalesce(${papers.card}->>'journal', ${papers.data}->>'journal')`, journal = sql`coalesce(nullif(regexp_replace(regexp_replace(${printed}, ${"\\s*\\(.*$"}, ''), ${"\\s*[:=]\\s.*$"}, ''), ''), ${printed})`;
+const maker = sql`coalesce((${papers.card}->>'company')::boolean, false)`;
 const starsThatCount = sql`(select count(*) from stars s join users u on u.id = s.user_id where s.paper_id = ${papers}.id and ${settled})`;
 
 /** The words of a search, where the last one may still be half typed. Quotes, "or" and a minus sign work as in other search engines. */
@@ -50,10 +60,11 @@ export function matching(q: string) {
 }
 /** Not retracted, and no other report of the same trial was. Papers loaded before that was known have no mark. */
 export const stands = sql`(not ${papers.isRetracted} and ${papers.card}->>'retractedTrial' is null)`;
-const lifted = (n: SQL) => sql`(${n} * case ${papers.studyType} ${sql.join(Object.entries(LIFT).map(([k, by]) => sql`when ${k} then ${by}::float`), sql` `)} else 1 end)`;
+/** The same as `liftOf`. */
+const lifted = (n: SQL) => sql`(${n} * case when ${papers.studyType} = 'rct' and ((${papers.card}->>'alone')::boolean or coalesce(${papers.card}->'caveats', ${papers.card}->'caveat') is not null) then 1 ${sql.join(Object.entries(LIFT).map(([k, by]) => sql`when ${papers.studyType} = ${k} then ${by}::float`), sql` `)} else 1 end)`;
 
 export function postgresCatalog(db: Db): Catalog {
-  const about = eq(papers.aboutHomeopathy, true), listed = eq(papers.listed, true), readable = sql`(${papers.card}->>'hasPdf')::boolean`, pictured = sql`${papers.card}->>'figure' is not null`, whole = sql`(${papers.card}->>'fullText')::boolean`;
+  const about = eq(papers.aboutHomeopathy, true), listed = eq(papers.listed, true), readable = sql`(${papers.card}->>'hasPdf')::boolean`, pictured = sql`coalesce(${papers.card}->>'pictured', ${papers.card}->>'figure') is not null`, whole = sql`(${papers.card}->>'fullText')::boolean`;
   /** The page with this id, or the one it became part of. */
   const at = (kind: "paper" | "institution", col: typeof papers.id | typeof institutions.id, id: string) => or(eq(col, id), eq(col, sql`(select ${pageAliases.targetId} from ${pageAliases} where ${pageAliases.kind} = ${kind} and ${pageAliases.id} = ${id})`));
 
@@ -85,6 +96,11 @@ export function postgresCatalog(db: Db): Catalog {
       about: q.about ? or(about, byNumber) : undefined,
       author: q.author ? arrayContains(papers.authorIds, [q.author]) : undefined,
       institution: q.institution ? arrayContains(papers.institutionIds, [q.institution]) : undefined,
+      journal: q.journal ? sql`${journal} = ${q.journal}` : undefined,
+      company: q.company ? (q.company === "yes" ? maker : sql`not ${maker}`) : undefined,
+      with: q.with ? arrayContains(papers.authorIds, [q.with]) : undefined,
+      partner: q.partner ? arrayContains(papers.institutionIds, [q.partner]) : undefined,
+      by: q.by ? and(arrayContains(papers.authorIds, [q.by]), q.institution ? sql`${papers.data}->'authors' @> ${JSON.stringify([{ id: q.by, institutionIds: [q.institution] }])}::jsonb` : undefined) : undefined,
       outcome: q.outcome ? eq(papers.reportedResult, q.outcome) : undefined,
       openAccess: q.openAccess ? eq(papers.isOpenAccess, true) : undefined,
       pdf: q.pdf ? readable : undefined,
@@ -94,20 +110,23 @@ export function postgresCatalog(db: Db): Catalog {
       years: and(q.from ? gte(papers.publishedAt, `${q.from}-01-01`) : undefined, q.to ? lte(papers.publishedAt, `${q.to}-12-31`) : undefined),
       stands: q.sound || POPULAR.includes(q.sort) ? stands : undefined,
       sound: q.sound ? sql`(${papers.studyType} <> 'case-report' and coalesce((${papers.card}->>'alone')::boolean, false) = false)` : undefined,
-      sort: q.sort === "starred" ? and(gt(papers.starCount, 0), sql`${starsThatCount} > 0`) : q.sort === "trending" ? sql`${papers.id} in (select paper_id from ${recent} r)` : undefined,
-      words: near ? sql`${near.sum} > 0 and ${near.sum} >= ${CLOSE} * (select max(${near.sum}) from ${papers} where ${and(listed, q.about ? about : undefined)})` : any,
+      sort: q.sort === "starred" ? and(gt(papers.starCount, 0), sql`${starsThatCount} > 0`) : q.sort === "discussed" ? and(gt(papers.commentCount, 0), sql`${readersWhoWrote} > 0`) : q.sort === "trending" ? sql`${papers.id} in (select paper_id from ${recent} r)` : undefined,
+      words: near ? undefined : any,
       follows: follows && (follows.length ? or(...follows) : sql`false`),
     };
-    const where = (but?: keyof typeof parts) => and(listed, ...Object.entries(parts).filter(([k]) => k !== but).map(([, v]) => v))!;
+    /** Every filter but one, and one more. Without how close the words come. */
+    const others = (but?: keyof typeof parts, plus?: SQL) => and(listed, ...Object.entries(parts).filter(([k]) => k !== but).map(([, v]) => v), plus)!;
+    /** The same, and close enough to the best paper that passes these very filters. A better one that they leave out must not hide those that are left. */
+    const where = (but?: keyof typeof parts, plus?: SQL) => { const w = others(but, plus); return near ? and(w, sql`${near.sum} > 0 and ${near.sum} >= ${CLOSE} * (select max(${near.sum}) from ${papers} where ${w})`)! : w; };
     // The paper whose number was typed, then those by the author and from the year that were, then papers on homeopathy, then retracted ones and passing mentions. What a study found is never part of this.
     const rank = sql`(case ${byNumber ? sql`when ${byNumber} then 0` : sql``} when not ${stands} or not ${papers.aboutHomeopathy} then 3 ${cited ? sql`when ${cited} then 1` : sql``} else 2 end)`;
-    return { where, last: sql`${rank} = 3`, match: query && [asc(rank), desc(lifted(near ? sql`(${near.sum} + ${near.place})` : sql`ts_rank(${papers.search}, ${query})`))] };
+    return { where, others, near, last: sql`${rank} = 3`, match: query && [asc(rank), desc(lifted(near ? sql`(${near.sum} + ${near.place})` : sql`ts_rank(${papers.search}, ${query})`))] };
   };
 
   /** What a list holds and in which order, for its cards and for its references. */
   const ordered = async (q: ListQuery) => {
     const { where, match, last } = await conditions(q), size = q.pageSize ?? PAGE_SIZE, best = q.sort === "relevance" ? match : null;
-    const lead = q.sort === "trending" ? [desc(activity)] : q.sort === "cited" ? [desc(papers.citedBy)] : q.sort === "starred" ? [desc(starsThatCount)] : best ?? [];
+    const lead = q.sort === "trending" ? [desc(activity)] : q.sort === "cited" ? [desc(papers.citedBy)] : q.sort === "starred" ? [desc(starsThatCount)] : q.sort === "discussed" ? [desc(readersWhoWrote), desc(papers.commentCount)] : best ?? [];
     return { where, last, best, order: [...lead, desc(papers.publishedAt), asc(papers.id)], size, from: ((q.page ?? 1) - 1) * size };
   };
 
@@ -138,34 +157,42 @@ export function postgresCatalog(db: Db): Catalog {
     list: async (q) => {
       const { where, order, size, from, best, last } = await ordered(q);
       const [rows, [{ n, low }]] = await Promise.all([
-        db.select({ ...cols, abstract: q.q ? sql<Paper["abstract"]>`${papers.data}->'abstract'` : sql<Paper["abstract"]>`'[]'::jsonb` }).from(papers).where(where()).orderBy(...order).limit(size).offset(from),
+        db.select({ ...cols, unseen: q.q ? unseen : sql<null>`null` }).from(papers).where(where()).orderBy(...order).limit(size).offset(from),
         db.select({ n: count(), low: best ? sql<number>`(count(*) filter (where ${last}))::int` : sql<number>`0` }).from(papers).where(where()),
       ]);
-      return { items: rows.map((r) => (q.q ? explain(read(r), r.abstract, q.q) : read(r))), total: n, last: low };
+      return { items: rows.map((r) => (r.unseen ? explain(read(r), r.unseen, q.q!) : read(r))), total: n, last: low };
     },
     facets: async (q) => {
-      const { where } = await conditions(q);
-      const each = (kind: keyof Facets, key: SQL, from: SQL, w: SQL) => sql`(select ${kind}::text as kind, ${key}::text as key, count(*)::int as n from ${from} where ${w} group by 2)`;
-      const { rows } = await db.execute<{ kind: keyof Facets; key: string; n: number }>(sql.join([
-        each("study", sql`${papers.studyType}`, sql`${papers}`, where("study")),
-        each("outcome", sql`${papers.reportedResult}`, sql`${papers}`, and(where("outcome"), isNotNull(papers.reportedResult))!),
-        each("topic", sql`t`, sql`${papers}, unnest(${papers.topics}) t`, where("topic")),
-        each("institution", sql`i`, sql`${papers}, unnest(${papers.institutionIds}) i`, where("institution")),
-        each("openAccess", sql`'1'`, sql`${papers}`, and(where("openAccess"), papers.isOpenAccess)!),
-        each("pdf", sql`'1'`, sql`${papers}`, and(where("pdf"), readable)!),
-        each("figures", sql`'1'`, sql`${papers}`, and(where("figures"), pictured)!),
-        each("fullText", sql`'1'`, sql`${papers}`, and(where("fullText"), whole)!),
-        each("mentions", sql`'1'`, sql`${papers}`, and(where("about"), sql`not ${papers.aboutHomeopathy}`)!),
-      ], sql` union all `));
+      const { others, near } = await conditions(q), all = sql`${papers}`;
+      // Each number is that of the list the choice leads to. For the closest papers that list has a best paper of its own, among those with
+      // this choice and, where several can be chosen, with the ones chosen already. How close each paper comes is worked out once.
+      const each = (kind: keyof Facets, key: SQL, from: SQL, w: SQL, chosen?: SQL) => near
+        ? sql`(select ${kind}::text as kind, x.key, count(*)::int as n from (select ${key}::text as key, close.n, greatest(max(close.n) over (partition by ${key}), ${chosen ? sql`max(close.n) filter (where ${chosen}) over ()` : sql`0`}) as best from ${from}, close where close.id = ${papers.id} and ${w}) x where x.n >= ${CLOSE} * x.best group by 2)`
+        : sql`(select ${kind}::text as kind, ${key}::text as key, count(*)::int as n from ${from} where ${w} group by 2)`;
+      const { rows } = await db.execute<{ kind: keyof Facets; key: string; n: number }>(sql`${near ? sql`with close as materialized (select * from (select ${papers.id}, ${near.sum} as n from ${papers} where ${listed}) c where c.n > 0) ` : sql``}${sql.join([
+        each("study", sql`${papers.studyType}`, all, others("study"), q.study?.length ? inArray(papers.studyType, q.study) : undefined),
+        each("outcome", sql`${papers.reportedResult}`, all, others("outcome", isNotNull(papers.reportedResult))),
+        each("topic", sql`t`, sql`${papers}, unnest(${papers.topics}) t`, others("topic"), q.topic?.length ? inArray(sql`t`, q.topic) : undefined),
+        each("institution", sql`i`, sql`${papers}, unnest(${papers.institutionIds}) i`, others("institution")),
+        each("journal", journal, all, others("journal")),
+        each("company", sql`case when ${maker} then 'yes' else 'no' end`, all, others("company")),
+        each("openAccess", sql`'1'`, all, others("openAccess", eq(papers.isOpenAccess, true))),
+        each("pdf", sql`'1'`, all, others("pdf", readable)),
+        each("figures", sql`'1'`, all, others("figures", pictured)),
+        each("fullText", sql`'1'`, all, others("fullText", whole)),
+        // This choice adds the mentions to the papers about homeopathy.
+        each("mentions", sql`case when ${papers.aboutHomeopathy} then '0' else '1' end`, all, others("about"), sql`true`),
+      ], sql` union all `)}`);
       const of = (kind: keyof Facets) => Object.fromEntries(rows.filter((r) => r.kind === kind).map((r) => [r.key, r.n]));
-      const places = rows.filter((r) => r.kind === "institution").sort((a, b) => b.n - a.n || a.key.localeCompare(b.key)).slice(0, 40);
+      const most = (kind: keyof Facets) => rows.filter((r) => r.kind === kind).sort((a, b) => b.n - a.n || a.key.localeCompare(b.key)).slice(0, 40), places = most("institution"), made = of("company");
       const names = new Map(places.length ? (await db.select({ id: institutions.id, name: institutions.name }).from(institutions).where(inArray(institutions.id, places.map((p) => p.key)))).map((i) => [i.id, i.name]) : []);
-      return { study: of("study"), outcome: of("outcome"), topic: of("topic"), openAccess: of("openAccess")["1"] ?? 0, pdf: of("pdf")["1"] ?? 0, figures: of("figures")["1"] ?? 0, fullText: of("fullText")["1"] ?? 0, mentions: of("mentions")["1"] ?? 0, institution: places.map((p) => ({ id: p.key, name: names.get(p.key) ?? p.key, n: p.n })) };
+      return { study: of("study"), outcome: of("outcome"), topic: of("topic"), openAccess: of("openAccess")["1"] ?? 0, pdf: of("pdf")["1"] ?? 0, figures: of("figures")["1"] ?? 0, fullText: of("fullText")["1"] ?? 0, mentions: of("mentions")["1"] ?? 0, institution: places.map((p) => ({ id: p.key, name: names.get(p.key) ?? p.key, n: p.n })), journal: most("journal").map((j) => ({ id: j.key, name: j.key, n: j.n })), company: { yes: made.yes ?? 0, no: made.no ?? 0 } };
     },
-    discussed: async (q) => (await db.select({ n: count() }).from(papers).where(and((await conditions(q)).where("discussed"), gt(papers.commentCount, 0))))[0].n,
+    discussed: async (q) => (await db.select({ n: count() }).from(papers).where((await conditions(q)).where("discussed", gt(papers.commentCount, 0))))[0].n,
     get: async (id) => { const [r] = await db.select({ data: papers.data }).from(papers).where(and(listed, at("paper", papers.id, id))); return r ? withheld(r.data) : null; },
     related: async (p, n) => {
-      const mine = p.authors.map((a) => a.id);
+      // Other work of the same authors is not put forward beside a paper that a retraction touches. What is about the same thing still is.
+      const mine = underRetraction(p) ? [] : p.authors.map((a) => a.id);
       if (!p.topics.length && !mine.length) return [];
       const overlap = (col: typeof papers.topics | typeof papers.authorIds, ids: string[]) =>
         ids.length ? sql`cardinality(array(select unnest(${col}) intersect select unnest(${sql.param(ids)}::text[])))` : sql`0`;
@@ -192,16 +219,18 @@ export function postgresCatalog(db: Db): Catalog {
     authorsAt: async (id, limit) => (await db.execute<{ id: string; name: string; n: number }>(sql`
       select a.id, a.name, count(distinct p.id)::int as n from ${papers} p, jsonb_array_elements(p.data->'authors') x join ${authors} a on a.id = x->>'id'
       where p.listed and p.institution_ids @> array[${id}]::text[] and x->'institutionIds' ? ${id} group by a.id, a.name order by 3 desc, a.name, a.id limit ${limit}`)).rows,
+    journals: async () => (await db.execute<{ name: string; n: number }>(sql`select ${journal} as name, count(*)::int as n from ${papers} where ${listed} group by 1`)).rows.sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)),
     countries: async () => (await db.select({ name: institutions.country, n: count() }).from(institutions).where(isNotNull(institutions.country)).groupBy(institutions.country)).map((c) => ({ name: c.name!, n: c.n })).sort((a, b) => a.name.localeCompare(b.name)),
-    years: async (kind, id) => {
-      const year = sql<string>`extract(year from ${papers.publishedAt})::text`;
-      return Object.fromEntries((await db.select({ year, n: count() }).from(papers).where(and(listed, arrayContains(kind === "author" ? papers.authorIds : papers.institutionIds, [id]))).groupBy(sql`1`).orderBy(sql`1`)).map((r) => [r.year, r.n]));
+    years: async (q) => {
+      const year = sql<string>`extract(year from ${papers.publishedAt})::text`, { where } = await conditions(q);
+      return Object.fromEntries((await db.select({ year, n: count() }).from(papers).where(where("years")).groupBy(sql`1`).orderBy(sql`1`)).map((r) => [r.year, r.n]));
     },
     counts: async (kind, id) => {
       const mine = and(listed, arrayContains(kind === "author" ? papers.authorIds : papers.institutionIds, [id]));
-      const rows = await db.select({ study: papers.studyType, n: count(), retracted: sql<number>`(count(*) filter (where ${papers.isRetracted}))::int`, citations: sql<number>`coalesce(sum(${papers.citedBy}) filter (where ${about} and ${stands}), 0)::int` }).from(papers).where(mine).groupBy(papers.studyType);
-      const sum = (k: "retracted" | "citations") => rows.reduce((n, r) => n + r[k], 0);
-      return { retracted: sum("retracted"), citations: sum("citations"), study: Object.fromEntries(rows.map((r) => [r.study, r.n])) };
+      const many = (which: SQL) => sql<number>`(count(*) filter (where ${which}))::int`;
+      const rows = await db.select({ study: papers.studyType, n: count(), retracted: many(sql`${papers.isRetracted}`), trials: many(sql`not ${papers.isRetracted} and not ${stands}`), notices: many(sql`${papers.card}->>'notice' is not null`), citations: sql<number>`coalesce(sum(${papers.citedBy}) filter (where ${about} and ${stands}), 0)::int` }).from(papers).where(mine).groupBy(papers.studyType);
+      const sum = (k: "retracted" | "trials" | "notices" | "citations") => rows.reduce((n, r) => n + r[k], 0);
+      return { retracted: sum("retracted"), trials: sum("trials"), notices: sum("notices"), citations: sum("citations"), study: Object.fromEntries(rows.map((r) => [r.study, r.n])) };
     },
     partners: async (kind, id, limit) => {
       const [col, table] = kind === "author" ? [papers.authorIds, authors] as const : [papers.institutionIds, institutions] as const;

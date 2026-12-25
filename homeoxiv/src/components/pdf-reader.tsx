@@ -1,17 +1,19 @@
 "use client";
-import { ChevronDown, ChevronUp, Download, List, Maximize, MessageSquare, Minimize, Minus, MoveHorizontal, MoveVertical, PanelRight, Plus, Search, X } from "lucide-react";
+import { ChevronDown, ChevronUp, CornerUpLeft, Download, List, Maximize, MessageSquare, Minimize, Minus, MoveHorizontal, MoveVertical, PanelRight, Plus, Search, X } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { plural } from "@/lib/format";
 import type { Note } from "@/lib/notes";
 import { firstFrom, fold, hits, plain, type Hit } from "@/lib/pdf-find";
-import { outlineOf, type Heading } from "@/lib/outline";
+import { outlineOf, type Heading, type Target } from "@/lib/outline";
+import { linksOf, pageIn, type PdfLink } from "@/lib/pdf-links";
 import type { PdfMark } from "@/lib/social";
 import { typing } from "./client";
 import { drawNote } from "./notes";
 import { useOwnNotes } from "./own-notes";
 import { useFolded } from "./panels";
+import { Links, useSelectOver } from "./pdf-links";
 import { findQuote, openPanel, places, showQuote } from "./quoting";
 
 type Size = { w: number; h: number };
@@ -70,10 +72,10 @@ function PageProblem({ n, file, retry }: { n: number; file: string; retry: (n: n
   return <div role="alert" className="absolute inset-x-0 top-0 z-[2] px-4 py-14 text-center text-[#16203a]"><p>Page {n} did not load.</p><p className="mt-3 flex flex-wrap justify-center gap-2"><button type="button" className={look} onClick={() => retry(n)}>Try again</button><a className={look} href={file}>Open the file</a></p></div>;
 }
 
-function Page({ doc, n, scale, size, first, eager, stalled, file, marks, notes, words, now, onReady, retry }: { doc: PDFDocumentProxy; n: number; scale: number; size: Size; /** Drawn before any other. */ first: boolean; eager: boolean; /** Part of the file did not arrive, so a page still waiting would wait for ever. */ stalled: boolean; file: string; marks: PdfMark[]; notes: Note[]; /** What the reader searches for, */ words: string; /** and which of its places on this page they are at. */ now: number | null; onReady: (n: number, words: boolean) => void; retry: (n: number) => void }) {
+function Page({ doc, n, scale, size, first, eager, stalled, file, marks, notes, words, now, onReady, retry, follow }: { /** Goes to where a link inside the file leads. */ follow: (to: Target) => void; doc: PDFDocumentProxy; n: number; scale: number; size: Size; /** Drawn before any other. */ first: boolean; eager: boolean; /** Part of the file did not arrive, so a page still waiting would wait for ever. */ stalled: boolean; file: string; marks: PdfMark[]; notes: Note[]; /** What the reader searches for, */ words: string; /** and which of its places on this page they are at. */ now: number | null; onReady: (n: number, words: boolean) => void; retry: (n: number) => void }) {
   const box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), layer = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(first), [own, setOwn] = useState(size), [drawn, setDrawn] = useState(false), [text, setText] = useState(0), [spots, setSpots] = useState<Spot[]>([]);
-  const [bad, setBad] = useState(false), [wordless, setWordless] = useState<string | null>(null);
+  const [bad, setBad] = useState(false), [wordless, setWordless] = useState<string | null>(null), [links, setLinks] = useState<PdfLink[]>([]);
   const go = near && (first || eager);
   useEffect(() => {
     const o = new IntersectionObserver(([e]) => setNear(e.isIntersecting), { rootMargin: "1200px 0px" });
@@ -108,6 +110,13 @@ function Page({ doc, n, scale, size, first, eager, stalled, file, marks, notes, 
     })().catch((e) => { if (!stop && e?.name !== "RenderingCancelledException" && e?.name !== "AbortException") { console.error(e); setBad(true); onReady(n, false); } });
     return () => { stop = true; cancel(); };
   }, [go, doc, n, scale, onReady]);
+  // They are the same at every size, so they are read once, and only when the page is there to be seen.
+  useEffect(() => {
+    if (!drawn) return;
+    let stop = false;
+    doc.getPage(n).then(async (page) => linksOf(doc, await page.getAnnotations({ intent: "display" }), page.getViewport({ scale: 1 }))).then((all) => { if (!stop) setLinks(all); }, (e) => { if (!stop) console.error(e); });
+    return () => { stop = true; };
+  }, [drawn, doc, n]);
   // The words are placed by now, so each quote can be found among them.
   useEffect(() => {
     if (!text || !marks.length) return setSpots([]);
@@ -135,7 +144,7 @@ function Page({ doc, n, scale, size, first, eager, stalled, file, marks, notes, 
   const lost = bad || (stalled && go && !drawn);
   return <>
     <div ref={box} data-page={n} aria-label={`Page ${n}`} role="group" className={`relative mx-auto mb-4 bg-white shadow-sm shadow-ink/20 ${drawn || lost ? "" : "pdf-wait"}`} style={{ width: own.w * scale, height: own.h * scale, ["--total-scale-factor" as string]: scale }}>
-      <canvas ref={canvas} className="absolute inset-0 size-full" /><div ref={layer} className="textLayer" />{lost ? <PageProblem n={n} file={file} retry={retry} /> : <Markers spots={spots} />}
+      <canvas ref={canvas} className="absolute inset-0 size-full" /><div ref={layer} className="textLayer" /><Links links={links} go={follow} />{lost ? <PageProblem n={n} file={file} retry={retry} /> : <Markers spots={spots} />}
     </div>
     {wordless && !lost && <p className="mx-auto -mt-2 mb-4 text-sm text-muted">{wordless}</p>}
   </>;
@@ -157,8 +166,8 @@ function Contents({ items, page, go, close }: { items: Heading[]; page: number; 
   // It opens at the part that is being read.
   useEffect(() => { const el = box.current!, at = items.findLastIndex((h) => h.page <= page), b = el.querySelectorAll<HTMLElement>("li button")[Math.max(0, at)]; if (b) { el.scrollTop = b.offsetTop - el.clientHeight / 3; b.focus({ preventScroll: true }); } // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  return <nav ref={box} id="pdf-contents" aria-label="Contents of this PDF" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } }} className="overflow-y-auto text-sm max-xl:fixed max-xl:bottom-0 max-xl:left-0 max-xl:z-30 max-xl:max-h-[60dvh] max-xl:w-full max-xl:rounded-t-2xl max-xl:border max-xl:border-rule max-xl:bg-card max-xl:px-3 max-xl:pb-4 max-xl:shadow-lg sm:max-xl:w-96 xl:sticky xl:top-[calc(var(--head)+3.5rem)] xl:max-h-[calc(100dvh-var(--head)-4.5rem)]">
-    <div className="sticky top-0 flex items-center justify-between bg-card py-1 xl:bg-paper"><p className="text-sm font-bold">Contents</p><button type="button" className="quiet -mr-1 px-1.5" aria-label="Close the contents" onClick={close}><X size={16} aria-hidden /></button></div>
+  return <nav ref={box} id="pdf-contents" aria-label="Contents of this PDF" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } }} className="overflow-y-auto text-sm max-[90rem]:fixed max-[90rem]:bottom-0 max-[90rem]:left-0 max-[90rem]:z-30 max-[90rem]:max-h-[60dvh] max-[90rem]:w-full max-[90rem]:rounded-t-2xl max-[90rem]:border max-[90rem]:border-rule max-[90rem]:bg-card max-[90rem]:px-3 max-[90rem]:pb-4 max-[90rem]:shadow-lg sm:max-[90rem]:w-96 min-[90rem]:sticky min-[90rem]:top-[calc(var(--head)+3.5rem)] min-[90rem]:max-h-[calc(100dvh-var(--head)-4.5rem)]">
+    <div className="sticky top-0 flex items-center justify-between bg-card py-1 min-[90rem]:bg-paper"><p className="text-sm font-bold">Contents</p><button type="button" className="quiet -mr-1 px-1.5" aria-label="Close the contents" onClick={close}><X size={16} aria-hidden /></button></div>
     <ol>{items.map((h, i) => <li key={i}><button type="button" onClick={() => go(h)} style={{ paddingLeft: `${0.375 + Math.min(h.depth, 3) * 0.75}rem` }} className={`flex w-full items-baseline justify-between gap-2 rounded-md py-1 pr-1.5 text-left leading-snug hover:bg-sunk hover:text-ink pointer-coarse:min-h-11 pointer-coarse:items-center ${h.depth ? "text-soft" : "font-semibold"}`}><span className="min-w-0 break-words">{h.title}</span><span className="shrink-0 text-xs font-normal text-muted tabular-nums"><span className="sr-only">page </span>{h.page}</span></button></li>)}</ol>
   </nav>;
 }
@@ -208,6 +217,10 @@ type Goal = { page: number | null; quote: string | null; nth?: number; hit?: num
 const ZOOM = { min: 0.6, max: 2.6, step: 0.2 };
 /** Which spot of the PDF to keep in place: the middle of the screen, or where a finger tapped. */
 type Place = { page: number; /** From 0 to 1 down the page. None is its top. */ part: number | null; /** Where on the screen it was. The middle, unless given. */ y?: number; /** The same across. */ x?: { part: number; at: number } };
+/** The most pixels a page is wide before the reader makes it larger. Beyond that its lines are long, and less than half of it is on the screen. Without the column beside it, it may be wider. */
+const WIDEST = { beside: 960, alone: 1232 };
+/** Where the contents stand beside the pages, which have at least 700 pixels then. Elsewhere they open over them. */
+const CONTENTS_BESIDE = "(width >= 90rem)";
 /** What stands above a page: the bar, and the space around it. */
 const BAR = 64;
 /** The height of the header of the site, in pixels. */
@@ -233,6 +246,10 @@ export function PdfReader({ paperId, src, file, name, start, marks = NONE, notes
   const [eager, setEager] = useState(false);
   const [finding, setFinding] = useState(false), [search, setSearch] = useState<{ words: string; at: Hit | null }>({ words: "", at: null });
   const wrap = useRef<HTMLDivElement>(null);
+  useSelectOver(wrap);
+  /** Where the reader was before a link inside the file took them elsewhere, until they are there again. */
+  const [back, setBack] = useState<Place | null>(null), gone = useRef(false);
+  useEffect(() => { if (!back) return; if (page !== back.page) gone.current = true; else if (gone.current) setBack(null); }, [page, back]);
   // A new size keeps the line the reader was on in the middle of the screen.
   const spot = useRef<Place | null>(null);
   const place = useCallback((): Place | null => {
@@ -249,6 +266,12 @@ export function PdfReader({ paperId, src, file, name, start, marks = NONE, notes
     }
   }, []);
   const wanted = useRef<Goal | null>(start), ready = useRef(new Set<number>()), [first, setFirst] = useState(start?.page ?? 1);
+  // The reader comes back to the page in the address, which the server has not seen when the browser kept the page they left.
+  useEffect(() => {
+    const n = pageIn(new URLSearchParams(location.search).get("page"));
+    if (n && n !== start?.page) { wanted.current = { page: n, quote: null }; setFirst(n); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const byPage = useMemo(() => { const m = new Map<number, PdfMark[]>(); for (const x of marks) m.set(x.page, [...(m.get(x.page) ?? []), x]); return m; }, [marks]);
   const notesByPage = useMemo(() => { const m = new Map<number, Note[]>(); for (const x of notes) if (x.anchor === "pdf" && x.quote && x.page) m.set(x.page, [...(m.get(x.page) ?? []), x]); return m; }, [notes]);
 
@@ -348,7 +371,20 @@ export function PdfReader({ paperId, src, file, name, start, marks = NONE, notes
     addEventListener("pdf:goto", on);
     return () => removeEventListener("pdf:goto", on);
   }, [goto]);
-  useEffect(() => { if (doc && width && wanted.current) goto(wanted.current); }, [doc, width, goto]);
+  useEffect(() => { const w = wanted.current; if (doc && width && w) goto(w.page && w.page > doc.numPages ? { page: doc.numPages, quote: null } : w); }, [doc, width, goto]);
+  // The page stands in the address, so that it can be kept, sent and loaded again. Page 1 is what the address means without it, unless it names a comment or a note.
+  const opened = useRef(first);
+  useEffect(() => {
+    if (!doc) return;
+    const t = setTimeout(() => {
+      const url = new URL(location.href), q = url.searchParams, n = here.current;
+      if (!wrap.current?.offsetParent || q.get("page") === String(n) || (!q.has("page") && n === opened.current)) return;
+      if (n === 1 && !q.has("comment") && !q.has("note")) q.delete("page"); else q.set("page", String(n));
+      opened.current = 0;
+      history.replaceState(null, "", url.pathname + url.search + url.hash);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [doc, page]);
   useEffect(() => {
     if (!doc) return;
     // Two quick moves can arrive together, and then not in the order they happened.
@@ -357,7 +393,7 @@ export function PdfReader({ paperId, src, file, name, start, marks = NONE, notes
     return () => o.disconnect();
   }, [doc, width, setPage]);
 
-  const fit = size && width ? width / size.w : 1, whole = size && tall > 0 ? Math.min(1, tall / (size.h * fit)) : 1, zoom = zoomed === "page" ? whole : zoomed;
+  const fit = size && width ? Math.min(width, folded ? WIDEST.alone : WIDEST.beside) / size.w : 1, whole = size && tall > 0 ? Math.min(1, tall / (size.h * fit)) : 1, zoom = zoomed === "page" ? whole : zoomed;
   const resize = useCallback((to: (z: number) => number) => { keep(); setZoom(Math.round(Math.min(ZOOM.max, Math.max(ZOOM.min, to(zoom))) * 10) / 10); }, [keep, zoom]);
   /** One whole page on the screen, from its top. */
   const fitPage = () => { spot.current = { page: here.current, part: null }; setZoom("page"); };
@@ -381,11 +417,12 @@ export function PdfReader({ paperId, src, file, name, start, marks = NONE, notes
   const show = useCallback((words: string, at: Hit | null) => { setSearch({ words, at }); if (at) goto({ page: at.page, quote: words, hit: at.nth }); }, [goto]);
   const find = () => { setFinding(true); requestAnimationFrame(() => document.querySelector<HTMLInputElement>("#pdf-find")?.select()); };
   const closeContents = () => { setContents(false); requestAnimationFrame(() => document.querySelector<HTMLElement>("#pdf-outline")?.focus({ preventScroll: true })); };
-  const toHeading = async (h: Heading) => {
-    if (!matchMedia("(width >= 80rem)").matches) closeContents();
-    const view = h.top === null ? null : await doc!.getPage(h.page).then((p) => p.getViewport({ scale: 1 }), () => null), y = view ? view.convertToViewportPoint(0, h.top!)[1] / view.height : 0;
-    goto({ page: h.page, quote: null, part: y > 0.02 && y < 1 ? y : undefined });
-  };
+  const to = useCallback(async ({ page: n, top }: Target) => {
+    const view = top === null ? null : await doc!.getPage(n).then((p) => p.getViewport({ scale: 1 }), () => null), y = view ? view.convertToViewportPoint(0, top!)[1] / view.height : 0;
+    goto({ page: n, quote: null, part: y > 0.02 && y < 1 ? y : undefined });
+  }, [doc, goto]);
+  const toHeading = (h: Heading) => { if (!matchMedia(CONTENTS_BESIDE).matches) closeContents(); void to(h); };
+  const follow = useCallback((t: Target) => { gone.current = false; setBack(place() ?? { page: here.current, part: null }); void to(t); }, [place, to]);
   const closeFind = () => { setFinding(false); setSearch({ words: "", at: null }); requestAnimationFrame(() => document.querySelector<HTMLElement>("#pdf-search")?.focus({ preventScroll: true })); };
   useEffect(() => {
     if (!doc) return;
@@ -414,8 +451,8 @@ export function PdfReader({ paperId, src, file, name, start, marks = NONE, notes
           </div> : <span role="status">{failed ? "" : "Loading the PDF"}</span>}
           <div className="flex items-center">
             <button id="pdf-search" type="button" className="quiet px-1.5" aria-label="Search in this PDF" aria-expanded={finding} disabled={!doc} onClick={() => (finding ? closeFind() : find())}><Search size={16} aria-hidden /></button>
-            {/* On a phone there is room for four: the width of the page is what one zooms out to there, and the file is under Details. */}
-            <button type="button" className="quiet px-1.5 max-sm:hidden" aria-label="Zoom out" disabled={zoom <= ZOOM.min} onClick={() => resize((z) => z - ZOOM.step)}><Minus size={16} aria-hidden /></button><span className="w-11 text-center tabular-nums max-sm:hidden">{Math.round(zoom * 100)}%</span><button type="button" className="quiet px-1.5" aria-label="Zoom in" disabled={zoom >= ZOOM.max} onClick={() => resize((z) => z + ZOOM.step)}><Plus size={16} aria-hidden /></button>
+            {/* On a phone there is room for five, and the file is under Details. */}
+            <button type="button" className="quiet px-1.5" aria-label="Zoom out" disabled={zoom <= ZOOM.min} onClick={() => resize((z) => z - ZOOM.step)}><Minus size={16} aria-hidden /></button><span className="w-11 text-center tabular-nums max-sm:hidden">{Math.round(zoom * 100)}%</span><button type="button" className="quiet px-1.5" aria-label="Zoom in" disabled={zoom >= ZOOM.max} onClick={() => resize((z) => z + ZOOM.step)}><Plus size={16} aria-hidden /></button>
             <button type="button" className="quiet px-1.5" aria-label="Fit to the width" title="Fit to the width" disabled={zoomed === 1} onClick={() => resize(() => 1)}><MoveHorizontal size={16} aria-hidden /></button>
             <button type="button" className="quiet px-1.5 max-sm:hidden" aria-label="Fit a whole page" title="Fit a whole page" disabled={zoomed === "page"} onClick={fitPage}><MoveVertical size={16} aria-hidden /></button>
             <button type="button" className="quiet px-1.5 max-sm:-mr-2" aria-label={full ? "Leave full screen" : "Full screen"} title={full ? "Leave full screen" : "Full screen"} onClick={() => (full ? leave(place()) : enter())}>{full ? <Minimize size={16} aria-hidden /> : <Maximize size={16} aria-hidden />}</button>
@@ -424,14 +461,15 @@ export function PdfReader({ paperId, src, file, name, start, marks = NONE, notes
           </div>
         </div>
         {finding && doc && <Finder doc={doc} page={page} show={show} close={closeFind} />}
+        {back && <button type="button" className="btn absolute top-full left-0 mt-2 bg-card shadow-md shadow-ink/15" onClick={() => { const at = back; setBack(null); wanted.current = null; setPage(at.page); restore(at); }}><CornerUpLeft size={15} aria-hidden />Back to page {back.page}</button>}
       </div>
-      <div className={contents ? "xl:grid xl:grid-cols-[13rem_minmax(0,1fr)] xl:items-start xl:gap-x-4" : ""}>
-      {contents && <Contents items={outline} page={page} go={(h) => void toHeading(h)} close={closeContents} />}
+      <div className={contents ? "min-[90rem]:grid min-[90rem]:grid-cols-[13rem_minmax(0,1fr)] min-[90rem]:items-start min-[90rem]:gap-x-4" : ""}>
+      {contents && <Contents items={outline} page={page} go={toHeading} close={closeContents} />}
       <div ref={wrap} data-anchor="pdf" className="touch-manipulation overflow-x-auto" onPointerUp={tap}>
         {failed && <div role="alert" className="py-16 text-center"><p>The PDF did not load.</p><p className="mt-3 flex flex-wrap justify-center gap-2"><button type="button" className="btn" onClick={() => retry(first)}>Try again</button><a className="btn" href={file}>Open the file</a></p></div>}
         {/* The shape of a page stands in until the first one is there. */}
-        {!failed && !shown && <div aria-hidden className="pdf-wait mb-4 aspect-[210/297] w-full bg-white shadow-sm shadow-ink/20" />}
-        {shown && Array.from({ length: doc.numPages }, (_, i) => <Page key={i} doc={doc} n={i + 1} scale={fit * zoom} size={size} first={i + 1 === Math.min(first, doc.numPages)} eager={eager} stalled={stalled} file={file} retry={retry} marks={byPage.get(i + 1) ?? NONE} notes={notesByPage.get(i + 1) ?? NO_NOTES} words={search.words} now={search.at?.page === i + 1 ? search.at.nth : null} onReady={onReady} />)}
+        {!failed && !shown && <div aria-hidden className="pdf-wait mx-auto mb-4 aspect-[210/297] w-full max-w-240 bg-white shadow-sm shadow-ink/20" />}
+        {shown && Array.from({ length: doc.numPages }, (_, i) => <Page key={i} doc={doc} n={i + 1} scale={fit * zoom} size={size} first={i + 1 === Math.min(first, doc.numPages)} eager={eager} stalled={stalled} file={file} retry={retry} marks={byPage.get(i + 1) ?? NONE} notes={notesByPage.get(i + 1) ?? NO_NOTES} words={search.words} now={search.at?.page === i + 1 ? search.at.nth : null} onReady={onReady} follow={follow} />)}
       </div>
       </div>
     </div>

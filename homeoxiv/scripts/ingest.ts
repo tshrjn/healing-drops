@@ -6,7 +6,8 @@
  *   npm run ingest -- --fresh      ignore cached responses
  *
  * Every response is cached in .cache/, so a stopped run carries on where it left off.
- * No API key is needed. Summaries from earlier runs are kept. The day of the check goes into sources.json beside the papers, for /about.
+ * No API key is needed. Summaries from earlier runs are kept. The day of the check goes into sources.json beside the papers, for /about,
+ * and the reference lists into references.tsv.
  */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -16,6 +17,9 @@ import { normalizeRecord, QUERIES, type EpmcRecord } from "../src/lib/ingest/eur
 import { joinRecords, keepIds } from "../src/lib/ingest/carry";
 import { applyOa, hasFullText, openArticle } from "../src/lib/ingest/pmc-oa";
 import { parsePubmed } from "../src/lib/ingest/pubmed";
+import { fromEuropePmc, joinHere, type EpmcReference } from "../src/lib/ingest/references";
+import { inEuropePmc } from "../src/lib/format";
+import { readReferences, referenceLine } from "../src/lib/references";
 import { fullTextHash, isRemoved, readPapers, writePapers, writeSources } from "../src/lib/store";
 import { tidySections } from "../src/lib/text";
 import type { Paper } from "../src/lib/types";
@@ -105,10 +109,29 @@ async function statements(papers: Paper[]): Promise<Map<string, Said>> {
 /** What the record says goes first, except that one source is enough for a retraction. */
 const told = (p: Paper, s: Said): Paper => ({ ...p, conflicts: s.conflicts ?? p.conflicts, funding: p.funding ?? s.funding, retractionNotice: p.retractionNotice ?? s.retractionNotice, isRetracted: p.isRetracted || s.isRetracted });
 
+/** What the open-access copy of a paper tells. When it cannot be fetched this time, that is no sign that anything has changed. */
+const fromCopy = ({ license, figure, moreFigures, isOpenAccess, funding, conflicts, pdfUrl }: Paper) => ({ license, figure, moreFigures, isOpenAccess, funding, conflicts, pdfUrl });
+
+const LISTS = join(dirname(args.out), "references.tsv"), lists = readReferences(LISTS);
+/** A list does not change once a paper is out, so Europe PMC is asked once for each, and again while a new paper may still get one. */
+const toAsk = (p: Paper) => !lists.get(p.id)?.length && (!lists.has(p.id) || Date.now() - Date.parse(p.publishedAt) < 365 * DAY);
+async function askReferences(p: Paper): Promise<void> {
+  const at = inEuropePmc(p), all: EpmcReference[] = [];
+  if (!at) return;
+  for (let page = 1; ; page++) {
+    const r = JSON.parse((await get(`https://www.ebi.ac.uk/europepmc/webservices/rest/${at.join("/")}/references?${new URLSearchParams({ page: String(page), pageSize: "1000", format: "json" })}`, 30)) ?? "{}") as { hitCount?: number; referenceList?: { reference?: EpmcReference[] } };
+    const some = r.referenceList?.reference ?? [];
+    all.push(...some);
+    if (!some.length || all.length >= (r.hitCount ?? 0)) break;
+  }
+  lists.set(p.id, fromEuropePmc(all));
+}
+
 async function enrich(p: Paper): Promise<Paper> {
   if (!p.pmcid) return p;
   const found = await openArticle(p.pmcid, get);
   if (!found) return p;
+  if (found.jats?.references.length) lists.set(p.id, found.jats.references);
   if (!hasFullText(found.jats)) return applyOa(p, found.meta, found.jats);
   writeFileSync(join(TEXT, `${p.id}.txt`), found.jats.body);
   return { ...applyOa(p, found.meta, found.jats), fullTextHash: fullTextHash(found.jats.body) };
@@ -156,17 +179,23 @@ for (const [id, p] of keep) keep.set(id, heard(p));
 const missed = unseen.filter((p) => !p.pmid || !said.has(p.pmid));
 let done = 0, failed = 0;
 const papers = await pool([...keep.values()], 8, async (p): Promise<Paper> => {
+  const old = had.get(p.id);
   let q = p;
-  try { q = await enrich(p); } catch (e) { failed++; console.warn(`open-access details skipped for ${p.id}: ${(e as Error).message}`); }
+  try { q = await enrich(p); } catch (e) { failed++; if (old) q = { ...p, ...fromCopy(old) }; console.warn(`open-access details skipped for ${p.id}: ${(e as Error).message}`); }
   if (++done % 100 === 0) console.log(`open access: ${done} of ${keep.size}`);
   // When the full text could not be fetched, the fingerprint of the last one still says which text a summary was written from.
-  const old = had.get(p.id);
   return { ...q, abstract: tidySections(q.abstract), fullTextHash: q.fullTextHash ?? old?.fullTextHash, summary: old?.summary ?? null };
 });
 papers.push(...unseen.map(heard));
 writePapers(args.out, papers);
+const wanted = papers.filter(toAsk);
+let refused = 0;
+// When it fails for several, it fails for all. Those are asked next time.
+await pool(wanted, 4, async (p, i) => { if (refused < 5) try { await askReferences(p); } catch { refused++; } if (i % 100 === 99) console.log(`reference lists: ${i + 1} of ${wanted.length}`); });
+writeFileSync(LISTS, `${[...joinHere(lists, papers)].filter(([id]) => papers.some((p) => p.id === id)).sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true })).map(([id, refs]) => referenceLine(id, refs)).join("\n")}\n`);
+console.log(`Reference lists of ${[...lists.values()].filter((l) => l.length).length} papers.${refused ? " Europe PMC did not answer for some. They are asked again next time." : ""}`);
 writeSources(join(dirname(args.out), "sources.json"), { checked: new Date(asked).toISOString().slice(0, 10), missed: missed.length });
 if (unseen.length) console.log(`${unseen.length} papers were not in the lists this time and were kept. PubMed was asked about them.`);
 if (missed.length) console.log(`${missed.length} papers could not be looked up at all: ${missed.map((p) => p.id).join(", ")}`);
 const n = (f: (p: Paper) => unknown) => papers.filter(f).length;
-console.log(`Wrote ${papers.length} papers to ${args.out}: ${n((p) => p.abstract.length)} with abstract, ${n((p) => p.institutions.length)} with institutions, ${n((p) => p.figure)} with figure, ${n((p) => p.pdfUrl)} with viewable PDF, ${n((p) => p.conflicts)} with conflict statement, ${n((p) => p.funding)} with funding, ${n((p) => p.isRetracted)} retracted (${n((p) => p.retractionNotice)} with a link to the notice), ${n((p) => p.summary)} with summary. ${failed} open-access lookups failed.`);
+console.log(`Wrote ${papers.length} papers to ${args.out}: ${n((p) => p.abstract.length)} with abstract, ${n((p) => p.institutions.length)} with institutions, ${n((p) => p.figure)} with figure, ${n((p) => p.pdfUrl)} with viewable PDF, ${n((p) => p.conflicts)} with conflict statement, ${n((p) => p.funding)} with funding, ${n((p) => p.isRetracted)} retracted (${n((p) => p.retractionNotice)} with a link to the notice), ${n((p) => p.summary)} with summary. ${failed} open-access lookups failed, and those papers keep what the last one gave.`);

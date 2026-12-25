@@ -14,8 +14,8 @@ import { Palette, Shortcuts } from "@/components/palette";
 import { Progress } from "@/components/progress";
 import { HeaderSearch, PhoneSearch, SearchBox } from "@/components/search";
 import { NO_SCRIPT } from "@/lib/no-script";
-import { db } from "@/db";
 import { BRAND } from "@/lib/brand";
+import { canUseAccounts, isAway, liveDb } from "@/lib/live";
 import { unreadCount } from "@/lib/social";
 import { getViewer } from "@/lib/viewer";
 
@@ -23,7 +23,8 @@ export const metadata: Metadata = {
   metadataBase: new URL(BRAND.url),
   title: { default: `${BRAND.name}: ${BRAND.tagline}`, template: `%s | ${BRAND.name}` },
   description: BRAND.description,
-  openGraph: { siteName: BRAND.name, type: "website" },
+  // "./" is the path of the page itself, without what stands after a "?".
+  openGraph: { siteName: BRAND.name, type: "website", url: "./" },
   twitter: { card: "summary_large_image" },
 };
 // Pages show live counts and who is signed in. It also means a build never reads the database.
@@ -44,6 +45,7 @@ function Wordmark() {
 export default async function Layout({ children }: { children: React.ReactNode }) {
   // The page says so when something is down. The header stays, so that the reader can go elsewhere.
   const down = (e: unknown) => { console.error("the header could not tell who is signed in", e); return null; };
+  const [db, away, open] = [await liveDb(), await isAway(), await canUseAccounts()];
   const [me, nonce] = [await getViewer().catch(down), (await headers()).get("x-nonce") ?? undefined];
   const unread = db && me ? await unreadCount(db, me.id).catch(down) ?? 0 : 0;
   const links = [{ href: "/", label: "Papers" }, { href: "/people", label: "People" }, { href: "/institutions", label: "Institutions" }, { href: "/explore", label: "Explore" }, { href: "/library", label: "Library" }];
@@ -51,12 +53,12 @@ export default async function Layout({ children }: { children: React.ReactNode }
   return (
     <html lang="en-GB" suppressHydrationWarning>
       <head><script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME }} /></head>
-      <body className="flex min-h-dvh flex-col" data-accounts={accountsOpen ? "open" : undefined}>
+      <body className="flex min-h-dvh flex-col" data-accounts={open ? "open" : undefined}>
         <noscript><style>{NO_SCRIPT}</style></noscript>
         <Suspense><Progress /></Suspense><Landing />
         <a href="#main" className="btn btn-main fixed top-2 left-2 z-50 -translate-y-20 focus:translate-y-0">Skip to content</a>
         <header className="sticky top-0 z-30 border-b border-rule bg-paper">
-          <div className="mx-auto flex h-14 max-w-7xl items-center gap-x-2 px-4 sm:px-6 md:gap-x-6">
+          <div className="mx-auto flex h-14 max-w-(--page) items-center gap-x-2 px-4 sm:px-6 md:gap-x-6">
             <Wordmark />
             <div className="hidden max-w-xl flex-1 md:block"><Suspense fallback={<SearchBox />}><HeaderSearch /></Suspense></div>
             <MainNav links={links} />
@@ -64,14 +66,15 @@ export default async function Layout({ children }: { children: React.ReactNode }
               <Suspense><PhoneSearch /></Suspense>
               <span className="max-sm:hidden"><ThemeToggle /></span>
               {me && <BellLink unread={unread} />}
-              {me ? <AccountButton name={me.name} handle={me.handle} /> : <SignInLink />}
+              {me ? <AccountButton name={me.name} handle={me.handle} /> : !away && <SignInLink />}
               <NavMenu links={more} />
             </div>
           </div>
         </header>
-        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 pb-16 outline-none sm:px-6">{children}</main>
+        {away && <p role="status" className="border-b border-rule bg-sunk px-4 py-2 text-center text-sm text-soft">Accounts, stars and comments are unavailable right now. You can still read, search and cite papers.</p>}
+        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-(--page) flex-1 px-4 pb-16 outline-none sm:px-6">{children}</main>
         <footer className="border-t border-rule">
-          <div className="mx-auto max-w-7xl space-y-3 px-4 py-8 text-sm text-soft sm:px-6">
+          <div className="mx-auto max-w-(--page) space-y-3 px-4 py-8 text-sm text-soft sm:px-6">
             <p className="max-w-[80ch]"><strong className="text-ink">Not medical advice.</strong> This site is published by {BRAND.publisher}. It describes published studies, including ones that found no effect. Talk to a qualified doctor before starting or stopping any treatment.</p>
             {!accountsOpen && <p>Accounts are not open yet. Starring, following and commenting are unavailable for now.</p>}
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pointer-coarse:gap-y-0 pointer-coarse:leading-11"><span>{BRAND.name} is part of <a className="link pointer-coarse:py-3.5" href={BRAND.parentUrl}>{BRAND.parent}</a>.</span><Link className="link pointer-coarse:py-3.5" href="/about">How this site works</Link><Shortcuts /></div>

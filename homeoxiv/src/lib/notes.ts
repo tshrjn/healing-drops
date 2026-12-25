@@ -3,6 +3,7 @@ import { atomically, type Db } from "../db";
 import { highlights, papers } from "../db/schema";
 import { isQuoted, type Anchor } from "./quotes";
 import { NO_PAPER, quoteFrom, spend, UserError } from "./social";
+import { straight } from "./text";
 import { withheld } from "./store";
 import type { Paper } from "./types";
 
@@ -14,7 +15,7 @@ export type Note = {
 const MAX_NOTE = 5000, MAX_QUOTE = 3000;
 
 const noteText = (raw: string | null | undefined) => {
-  const note = raw?.trim() ?? "";
+  const note = straight(raw ?? "").trim();
   if (note.length > MAX_NOTE) throw new UserError("Notes can be up to 5,000 characters.");
   return note;
 };

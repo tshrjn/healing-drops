@@ -2,10 +2,11 @@ import { sql, type SQL } from "drizzle-orm";
 import { atomically, type Db } from "../db";
 import { loads } from "../db/schema";
 import { cardOf } from "./card";
-import { acronym } from "./find";
 import { matches } from "./follows";
 import { directory, idsOf, nameSearch, placeSearch, renamedAuthors, renamedPlaces, resolveAuthors, searchable, type Stored } from "./people";
-import { resultOf, TOPIC_BY_ID } from "./taxonomy";
+import { searchText } from "./search-text";
+import { withheld } from "./store";
+import { resultOf } from "./taxonomy";
 import type { Paper, Sources } from "./types";
 
 /*
@@ -52,8 +53,7 @@ const names = (from = "") => sql.raw(filled.map((c) => from + c).join(", "));
 const rowOf = (p: Paper) => ({
   id: p.id, data: p, card: cardOf(p), ids: idsOf(p), published_at: p.publishedAt, study_type: p.studyType, about_homeopathy: p.aboutHomeopathy, topics: p.topics, author_ids: p.authors.map((a) => a.id),
   institution_ids: p.institutions.map((i) => i.id), cited_by: p.citedBy, is_open_access: p.isOpenAccess, is_retracted: p.isRetracted, reported_result: resultOf(p),
-  a: searchable(p.title), b: searchable([...p.authors.map((a) => a.name), ...p.topics.map((t) => TOPIC_BY_ID.get(t)?.name ?? "")].join(" ")),
-  c: searchable([p.journal, ...p.institutions.map((i) => `${i.name} ${acronym(i.name)}`), p.doi ?? "", p.id, p.publishedAt.slice(0, 4)].join(" ")), d: searchable([p.summary?.tldr ?? "", ...p.abstract.map((s) => s.text)].join(" ")),
+  ...Object.fromEntries(searchText(withheld(p)).map((s, i) => ["abcd"[i], searchable(s)])),
 });
 
 /**

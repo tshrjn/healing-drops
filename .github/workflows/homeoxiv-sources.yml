@@ -56,7 +56,7 @@ jobs:
           TEST_DATABASE_URL: postgres://hx:hx@localhost:5432/hx_test
       - run: |
           npx tsx scripts/sources-report.ts --before "$RUNNER_TEMP/before.ndjson" --tests "$TESTS" --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --out "$RUNNER_TEMP/sources"
-          cp data/papers.ndjson data/sources.json "$RUNNER_TEMP/sources/"
+          cp data/papers.ndjson data/sources.json data/references.tsv "$RUNNER_TEMP/sources/"
         env:
           TESTS: ${{ steps.tests.outcome }}
       - uses: actions/upload-artifact@v6

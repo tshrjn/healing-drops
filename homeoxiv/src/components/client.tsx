@@ -1,25 +1,43 @@
 "use client";
 import { Bell, Check, ChevronDown, Moon, Star, Sun } from "lucide-react";
 import Link from "@/components/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { follow, star, type Result } from "@/lib/act";
 import { signInPath } from "@/lib/format";
 
 const PENDING = "after-sign-in";
+/** A short message at the bottom of the page, also over a PDF in full screen. */
+export const say = (text: string) => dispatchEvent(new CustomEvent("say", { detail: text }));
+/** In the address a reader comes back to after signing in, when the browser would not keep what they had pressed. */
+const AGAIN = "again", lost = () => void setTimeout(() => say("You are signed in, but what you did before could not be kept. Please do it again."), 400); // once the page listens
 /** What the reader was doing when asked to sign in. It is finished when they come back, if that is within 15 minutes. */
 export const pending = {
-  put(key: string, data = "") { try { sessionStorage.setItem(PENDING, JSON.stringify({ key, data, at: Date.now() })); } catch { /* private browsing */ } },
+  /** False when the browser keeps nothing, as some do in a private window. The way back then says so, see `signInHref`. */
+  put(key: string, data = ""): boolean { try { sessionStorage.setItem(PENDING, JSON.stringify({ key, data, at: Date.now() })); return true; } catch { return false; } },
   take(key: string): string | null {
     try {
       const p = JSON.parse(sessionStorage.getItem(PENDING) ?? "null") as { key: string; data: string; at: number } | null;
       if (p?.key !== key) return null;
       sessionStorage.removeItem(PENDING);
-      return Date.now() - p.at < 15 * 60_000 ? p.data : null;
+      if (Date.now() - p.at < 15 * 60_000) return p.data;
+      lost();
+      return null;
     } catch { return null; }
   },
 };
-export const signInHref = (hash = "") => signInPath(location.pathname + location.search + hash);
+export const signInHref = (hash = "", kept = true) => signInPath(location.pathname + (kept ? location.search : `${location.search ? `${location.search}&` : "?"}${AGAIN}=1`) + hash);
+/** Tells a reader who has come back signed in that they have to do it again, instead of leaving them to think that it was done. */
+function useLost() {
+  const at = usePathname();
+  useEffect(() => {
+    const url = new URL(location.href);
+    if (!url.searchParams.has(AGAIN)) return;
+    url.searchParams.delete(AGAIN);
+    history.replaceState(null, "", url.pathname + url.search + url.hash);
+    lost();
+  }, [at]);
+}
 
 /** Like useTransition for something that is saved, but over as soon as it is: a transition also waits for any refresh of the page that is under way. */
 export function useBusy(): [boolean, (work: () => Promise<void>) => void] {
@@ -51,7 +69,7 @@ function useToggle(key: string, initial: boolean, signedIn: boolean, action: (on
     setOn(kept); wanted.current = kept;
     if (failed.signIn) ask(); else setError(failed.error);
   };
-  const keep = () => pending.put(key), ask = () => { keep(); setSignIn(signInHref()); };
+  const keep = () => pending.put(key), ask = () => setSignIn(signInHref("", keep()));
   useEffect(() => {
     if (!signIn) return;
     const close = (e: Event) => { if (!(e instanceof KeyboardEvent) || e.key === "Escape") setSignIn(null); };
@@ -61,8 +79,9 @@ function useToggle(key: string, initial: boolean, signedIn: boolean, action: (on
   // Only ever switches on: coming back from sign-in must not undo an earlier star.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (signedIn && pending.take(key) !== null && !initial) void set(true); }, []);
-  // While accounts are not open, the server says so.
-  return { on, toggle: () => (signIn ? setSignIn(null) : !signedIn && document.body.dataset.accounts ? ask() : void set(!on)), error, signIn, keep };
+  // While accounts are not open, the server says so. Returns what it now shows, or null when nothing was switched.
+  const toggle = () => { if (signIn) setSignIn(null); else if (!signedIn && document.body.dataset.accounts) ask(); else { void set(!on); return signedIn ? !on : null; } return null; };
+  return { on, toggle, error, signIn, keep };
 }
 
 /** The way to an account, at the button that needs one. */
@@ -70,15 +89,17 @@ const SignInFirst = ({ t, to, className }: { t: { signIn: string | null; keep: (
 const BUBBLE = "absolute z-20 rounded-lg border border-rule bg-card px-3 py-1.5 whitespace-nowrap shadow-md shadow-ink/10 pointer-coarse:py-0";
 
 /** `bar` is for the row that a phone keeps at the bottom of the screen: there the words stand above the buttons, not among them. */
-export const Problem = ({ text, bar }: { text: string | null; bar?: boolean }) => (text ? <span role="alert" className={`text-sm text-warn ${bar ? "above-bar" : ""}`}>{text}</span> : null);
+export const Problem = ({ text, bar }: { text: string | null; bar?: string | false }) => (text ? <span role="alert" className={`text-sm text-warn ${bar || ""}`}>{text}</span> : null);
 
 export function StarButton({ id, count, initial, signedIn, big }: { id: string; count: number; initial: boolean; signedIn: boolean; big?: boolean }) {
   const t = useToggle(`star:${id}`, initial, signedIn, (on) => star({ id, on }));
-  const n = count + (t.on ? 1 : 0) - (initial ? 1 : 0), [pressed, setPressed] = useState(false);
+  const n = count + (t.on ? 1 : 0) - (initial ? 1 : 0), [pressed, setPressed] = useState<"key" | "here" | null>(null);
+  // From the keyboard it can be pressed while it is out of sight, or while a PDF has the whole screen. The answer then stands at the bottom of the screen.
+  const bar = big && (pressed === "key" ? "above-bar by-key" : "above-bar");
   return <>
-    <button type="button" onClick={() => { setPressed(true); t.toggle(); }} aria-pressed={t.on} title={big ? undefined : t.on ? "Remove the star" : "Star"} data-star className={big ? `btn ${t.on ? "btn-on" : ""}` : `quiet ${t.on ? "text-green" : ""}`}>
+    <button type="button" onClick={(e) => { const key = !e.nativeEvent.isTrusted, now = t.toggle(); setPressed(key ? "key" : "here"); if (key && now !== null) say(now ? "Starred" : "Star removed"); }} aria-pressed={t.on} title={big ? undefined : t.on ? "Remove the star" : "Star"} data-star className={big ? `btn ${t.on ? "btn-on" : ""}` : `quiet ${t.on ? "text-green" : ""}`}>
       <Star key={String(t.on)} size={16} aria-hidden className={pressed && t.on ? "pop" : undefined} fill={t.on ? "currentColor" : "none"} /><span className={big || n > 0 ? "" : "sr-only"}><span className={big ? "" : "sr-only"}>{t.on ? "Starred" : "Star"}</span>{n > 0 && <> <span className="tabular-nums">{n}</span><span className="sr-only"> {n === 1 ? "reader has" : "readers have"} starred this</span></>}</span>
-    </button><Problem text={t.error} bar={big} /><SignInFirst t={t} to="star this paper" className={big ? "above-bar" : `${BUBBLE} bottom-full left-0`} />
+    </button><Problem text={t.error} bar={bar} /><SignInFirst t={t} to="star this paper" className={bar || `${BUBBLE} bottom-full left-0`} />
   </>;
 }
 
@@ -161,7 +182,9 @@ export function Landing() {
   return null;
 }
 
+/** Stands in the header of everyone who is signed in. */
 export function BellLink({ unread }: { unread: number }) {
+  useLost();
   return <Link href="/notifications" className="quiet relative px-2.5" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}><Bell size={18} aria-hidden />{unread > 0 && <span className="absolute top-0 right-0 grid min-w-4.5 place-items-center rounded-full bg-green px-1 text-xs leading-4.5 font-bold text-on-green">{unread > 99 ? "99+" : unread}</span>}</Link>;
 }
 

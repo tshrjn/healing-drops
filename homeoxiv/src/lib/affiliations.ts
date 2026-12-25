@@ -1,4 +1,5 @@
 import { institution } from "./institutions";
+import { makerIn } from "./remedy-companies";
 import type { Institution } from "./types";
 
 const COUNTRIES = ["India", "Germany", "Switzerland", "Austria", "France", "Italy", "Spain", "Portugal", "Netherlands", "Belgium", "Norway", "Sweden", "Denmark", "Finland", "Poland", "Czech Republic", "Hungary", "Romania", "Bulgaria", "Greece", "Turkey", "Türkiye", "Israel", "Iran", "Iraq", "Saudi Arabia", "Egypt", "South Africa", "Nigeria", "Ghana", "Kenya", "Ethiopia", "Pakistan", "Bangladesh", "Sri Lanka", "Nepal", "Malaysia", "Singapore", "Indonesia", "Thailand", "Vietnam", "China", "Taiwan", "Hong Kong", "Japan", "South Korea", "Australia", "New Zealand", "Canada", "Mexico", "Brazil", "Argentina", "Chile", "Colombia", "Cuba", "Peru", "Ecuador", "Uruguay", "Ireland", "Russia", "Ukraine", "Serbia", "Croatia", "Slovenia", "Slovakia", "Lithuania", "Latvia", "Estonia", "United Arab Emirates", "Jordan", "Lebanon", "Qatar", "Kuwait", "Oman", "Bahrain", "Tunisia", "Algeria", "Morocco", "Philippines", "Azerbaijan", "Kazakhstan", "Uzbekistan", "Armenia", "Belarus", "Moldova", "Montenegro", "Bosnia and Herzegovina", "North Macedonia", "Albania", "Cyprus", "Malta", "Luxembourg", "Iceland", "Mauritius", "Uganda", "Tanzania", "Zimbabwe", "Costa Rica", "Venezuela", "Bolivia", "Paraguay"];
@@ -19,7 +20,7 @@ const RANK: RegExp[] = [
   /national institute|research institute|\binstitut/i,
   /medical college|\bcollege\b/i,
   /hospital|klinik(um)?\b|\bclinic\b|h[oô]pital/i,
-  /council|foundation|academy|\bcent(re|er)\b|ministry|laborator|\bsociety\b|\bschool\b|\bGmbH\b|\bLtd\b/i,
+  /council|foundation|academy|\bcent(re|er)\b|ministry|laborator|\bsociety\b|\bschool\b|\bGmbH\b|\bLtd\b|\bassociation\b|stiftung\b|\bfondazione\b|\borgani[sz]ation\b|\bcommission\b/i,
 ];
 const SUBUNIT = /^(the )?(department|dept\.?|division|faculty|section|unit|school|chair|office|laboratory|lab|graduate|program(me)?|postgraduate|p\.?g\.?)\b/i;
 
@@ -32,6 +33,9 @@ export function parseAffiliation(raw: string): Institution | null {
   const segments = text.split(/\s*[,;]\s*|(?<!\b(?:[A-Z]|St|Ste|Dr|Prof|Mr|Mrs|Smt|Shri|Sri|Mt|Ft|Govt|Pvt|Univ|Dept|Inst|Hosp|Med|Hom|No))\.\s+(?=[A-Z])/).map((s) => s.replace(/[.\s]+$/, "").trim()).filter(Boolean);
   let name: string | undefined;
   for (const re of RANK) {
+    // A maker of remedies often prints its name alone ("Boiron, Messimy, France"), which no word above knows. A university in the same address comes first.
+    const maker = re === RANK.at(-1) && segments.map(makerIn).find(Boolean);
+    if (maker) return institution(maker.name, findCountry(text));
     const hits = segments.filter((s) => re.test(s) && s.length > 4 && s.length < 120);
     name = hits.find((s) => !SUBUNIT.test(s));
     if (name) break;

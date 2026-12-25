@@ -3,12 +3,12 @@ import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { MarkRead, Notice } from "@/components/account";
 import { PageHead } from "@/components/page-head";
-import { db } from "@/db";
 import { accountsOpen } from "@/auth/config";
 import { Closed } from "@/components/closed";
 import { day, num, paperHref, commentHref, signInPath } from "@/lib/format";
 import { inbox } from "@/lib/social";
 import { TOPIC_BY_ID } from "@/lib/taxonomy";
+import { liveDb } from "@/lib/live";
 import { getViewer } from "@/lib/viewer";
 
 export const metadata: Metadata = { title: "Notifications", robots: { index: false } };
@@ -22,6 +22,7 @@ function because(why: Awaited<ReturnType<typeof inbox>>[number]["why"]) {
 }
 
 export default async function Notifications() {
+  const db = await liveDb();
   if (!accountsOpen || !db) return <Closed title="Notifications" />;
   const me = await getViewer();
   if (!me) redirect(signInPath("/notifications"));
