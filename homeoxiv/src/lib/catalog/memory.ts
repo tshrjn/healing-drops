@@ -1,5 +1,5 @@
 import { cardOf, type Card } from "../card";
-import { acronym, begins, CLOSE, excerpt, identifier, loose, marks, PLANNED, telling, vocabulary, weigh, words, wordsOf } from "../find";
+import { acronym, begins, citation, CLOSE, excerpt, identifier, LIFT, loose, marks, parse, telling, vocabulary, weigh, words, type Asked } from "../find";
 import { directory, idsOf, nameSearch, placeSearch, resolveAuthors } from "../people";
 import { withheld } from "../store";
 import { noComparison, resultOf, TOPIC_BY_ID, underRetraction } from "../taxonomy";
@@ -28,24 +28,22 @@ export function memoryCatalog(input: Paper[]): Catalog {
     if (!f) text.set(p.id, f = ([
       [p.title, 8],
       [[...p.authors.map((a) => a.name), ...p.topics.map((t) => TOPIC_BY_ID.get(t)?.name ?? "")].join(" "), 4],
-      [[p.journal, ...p.institutions.map((i) => `${i.name} ${acronym(i.name)}`), p.doi ?? "", p.id].join(" "), 2],
+      [[p.journal, ...p.institutions.map((i) => `${i.name} ${acronym(i.name)}`), p.doi ?? "", p.id, p.publishedAt.slice(0, 4)].join(" "), 2],
       [[p.summary?.tldr ?? "", ...p.abstract.map((s) => s.text)].join(" "), 1],
     ] as [string, number][]).map(([s, w]) => [words(s), w]));
     return f;
   };
   const low = (p: Paper) => underRetraction(p) || !p.aboutHomeopathy;
-  /** 0 means no match, and below 0 comes after everything else. Every word has to appear somewhere. */
-  const score = (p: Paper, list: string[], number: string | null) => {
-    if (number && found(p, number)) return 1e6;
-    let total = 0;
-    for (const w of list) {
-      const s = fields(p).reduce((n, [t, weight]) => n + (t.includes(` ${w}`) ? weight : 0), 0);
-      if (!s) return 0;
-      total += s;
-    }
-    return rated(p, total);
+  const worth = (p: Paper, a: Asked) => fields(p).reduce((n, [t, weight]) => n + ((a.whole ? `${t} `.includes(`${a.words} `) : t.includes(a.words)) ? weight : 0), 0);
+  /** 0 means no match. Everything asked for has to appear somewhere, and nothing that was ruled out. */
+  const fits = (p: Paper, group: Asked[]) => { const each = group.map((a) => { const n = worth(p, a); return a.not ? (n ? 0 : 0.1) : n; }); return each.every((n) => n > 0) ? each.reduce((a, b) => a + b, 0) : 0; };
+  /** Below 0 comes after everything else. The paper whose number was typed is first, then those by the author and from the year that were. */
+  const score = (p: Paper, groups: Asked[][], number: string | null, ref: ReturnType<typeof citation>) => {
+    if (number && found(p, number)) return 1e7;
+    const n = Math.max(...groups.map((g) => fits(p, g))), own = !!ref && p.publishedAt.startsWith(`${ref.year}-`) && ref.names.every((w) => p.authors.some((a) => `${nameSearch(a.name)} `.includes(` ${w} `)));
+    return n || own ? rated(p, n || 1) + (own && !low(p) ? 1e6 : 0) : 0;
   };
-  const rated = (p: Paper, n: number) => (p.studyType === "protocol" ? n * PLANNED : n) - (low(p) ? 1e6 : 0);
+  const rated = (p: Paper, n: number) => n * (LIFT[p.studyType] ?? 1) - (low(p) ? 1e6 : 0);
   const found = (p: Paper, number: string) => idsOf(p).includes(/^(pmc)?\d+$/.test(number) ? ` ${number}` : number);
 
   /** The papers that pass every filter but one. */
@@ -77,8 +75,8 @@ export function memoryCatalog(input: Paper[]): Catalog {
   };
   const matching = (list: Paper[], q: ListQuery): [Paper, number][] => {
     if (q.q && q.any) return closest(list, q);
-    const w = wordsOf(q.q ?? ""), number = identifier(q.q ?? "");
-    return w.length ? list.map((p): [Paper, number] => [p, score(p, w, number)]).filter(([, s]) => s) : list.map((p) => [p, 0]);
+    const groups = parse(q.q ?? ""), number = identifier(q.q ?? ""), ref = citation(q.q ?? "");
+    return groups[0].length ? list.map((p): [Paper, number] => [p, score(p, groups, number, ref)]).filter(([, s]) => s) : list.map((p) => [p, 0]);
   };
   const tally = (keys: string[]) => { const n: Record<string, number> = {}; for (const k of keys) n[k] = (n[k] ?? 0) + 1; return n; };
   const names = (id: string) => dir.institutions.get(id)?.name ?? id;

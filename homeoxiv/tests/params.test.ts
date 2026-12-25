@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
+import { filtersIn } from "../src/lib/filters";
 import { localPath, param } from "../src/lib/format";
 import { exportHref, feedHref, filtersOn, narrows, NO_FILTERS, readFeed, readPeople, readPlaces } from "../src/lib/params";
+
+describe("a new search", () => {
+  it("keeps the filters of the list, and neither its order, its page nor its words", () => {
+    expect(filtersIn(new URLSearchParams("q=old&sort=cited&page=3&study=rct,case-report&from=2020&oa=1&other=x"))).toBe("study=rct,case-report&from=2020&oa=1");
+    expect(filtersIn(new URLSearchParams("study=rct&study=case-report&topic="))).toBe("study=rct,case-report");
+    expect(filtersIn(new URLSearchParams("q=a&sort=new"))).toBe("");
+    // As the page itself writes them
+    const s = readFeed({ q: "x", study: "rct", topic: "skin", institution: "a b", mentions: "1", sort: "cited" }, "relevance"), href = feedHref("/search", s, { sort: "relevance" }, "relevance");
+    expect(`/search?q=x&${filtersIn(new URLSearchParams(feedHref("/search", s, {}, "relevance").split("?")[1]))}`).toBe(href);
+  });
+});
 
 describe("feed address", () => {
   it("survives a round trip and drops defaults", () => {

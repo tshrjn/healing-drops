@@ -30,9 +30,27 @@
   /* The PDF page has the bar of the reader too, and on a narrow screen the switch above it. */
   html:has(.reader-bar) { scroll-padding-top: calc(var(--head) + 3.25rem); }
   @media (width < 64rem) { html:has(.reader-bar) { scroll-padding-top: calc(var(--head) + 6rem); } }
+  /* What stays at the top of the screen is in sight, although the space above says that nothing up there is. Without this, each Tab key in one of these rows scrolls the page. */
+  :is(body > header, .reader-bar, .section-bar, #beside-pdf > [role="tablist"]) :is(a, button) { scroll-margin-block: -10rem 10rem; }
+  /* A box that one types in is brought into view at every letter, by another rule. */
+  html:has(:is(body > header, .reader-bar) input:focus) { scroll-padding-top: 0 !important; }
   /* The PDF alone, for as long as the reader wants. */
   html[data-full] { --head: 0rem; }
   html[data-full] :is(body > header, body > footer, [data-paper-head]) { display: none; }
+  @media (width < 64rem) {
+    /* Both have a place and a display of their own, which would otherwise win over this layer. */
+    html[data-full] #beside-pdf > [role="tablist"] { display: none !important; }
+    html[data-full] .reader-bar { top: 0 !important; }
+  }
+  /* While the reader of a PDF scrolls down on a phone, the header and the buttons at the bottom make room. */
+  @media (width < 48rem) {
+    /* No "html:has(.reader-bar)" before these. The browser would then look at the whole page again for every word of the PDF. */
+    body > header, .actions { transition: translate 180ms ease-out; }
+    #beside-pdf > [role="tablist"], .reader-bar { transition: top 180ms ease-out; }
+    html[data-reading] { --head: 0rem; }
+    html[data-reading] body > header { translate: 0 -100%; }
+    html[data-reading] .actions { translate: 0 100%; }
+  }
   body { font-size: 0.9375rem; line-height: 1.55; word-spacing: 0.07em; }
   h1, h2, h3 { text-wrap: balance; }
   a, button, input, select, textarea, summary { outline-offset: 2px; }
@@ -91,7 +109,7 @@
 .progress { animation: progress 6s cubic-bezier(0.1, 0.7, 0.3, 1) forwards; }
 @media (pointer: coarse) { .btn, .quiet { min-height: 2.75rem; min-width: 2.75rem; } .field, input[type="search"], [role="menuitem"] { min-height: 2.75rem; } }
 /* The smallest phones: logo, sign in and menu stay on one line. */
-@media (width < 22.5rem) { header .quiet { min-width: 2.25rem; padding-inline: 0.375rem; } header .btn { padding-inline: 0.75rem; } }
+@media (width < 22.5rem) { :is(header, .reader-bar) .quiet { min-width: 2.25rem; padding-inline: 0.375rem; } header .btn { padding-inline: 0.75rem; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; } }
 
 /* PDF text layer (positions are set by pdf.js) */

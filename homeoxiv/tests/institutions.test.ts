@@ -124,17 +124,21 @@ describe("one institution, one page", () => {
     }
   });
 
-  it("says when a remedy maker paid for a paper or employs an author, whatever the paper found", () => {
+  it("says when a remedy maker paid for a paper or employs an author, or is only an address, whatever the paper found", () => {
     const papers = new Map(joinInstitutions(readPapers("data/papers.ndjson")).map((p) => [p.id, p])), of = (id: string) => remedyMakers(papers.get(id)!);
     // Named as the funder, as a funder only in the conflicts, by an address, by an employee, and by a post that it pays for.
     expect(of("30194492")).toBe("Boiron is named as a funder. This is a company that makes homeopathic medicines.");
     expect(of("32823347")).toBe("Heel is named as a funder. This is a company that makes homeopathic medicines.");
-    expect(of("40827368")).toBe("Dr. Willmar Schwabe India is the employer or address of an author. This is a company that makes homeopathic medicines.");
-    expect(of("34349821")).toBe("Boiron is the employer or address of an author. This is a company that makes homeopathic medicines.");
-    expect(of("39778535")).toBe("Deutsche Homöopathie-Union (DHU) is named as a funder, and as the employer or address of an author. This is a company that makes homeopathic medicines.");
+    expect(of("40827368")).toBe("Dr. Willmar Schwabe India is the address that an author gave. This is a company that makes homeopathic medicines.");
+    expect(of("34349821")).toBe("Boiron is named as the employer of an author. This is a company that makes homeopathic medicines.");
+    expect(of("39778535")).toBe("Deutsche Homöopathie-Union (DHU) is named as a funder, and is named as the employer of an author. This is a company that makes homeopathic medicines.");
     expect(["21241504", "19370613", "42843797"].map((id) => /^(?:Heel|Weleda) is /.test(of(id)!))).toEqual([true, true, true]);
     // A fee, or advice given to a company on other work, is in the declared conflicts and is not called funding or employment.
     expect(["37907242", "42865583", "34798672", "31434111", "23088629", "28340607"].map(of)).toEqual([null, null, null, null, null, null]);
+    // "Employer" is never said from an address, or of a company that is only in the same sentence.
+    for (const [id, p] of papers) if (/employer/.test(remedyMakers(p) ?? "")) expect(p.conflicts, id).toMatch(/employ|Director of Research for/);
+    expect(remedyMakers({ funding: null, conflicts: "A and B are employees of the University of X, which has received research support from DHU.", institutions: [] })).toBeNull();
+    expect(remedyMakers({ funding: null, conflicts: null, institutions: [{ id: "heel-university-hospital", name: "Heel University Hospital" }] as never })).toBeNull();
     expect(remedyMakers({ funding: null, conflicts: "The study was not funded by Boiron. No author is employed by Heel.", institutions: [] })).toBeNull();
     expect(remedyMakers({ funding: "Weleda AG; Laboratoires Boiron", conflicts: null, institutions: [] })).toBe("Boiron and Weleda are named as funders. These are companies that make homeopathic or anthroposophic medicines.");
   });

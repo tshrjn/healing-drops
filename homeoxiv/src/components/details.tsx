@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "@/components/link";
 import { authorHref, day, doiHref, institutionHref, num } from "@/lib/format";
 import { REMEDY_COMPANIES } from "@/lib/remedy-companies";
@@ -8,10 +9,12 @@ type P = { paper: Paper };
 export const sourceOf = (p: Paper) => (p.doi ? doiHref(p.doi) : p.sourceUrl);
 const numbered = (p: Paper) => p.institutions.length > 1;
 
+/** A name stays on one line, unless it is that of a whole group. */
+const LONGEST = 34;
 /** Names in the order printed, each with the numbers of their institutions. The rest come after `first`, from a button. */
 export function Authors({ paper: p, first, bare }: P & { first: number; /** Without the numbers, where the institutions are not listed below. */ bare?: boolean }) {
   const at = new Map(p.institutions.map((i, n) => [i.id, n + 1]));
-  const some = (from: number, to?: number) => p.authors.slice(from, to).map((a, i) => <span key={a.id}>{from + i > 0 && ", "}<Link href={authorHref(a.id)} className="name pointer-coarse:py-3.5">{a.name}</Link>{!bare && numbered(p) && a.institutionIds.some((x) => at.has(x)) && <sup className="ml-0.5 text-muted">{a.institutionIds.map((x) => at.get(x)).filter(Boolean).join(",")}</sup>}</span>);
+  const some = (from: number, to?: number) => p.authors.slice(from, to).map((a, i, all) => <Fragment key={a.id}>{i > 0 && " "}<span className={a.name.length > LONGEST ? "" : "whitespace-nowrap"}><Link href={authorHref(a.id)} className="name pointer-coarse:py-3.5">{a.name}</Link>{!bare && numbered(p) && a.institutionIds.some((x) => at.has(x)) && <sup className="ml-0.5 text-muted">{a.institutionIds.map((x) => at.get(x)).filter(Boolean).join(",")}</sup>}{(i < all.length - 1 || (to !== undefined && p.authors.length > to)) && ","}</span></Fragment>);
   return <>{some(0, first)}{p.authors.length > first && <More label={`and ${num(p.authors.length - first)} more`}>{some(first)}</More>}</>;
 }
 
@@ -31,7 +34,7 @@ export function Record({ paper: p, children }: P & { /** Rows that come first. *
   const rows: [string, React.ReactNode, unknown?][] = [
     ["Journal", [p.journal, p.volume && `${p.volume}${p.issue ? `(${p.issue})` : ""}`, p.pages].filter(Boolean).join(", ")], ["Published", day(p.publishedAt)],
     [numbered(p) ? "Institutions" : "Institution", <Places key="i" paper={p} />, p.institutions.length],
-    ["DOI", <a key="d" className="link break-all pointer-coarse:py-2.5" href={sourceOf(p)}>{p.doi}</a>, p.doi], ["PubMed", <a key="p" className="link pointer-coarse:py-2.5" href={`https://pubmed.ncbi.nlm.nih.gov/${p.pmid}/`}>{p.pmid}</a>, p.pmid],
+    ["DOI", <a key="d" className="link break-all pointer-coarse:py-3" href={sourceOf(p)}>{p.doi}</a>, p.doi], ["PubMed", <a key="p" className="link pointer-coarse:py-3" href={`https://pubmed.ncbi.nlm.nih.gov/${p.pmid}/`}>{p.pmid}</a>, p.pmid],
     ["Licence", p.license ?? (p.isOpenAccess ? "Open access, licence not stated" : "All rights reserved, or not stated")], ["Cited by", `${num(p.citedBy)} (Europe PMC)`, p.citedBy > 0],
   ];
   return <dl className="@container text-sm">{children}{rows.filter(([, , has = true]) => has).map(([k, v]) => <Row key={k} name={k}>{v}</Row>)}</dl>;

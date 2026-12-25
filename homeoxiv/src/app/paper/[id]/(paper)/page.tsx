@@ -75,7 +75,7 @@ export default async function PaperPage({ params, searchParams }: Props) {
             {p.authors.length > 0 && <p className="max-w-[90ch] pointer-coarse:leading-11"><Authors paper={p} first={10} /></p>}
             {p.institutions.length > 0 && <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-soft pointer-coarse:leading-11">{p.institutions.map((i, n) => <Place key={i.id} paper={p} n={n} />)}</p>}
           </div>
-          <div className="mt-2.5 flex flex-wrap items-center gap-2 sm:mt-4">
+          <div className="mt-5.5 flex flex-wrap items-center gap-2 sm:mt-4">
             {p.pdfUrl && <Link href={`${paperHref(p.id)}/pdf`} data-pdf className="btn btn-main"><FileText size={15} aria-hidden />Read PDF</Link>}
             {followed}
             <a href={p.fullTextUrl ?? source} className={p.pdfUrl || p.isRetracted ? "quiet min-h-9 text-soft" : "btn btn-main"}><ExternalLink size={15} aria-hidden />{p.fullTextUrl ? "Free full text" : "View at source"}</a>

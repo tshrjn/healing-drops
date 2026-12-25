@@ -33,14 +33,15 @@ export function CopyButton({ label, text, icon: Icon = Copy, row, className }: {
 const ROW = "flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left font-semibold hover:bg-sunk";
 
 /** A dialog in the middle of a wide screen, and a sheet at the bottom of a phone. It closes with its button, Escape or a click outside. What is in it exists only while it is open, unless `keep`. */
-export function Sheet({ button, title, children, keep, onOpen }: { button: (open: () => void) => React.ReactNode; title: string; children: React.ReactNode; keep?: boolean; onOpen?: () => void }) {
+export function Sheet({ button, title, children, footer, keep, onOpen, onToggle }: { button: (open: () => void) => React.ReactNode; title: string; children: React.ReactNode; /** Stays in sight below what scrolls. */ footer?: React.ReactNode; keep?: boolean; onOpen?: () => void; onToggle?: (open: boolean) => void }) {
   const box = useRef<HTMLDialogElement>(null), id = useId(), [open, setOpen] = useState(false);
   return <>
-    {button(() => { setOpen(true); onOpen?.(); box.current?.showModal(); })}
-    <dialog ref={box} aria-labelledby={id} onClose={() => setOpen(false)} onClick={(e) => { if (e.target === box.current) box.current.close(); }} className="sheet rounded-2xl border border-rule bg-card text-left font-sans text-[0.9375rem] font-normal whitespace-normal text-ink backdrop:bg-black/50">
+    {button(() => { setOpen(true); onToggle?.(true); onOpen?.(); box.current?.showModal(); })}
+    <dialog ref={box} aria-labelledby={id} onClose={() => { setOpen(false); onToggle?.(false); }} onClick={(e) => { if (e.target === box.current) box.current.close(); }} className="sheet rounded-2xl border border-rule bg-card text-left font-sans text-[0.9375rem] font-normal whitespace-normal text-ink backdrop:bg-black/50">
       {(open || keep) && <div className="flex max-h-[80dvh] flex-col">
         <div className="flex items-center justify-between gap-3 border-b border-rule py-2 pr-2 pl-5"><p id={id} className="font-display text-xl font-semibold">{title}</p><form method="dialog"><button className="quiet px-3"><X size={17} aria-hidden />Close</button></form></div>
-        <div className="overflow-y-auto">{children}</div>
+        <div className="min-h-0 overflow-y-auto overscroll-contain">{children}</div>
+        {footer}
       </div>}
     </dialog>
   </>;

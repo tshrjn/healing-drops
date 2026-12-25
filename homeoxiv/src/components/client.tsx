@@ -85,7 +85,7 @@ export function StarButton({ id, count, initial, signedIn, big }: { id: string; 
 export function FollowButton({ kind, id, initial, name, signedIn, quiet }: { kind: "author" | "institution" | "topic"; id: string; initial: boolean; name: string; signedIn: boolean; /** For lists, where many stand together. */ quiet?: boolean }) {
   const t = useToggle(`follow:${kind}:${id}`, initial, signedIn, (on) => follow({ kind, id, on }));
   return <span className="relative inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-    <button type="button" onClick={t.toggle} aria-pressed={t.on} aria-label={`${t.on ? "Unfollow" : "Follow"} ${name}`} className={`btn btn-follow ${t.on ? "btn-on" : quiet ? "" : "btn-main"} ${quiet ? "min-h-8 px-3 py-1 text-[0.8125rem]" : ""}`}>{t.on && <Check size={15} aria-hidden />}{t.on ? "Following" : "Follow"}</button><Problem text={t.error} /><SignInFirst t={t} to={`follow this ${kind}`} className={quiet ? `${BUBBLE} top-full right-0 mt-1` : ""} />
+    <button type="button" onClick={t.toggle} aria-pressed={t.on} aria-label={`${t.on ? "Unfollow" : "Follow"} ${name}`} className={`btn btn-follow ${t.on ? "btn-on" : quiet ? "" : "btn-main"} ${quiet ? "min-h-8 px-3 py-1 text-[0.8125rem]" : ""}`}>{t.on && <Check size={15} aria-hidden />}{t.on ? "Following" : "Follow"}</button><Problem text={t.error} /><SignInFirst t={t} to={`follow this ${kind}`} className={`${BUBBLE} top-full right-0 mt-1`} />
   </span>;
 }
 

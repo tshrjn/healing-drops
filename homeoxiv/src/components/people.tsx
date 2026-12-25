@@ -58,8 +58,8 @@ export async function PersonRows({ people, note, terms, className = "" }: { peop
   return <ul className={className}>{people.map((a) => <li key={a.id} className="flex items-center gap-3 border-t border-rule py-2.5">
     <Initials name={a.name} />
     <div className="min-w-0 flex-1">
-      <Link href={authorHref(a.id)} className="name -my-1 inline-block py-1 font-semibold pointer-coarse:-mt-4 pointer-coarse:pt-4"><Marked text={a.name} terms={terms} /></Link>
-      {place.has(a.institutionIds[0]) && <p className="text-sm text-soft"><Link href={institutionHref(a.institutionIds[0])} className="name inline-block max-w-full truncate py-0.5 align-bottom pointer-coarse:py-1.5">{place.get(a.institutionIds[0])}</Link></p>}
+      <Link href={authorHref(a.id)} className="name -my-1 inline-block py-1 font-semibold pointer-coarse:-mt-5 pointer-coarse:pt-5"><Marked text={a.name} terms={terms} /></Link>
+      {place.has(a.institutionIds[0]) && <p className="text-sm text-soft"><Link href={institutionHref(a.institutionIds[0])} className="name inline-block max-w-full truncate py-0.5 align-bottom pointer-coarse:relative pointer-coarse:-mb-4.5 pointer-coarse:pb-5">{place.get(a.institutionIds[0])}</Link></p>}
       <p className="text-[0.8125rem] text-muted">{note?.(a) ?? <>{cited(a.citations)}{plural(a.paperCount, "paper")}{a.topics.length > 0 && <span className="max-sm:hidden">, mostly on {a.topics.slice(0, 2).map((t) => TOPIC_BY_ID.get(t)?.name).filter(Boolean).join(" and ")}</span>}</>}</p>
     </div>
     <FollowButton quiet kind="author" id={a.id} name={a.name} initial={mine.author.includes(a.id)} signedIn={signedIn} />
@@ -77,6 +77,6 @@ export async function PeopleToFollow({ className = "", topic }: { className?: st
     <h2 id="to-follow" className="font-display text-xl font-semibold">People to follow</h2>
     <p className="mb-1 text-sm text-muted">Authors with the most papers here in the last two years{about && TOPIC_BY_ID.has(about) && ` who write on ${TOPIC_BY_ID.get(about)!.name.toLowerCase()}`}. It is a count, not a measure of quality.</p>
     <PersonRows people={people} note={(a) => <>{num(a.recentCount)} recent, {num(a.paperCount)} in all</>} />
-    <p className="mt-2"><Link className="link text-sm" href="/people">See all people</Link></p>
+    <p className="mt-2"><Link className="link text-sm pointer-coarse:py-3" href="/people">See all people</Link></p>
   </section>;
 }

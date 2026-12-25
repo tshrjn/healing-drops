@@ -2,7 +2,7 @@ import { and, arrayContains, arrayOverlaps, asc, count, desc, eq, getTableColumn
 import type { Db } from "../../db";
 import { authorAliases, authors, institutions, pageAliases, papers } from "../../db/schema";
 import { cardOf, type Card } from "../card";
-import { CLOSE, identifier, loose, PLANNED, vocabulary, weigh, wordsOf } from "../find";
+import { citation, CLOSE, identifier, LIFT, loose, plainly, vocabulary, weigh, wordsOf } from "../find";
 import { withheld } from "../store";
 import { searchable } from "../text";
 import type { Paper } from "../types";
@@ -29,12 +29,14 @@ const starsThatCount = sql`(select count(*) from stars s join users u on u.id = 
 
 /** The words of a search, where the last one may still be half typed. Quotes, "or" and a minus sign work as in other search engines. */
 function wanted(q: string): SQL {
-  const s = searchable(q).trim(), last = s.match(/(?:^|\s)([\p{L}\p{N}]{2,})$/u)?.[1];
+  const s = searchable(plainly(q)).trim(), last = s.match(/(?:^|\s)([\p{L}\p{N}]{2,})$/u)?.[1];
   const whole = sql`websearch_to_tsquery('english', ${s})`;
   if (!last || last === "or" || (s.split('"').length % 2 === 0)) return whole;
-  const head = s.slice(0, -last.length).trim(), open = sql`to_tsquery('english', ${`${last}:*`})`;
-  return head ? sql`(${whole} || (websearch_to_tsquery('english', ${head}) && ${open}))` : sql`(${whole} || ${open})`;
+  const before = s.slice(0, -last.length).trim(), head = before.replace(/(^|\s)or$/, "").trim(), open = sql`to_tsquery('english', ${`${last}:*`})`;
+  // "migraine or homeop" asks for either.
+  return head && head === before ? sql`(${whole} || (websearch_to_tsquery('english', ${head}) && ${open}))` : sql`(${whole} || ${open})`;
 }
+const lifted = (n: SQL) => sql`(${n} * case ${papers.studyType} ${sql.join(Object.entries(LIFT).map(([k, by]) => sql`when ${k} then ${by}::float`), sql` `)} else 1 end)`;
 
 export function postgresCatalog(db: Db): Catalog {
   const about = eq(papers.aboutHomeopathy, true), listed = eq(papers.listed, true), readable = sql`(${papers.card}->>'hasPdf')::boolean`, pictured = sql`${papers.card}->>'figure' is not null`, whole = sql`(${papers.card}->>'fullText')::boolean`;
@@ -61,6 +63,9 @@ export function postgresCatalog(db: Db): Catalog {
     const near = q.q?.trim() && q.any ? await closeness(q) : null;
     const query = q.q?.trim() ? wanted(q.q) : null, number = q.q ? identifier(q.q) : null;
     const byNumber = number ? like(papers.ids, /^(pmc)?\d+$/.test(number) ? `% ${number}%` : `%${escape(number)}%`) : undefined;
+    // Someone who types a surname and a year has one paper in mind.
+    const ref = q.q ? citation(q.q) : null;
+    const cited = ref && and(gte(papers.publishedAt, `${ref.year}-01-01`), lte(papers.publishedAt, `${ref.year}-12-31`), ...ref.names.map((n) => sql`${papers.authorIds} && array(select ${authors.id} from ${authors} where ${authors.search} || ' ' like ${`% ${n} %`})`));
     const follows = q.follows && [
       q.follows.author.length ? arrayOverlaps(papers.authorIds, q.follows.author) : undefined,
       q.follows.institution.length ? arrayOverlaps(papers.institutionIds, q.follows.institution) : undefined,
@@ -82,13 +87,13 @@ export function postgresCatalog(db: Db): Catalog {
       stands: q.sound || POPULAR.includes(q.sort) ? stands : undefined,
       sound: q.sound ? sql`(${papers.studyType} <> 'case-report' and coalesce((${papers.card}->>'alone')::boolean, false) = false)` : undefined,
       sort: q.sort === "starred" ? and(gt(papers.starCount, 0), sql`${starsThatCount} > 0`) : q.sort === "trending" ? sql`${papers.id} in (select paper_id from ${recent} r)` : undefined,
-      words: near ? sql`${near.sum} > 0 and ${near.sum} >= ${CLOSE} * (select max(${near.sum}) from ${papers} where ${and(listed, q.about ? about : undefined)})` : query ? or(sql`${papers.search} @@ ${query}`, byNumber) : undefined,
+      words: near ? sql`${near.sum} > 0 and ${near.sum} >= ${CLOSE} * (select max(${near.sum}) from ${papers} where ${and(listed, q.about ? about : undefined)})` : query ? or(sql`${papers.search} @@ ${query}`, byNumber, cited ?? undefined) : undefined,
       follows: follows && (follows.length ? or(...follows) : sql`false`),
     };
     const where = (but?: keyof typeof parts) => and(listed, ...Object.entries(parts).filter(([k]) => k !== but).map(([, v]) => v))!;
-    // The paper whose number was typed, then papers on homeopathy, then retracted ones and passing mentions. What a study found is never part of this.
-    const rank = sql`(case ${byNumber ? sql`when ${byNumber} then 0` : sql``} when not ${stands} or not ${papers.aboutHomeopathy} then 2 else 1 end)`;
-    return { where, last: sql`${rank} = 2`, match: query && [asc(rank), desc(sql`${near ? sql`(${near.sum} + ${near.place})` : sql`ts_rank(${papers.search}, ${query})`} * case when ${papers.studyType} = 'protocol' then ${PLANNED}::float else 1 end`)] };
+    // The paper whose number was typed, then those by the author and from the year that were, then papers on homeopathy, then retracted ones and passing mentions. What a study found is never part of this.
+    const rank = sql`(case ${byNumber ? sql`when ${byNumber} then 0` : sql``} when not ${stands} or not ${papers.aboutHomeopathy} then 3 ${cited ? sql`when ${cited} then 1` : sql``} else 2 end)`;
+    return { where, last: sql`${rank} = 3`, match: query && [asc(rank), desc(lifted(near ? sql`(${near.sum} + ${near.place})` : sql`ts_rank(${papers.search}, ${query})`))] };
   };
 
   const cards = async (ids: string[]) => {

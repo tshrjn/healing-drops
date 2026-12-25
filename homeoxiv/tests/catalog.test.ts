@@ -11,6 +11,7 @@ import { loadCatalogue } from "../src/lib/load";
 import { activityOf } from "../src/lib/social";
 import { readPapers } from "../src/lib/store";
 import { TOPICS } from "../src/lib/taxonomy";
+import { KNOWN_BY_NAME } from "./fixtures/known";
 import { fixturePapers } from "./fixtures/papers";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -75,6 +76,11 @@ function contract(name: string, make: () => Promise<Catalog>) {
       expect(await ids({ sort: "relevance", q: "homeopathy asth" })).toEqual(["9001"]);
       expect(await ids({ sort: "relevance", q: "ecz" })).toEqual(["9004", "9003"]);
       expect(await ids({ sort: "relevance", q: "czema" })).toEqual([]); // only from the start of a word
+      // OR, exact words and a word to leave out, also with a last word that is only half typed
+      for (const q of ["asthma OR eczema", "asthma or ecz", "eczema OR asth"]) expect((await ids({ sort: "relevance", q })).sort(), q).toEqual(["9001", "9002", "9003", "9004"]);
+      expect(await ids({ sort: "relevance", q: "eczema -homeopathy asthma" })).toEqual([]);
+      expect([await ids({ sort: "relevance", q: "\"randomised trial\"" }), await ids({ sort: "relevance", q: "\"trial randomised\"" })]).toEqual([["9001"], []]);
+      expect(await ids({ sort: "relevance", q: "eczema 2010" })).toEqual(["9004"]); // by its year
     });
     it("finds a paper by its numbers, whole or in part", async () => {
       for (const q of ["PMC7001", "pmc7001", "PMCID: PMC7001", "10.9999/hx.9001", "https://doi.org/10.9999/hx.9001", "doi:10.9999/HX.9001", "10.9999/hx.90"]) expect((await ids({ sort: "relevance", q }))[0], q).toBe("9001");
@@ -232,6 +238,19 @@ async function plansLast(c: Catalog) {
 }
 it("ranks a plan of a study after studies that fit as well, and counts retractions, from the seed file", () => plansLast(memoryCatalog(planned)));
 
+/** One paper as every kind of study, the least telling kind the newest. What they found is mixed on purpose. */
+const kinds = (["systematic-review", "rct", "review", "laboratory", "protocol"] as const).map((studyType, i) => ({ ...fixturePapers[5], id: `902${i}`, pmid: `902${i}`, studyType, publishedAt: `20${10 + i}-01-01` }));
+const better = { ...fixturePapers[5], id: "9029", pmid: "9029", title: "Crystal oscillation in a cell line", abstract: [{ label: null, text: "Crystal oscillation." }], studyType: "laboratory" as const, publishedAt: "2001-01-01" };
+const worse = { ...fixturePapers[5], id: "9028", pmid: "9028", title: "Something else", abstract: [{ label: null, text: "A long text on other things, in which a crystal comes up once, and much later an oscillation does." }], studyType: "rct" as const, publishedAt: "2020-01-01" };
+async function peopleFirst(c: Catalog) {
+  const ids = async (q: string) => (await c.list({ sort: "relevance", q })).items.map((p) => p.id);
+  // Reviews and randomised trials are level, so the newer one is first. Then other work, the laboratory and a plan.
+  expect(await ids("stability dilution")).toEqual(["9021", "9020", "9022", "9023", "9024"]);
+  // It is a small lift. A laboratory paper on the very subject stays before a trial that mentions it.
+  expect(await ids("crystal oscillation")).toEqual(["9029", "9028"]);
+}
+it("puts reviews and randomised trials a little before laboratory work, from the seed file", () => peopleFirst(memoryCatalog([...kinds, better, worse])));
+
 /** Trials on asthma by one person at one place: a sound one, a retracted one, another report of it, one in which everybody had the same, and a case report. */
 const mixed = [["9011", {}], ["9012", { isRetracted: true }], ["9013", { retractedTrial: { number: "NCT09999991", report: "9012" } }], ["9014", { studyType: "clinical-trial" as const, summary: { ...fixturePapers[3].summary!, control: "No comparison group" } }], ["9015", { studyType: "case-report" as const }]]
   .map(([id, x]) => ({ ...fixturePapers[0], doi: null, pmcid: null, title: `Homeopathy for asthma, study ${id}`, ...(x as object), id: id as string, pmid: id as string }));
@@ -291,6 +310,20 @@ if (url) {
     await loadCatalogue(db, planned);
     await plansLast(postgresCatalog(db));
     await loadCatalogue(db, fixturePapers);
+  });
+  it("puts reviews and randomised trials a little before laboratory work, from postgres", async () => {
+    await loadCatalogue(db, [...kinds, better, worse], { allowRemovals: true });
+    await peopleFirst(postgresCatalog(db));
+    await loadCatalogue(db, fixturePapers, { allowRemovals: true });
+  });
+  it("finds the papers people know by author and year first, and the great reviews for the great question, in the real catalogue from postgres", async () => {
+    await loadCatalogue(db, readPapers("data/papers.ndjson"), { allowRemovals: true });
+    const c = postgresCatalog(db), first = async (q: string, n: number, any?: boolean) => (await c.list({ sort: "relevance", q, about: true, any, pageSize: n })).items;
+    for (const [q, id] of KNOWN_BY_NAME) expect((await first(q, 1))[0]?.id, q).toBe(id);
+    expect((await first("does homeopathy work better than placebo", 10, true)).map((p) => p.id)).toEqual(expect.arrayContaining(["16125589", "9310601"]));
+    expect((await first("lung cancer", 3)).map((p) => p.studyType)).not.toContain("laboratory");
+    expect((await c.list({ sort: "relevance", q: "migraine OR homeop", about: true })).total).toBeGreaterThan((await c.list({ sort: "relevance", q: "homeopathy", about: true })).total);
+    await loadCatalogue(db, fixturePapers, { allowRemovals: true });
   });
   it("finds papers with a discussion as soon as there is one", async () => {
     const c = postgresCatalog(db);

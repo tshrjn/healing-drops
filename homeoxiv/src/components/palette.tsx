@@ -6,7 +6,7 @@ import { copyText } from "@/lib/copy";
 import { paperHref } from "@/lib/format";
 import { switchTheme, typing } from "./client";
 import { startComment } from "./quoting";
-import { GroupName, Kbd, OPTION, searchHref, Suggested, useCtrl, useGo, useSuggestions } from "./search";
+import { GroupName, Kbd, OPTION, recent, searchHref, Suggested, useCtrl, useGo, useSuggestions } from "./search";
 
 /** What can be done with a paper from the keyboard. Each presses the button that the page already has. */
 const ON_PAPER = [["s", "[data-star]", "Star"], ["c", "[data-cite]", "Cite"], ["p", "[data-pdf]", "PDF"], ["d", "[data-discuss]", "Discussion"]] as const;
@@ -91,7 +91,7 @@ export function Palette({ pages }: { pages: { href: string; label: string }[] })
   // The search comes before what it would suggest, so the place of a chosen line does not move when the suggestions arrive.
   const groups: { title: string; items: { key: string; run: () => void; show: React.ReactNode }[] }[] = [
     ...commands.map((g) => ({ title: g.title, items: g.items.map((c) => ({ key: c.label, run: c.run, show: <><span>{c.label}</span>{c.key && <Kbd>{c.key}</Kbd>}</> })) })),
-    ...(words ? [{ title: "Search", items: [{ key: "search", run: () => go(searchHref(words)), show: <span>Search all papers for “{words}”</span> }] }] : []),
+    ...(words ? [{ title: "Search", items: [{ key: "search", run: () => { recent.add(words); go(searchHref(words)); }, show: <span>Search all papers for “{words}”</span> }] }] : []),
     ...suggested.map((g) => ({ title: g.title, items: g.items.map((s) => ({ key: s.href, run: () => go(s.href), show: <Suggested item={s} mark={mark} /> })) })),
   ];
   const flat = groups.flatMap((g) => g.items);

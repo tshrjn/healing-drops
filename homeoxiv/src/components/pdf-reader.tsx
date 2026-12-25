@@ -146,7 +146,7 @@ function PageBox({ page, pages, go }: { page: number; pages: number; go: (n: num
   const [text, setText] = useState<string | null>(null);
   const done = () => { const n = Number(text); if (text && Number.isInteger(n)) go(Math.min(pages, Math.max(1, n))); setText(null); };
   return <form className="flex items-center gap-1.5 whitespace-nowrap tabular-nums" onSubmit={(e) => { e.preventDefault(); done(); e.currentTarget.querySelector("input")!.blur(); }}>
-    <label htmlFor="pdf-page" className="max-[22.5rem]:sr-only">Page</label>
+    <label htmlFor="pdf-page" className="max-sm:sr-only">Page</label>
     <input id="pdf-page" inputMode="numeric" autoComplete="off" value={text ?? page} placeholder={String(page)} onFocus={() => setText("")} onChange={(e) => setText(e.target.value.replace(/\D/g, "").slice(0, 4))} onBlur={() => setText(null)} onKeyDown={(e) => { if (e.key === "Escape") e.currentTarget.blur(); }} className="field h-8 min-h-0 w-12 px-1 py-0 text-center pointer-coarse:h-11" /> of {pages}
   </form>;
 }
@@ -206,14 +206,18 @@ function Finder({ doc, page, show, close }: { doc: PDFDocumentProxy; page: numbe
 /** `hit` is which of the places to go to, for words that were searched for. */
 type Goal = { page: number | null; quote: string | null; nth?: number; hit?: number; /** How far down the page, from 0 to 1. */ part?: number };
 const ZOOM = { min: 0.6, max: 2.6, step: 0.2 };
-/** Where the middle of the screen is in the PDF. */
-type Place = { page: number; /** From 0 to 1 down the page. None is its top. */ part: number | null };
+/** Which spot of the PDF to keep in place: the middle of the screen, or where a finger tapped. */
+type Place = { page: number; /** From 0 to 1 down the page. None is its top. */ part: number | null; /** Where on the screen it was. The middle, unless given. */ y?: number; /** The same across. */ x?: { part: number; at: number } };
 /** What stands above a page: the bar, and the space around it. */
 const BAR = 64;
 /** The height of the header of the site, in pixels. */
 const headHeight = () => { const s = getComputedStyle(document.documentElement); return parseFloat(s.getPropertyValue("--head")) * parseFloat(s.fontSize); };
 /** Without the header of the site and of the paper. The page keeps scrolling as before, so nothing in the reader has to know. It also does something where a browser has no full screen. */
 const fill = (on: boolean) => { document.documentElement.toggleAttribute("data-full", on); };
+/** Without the header of the site and the buttons at the bottom, which only a phone does. Not the same as full screen: they come back with the first scroll up. */
+const tuck = (on: boolean) => { document.documentElement.toggleAttribute("data-reading", on); };
+/** As close as a double tap comes. */
+const CLOSE_UP = 2;
 
 export function PdfReader({ paperId, src, file, name, start, marks = NONE, notes: listed = NO_NOTES }: { paperId: string; src: string; /** Where the publisher keeps it. */ file: string; /** What a downloaded copy is called. */ name: string; start: { page: number | null; quote: string | null; nth?: number } | null; marks?: PdfMark[]; /** The reader's own. */ notes?: Note[] }) {
   const notes = useOwnNotes(listed, paperId);
@@ -239,7 +243,10 @@ export function PdfReader({ paperId, src, file, name, start, marks = NONE, notes
   const restore = useCallback((at: Place | null) => {
     const el = at && wrap.current?.querySelector(`[data-page="${at.page}"]`), r = el?.getBoundingClientRect();
     if (at?.part === null) el?.scrollIntoView({ block: "start", behavior: "instant" });
-    else if (at && r) scrollBy({ top: r.top + at.part * r.height - innerHeight / 2, behavior: "instant" });
+    else if (at && r) {
+      scrollBy({ top: r.top + at.part * r.height - (at.y ?? innerHeight / 2), behavior: "instant" });
+      if (at.x) wrap.current!.scrollLeft += r.left + at.x.part * r.width - at.x.at;
+    }
   }, []);
   const wanted = useRef<Goal | null>(start), ready = useRef(new Set<number>()), [first, setFirst] = useState(start?.page ?? 1);
   const byPage = useMemo(() => { const m = new Map<number, PdfMark[]>(); for (const x of marks) m.set(x.page, [...(m.get(x.page) ?? []), x]); return m; }, [marks]);
@@ -264,10 +271,12 @@ export function PdfReader({ paperId, src, file, name, start, marks = NONE, notes
     wanted.current = { page: n, quote: null }; ready.current.clear();
     setFirst(n); setEager(false); setStalled(false); setFailed(false); setDoc(null); setRound((x) => x + 1);
   }, []);
+  /** Leaves full screen when another part of the page takes the place of the PDF. */
+  const away = useRef(() => {});
   useEffect(() => {
     // It has no width while a phone shows another part. A new one keeps the reader's place, which the pages still hold here.
     let last = 0;
-    const o = new ResizeObserver(([e]) => { const w = e.contentRect.width; if (!w || w === last) return; if (last) keep(); last = w; setWidth(w); });
+    const o = new ResizeObserver(([e]) => { const w = e.contentRect.width; if (!w) { tuck(false); if (document.documentElement.hasAttribute("data-full")) away.current(); } if (!w || w === last) return; if (last) keep(); last = w; setWidth(w); });
     o.observe(wrap.current!);
     return () => o.disconnect();
   }, [keep]);
@@ -289,6 +298,20 @@ export function PdfReader({ paperId, src, file, name, start, marks = NONE, notes
     const again = () => requestAnimationFrame(() => requestAnimationFrame(() => restore(at)));
     if (document.fullscreenElement) void document.exitFullscreen().then(again, () => {}); else again();
   }, [restore]);
+  useEffect(() => { away.current = () => leave(null); }, [leave]);
+  useEffect(() => {
+    let last = scrollY;
+    const moved = () => {
+      const by = scrollY - last;
+      if (Math.abs(by) < 10) return;
+      last = scrollY;
+      tuck(by > 0 && scrollY > 160 && !!wrap.current?.offsetParent && matchMedia("(width < 48rem)").matches);
+    };
+    // Someone who goes there with a keyboard has to see where they are.
+    const reached = (e: FocusEvent) => { if ((e.target as Element).closest?.("body > header, .actions")) tuck(false); };
+    addEventListener("scroll", moved, { passive: true }); document.addEventListener("focusin", reached);
+    return () => { removeEventListener("scroll", moved); document.removeEventListener("focusin", reached); tuck(false); };
+  }, []);
   const enter = () => { keep(); fill(true); setFull(true); void document.documentElement.requestFullscreen?.().catch(() => {}); };
   useEffect(() => {
     if (!full) return;
@@ -342,6 +365,18 @@ export function PdfReader({ paperId, src, file, name, start, marks = NONE, notes
     restore(spot.current);
     spot.current = null;
   }, [zoom, zoomed, fit, full, restore]);
+  // Two taps on the same spot bring it closer, and two more go back to the width of the screen.
+  const tapped = useRef({ at: 0, x: 0, y: 0 });
+  const tap = (e: React.PointerEvent) => {
+    if (e.pointerType !== "touch" || !e.isPrimary || (e.target as Element).closest("a, button")) return;
+    const was = tapped.current, now = performance.now(), { clientX: x, clientY: y } = e;
+    if (now - was.at > 300 || Math.hypot(x - was.x, y - was.y) > 30) { tapped.current = { at: now, x, y }; return; }
+    tapped.current = { at: 0, x: 0, y: 0 };
+    const el = (e.target as Element).closest<HTMLElement>("[data-page]"), r = el?.getBoundingClientRect();
+    if (!el || !r) return;
+    spot.current = { page: Number(el.dataset.page), part: (y - r.top) / r.height, y, x: { part: (x - r.left) / r.width, at: x } };
+    setZoom(zoom > 1.05 ? 1 : CLOSE_UP);
+  };
   const pages = doc?.numPages ?? 0, turn = useCallback((by: number) => { const n = here.current + by; if (n >= 1 && n <= pages) goto({ page: n, quote: null }); }, [pages, goto]);
   const show = useCallback((words: string, at: Hit | null) => { setSearch({ words, at }); if (at) goto({ page: at.page, quote: words, hit: at.nth }); }, [goto]);
   const find = () => { setFinding(true); requestAnimationFrame(() => document.querySelector<HTMLInputElement>("#pdf-find")?.select()); };
@@ -379,11 +414,12 @@ export function PdfReader({ paperId, src, file, name, start, marks = NONE, notes
           </div> : <span role="status">{failed ? "" : "Loading the PDF"}</span>}
           <div className="flex items-center">
             <button id="pdf-search" type="button" className="quiet px-1.5" aria-label="Search in this PDF" aria-expanded={finding} disabled={!doc} onClick={() => (finding ? closeFind() : find())}><Search size={16} aria-hidden /></button>
-            <button type="button" className="quiet px-1.5" aria-label="Zoom out" disabled={zoom <= ZOOM.min} onClick={() => resize((z) => z - ZOOM.step)}><Minus size={16} aria-hidden /></button><span className="w-11 text-center tabular-nums max-sm:hidden">{Math.round(zoom * 100)}%</span><button type="button" className="quiet px-1.5" aria-label="Zoom in" disabled={zoom >= ZOOM.max} onClick={() => resize((z) => z + ZOOM.step)}><Plus size={16} aria-hidden /></button>
-            <button type="button" className="quiet px-1.5 max-sm:hidden" aria-label="Fit to the width" title="Fit to the width" disabled={zoomed === 1} onClick={() => resize(() => 1)}><MoveHorizontal size={16} aria-hidden /></button>
+            {/* On a phone there is room for four: the width of the page is what one zooms out to there, and the file is under Details. */}
+            <button type="button" className="quiet px-1.5 max-sm:hidden" aria-label="Zoom out" disabled={zoom <= ZOOM.min} onClick={() => resize((z) => z - ZOOM.step)}><Minus size={16} aria-hidden /></button><span className="w-11 text-center tabular-nums max-sm:hidden">{Math.round(zoom * 100)}%</span><button type="button" className="quiet px-1.5" aria-label="Zoom in" disabled={zoom >= ZOOM.max} onClick={() => resize((z) => z + ZOOM.step)}><Plus size={16} aria-hidden /></button>
+            <button type="button" className="quiet px-1.5" aria-label="Fit to the width" title="Fit to the width" disabled={zoomed === 1} onClick={() => resize(() => 1)}><MoveHorizontal size={16} aria-hidden /></button>
             <button type="button" className="quiet px-1.5 max-sm:hidden" aria-label="Fit a whole page" title="Fit a whole page" disabled={zoomed === "page"} onClick={fitPage}><MoveVertical size={16} aria-hidden /></button>
-            <button type="button" className="quiet px-1.5 max-sm:hidden" aria-label={full ? "Leave full screen" : "Full screen"} title={full ? "Leave full screen" : "Full screen"} onClick={() => (full ? leave(place()) : enter())}>{full ? <Minimize size={16} aria-hidden /> : <Maximize size={16} aria-hidden />}</button>
-            <a className="quiet px-1.5 max-lg:-mr-2 max-[22.5rem]:hidden" href={src} download={name} aria-label="Download the PDF" title="Download the PDF"><Download size={16} aria-hidden /></a>
+            <button type="button" className="quiet px-1.5 max-sm:-mr-2" aria-label={full ? "Leave full screen" : "Full screen"} title={full ? "Leave full screen" : "Full screen"} onClick={() => (full ? leave(place()) : enter())}>{full ? <Minimize size={16} aria-hidden /> : <Maximize size={16} aria-hidden />}</button>
+            <a className="quiet px-1.5 max-lg:-mr-2 max-sm:hidden" href={src} download={name} aria-label="Download the PDF" title="Download the PDF"><Download size={16} aria-hidden /></a>
             <button type="button" className="quiet -mr-2 px-1.5 max-lg:hidden" aria-label={folded ? "Show the summary and discussion" : "Hide the summary and discussion"} title={folded ? "Show the summary and discussion" : "Hide the summary and discussion"} aria-expanded={!folded} aria-controls="beside-pdf" onClick={() => fold(!folded)}><PanelRight size={16} aria-hidden /></button>
           </div>
         </div>
@@ -391,7 +427,7 @@ export function PdfReader({ paperId, src, file, name, start, marks = NONE, notes
       </div>
       <div className={contents ? "xl:grid xl:grid-cols-[13rem_minmax(0,1fr)] xl:items-start xl:gap-x-4" : ""}>
       {contents && <Contents items={outline} page={page} go={(h) => void toHeading(h)} close={closeContents} />}
-      <div ref={wrap} data-anchor="pdf" className="overflow-x-auto">
+      <div ref={wrap} data-anchor="pdf" className="touch-manipulation overflow-x-auto" onPointerUp={tap}>
         {failed && <div role="alert" className="py-16 text-center"><p>The PDF did not load.</p><p className="mt-3 flex flex-wrap justify-center gap-2"><button type="button" className="btn" onClick={() => retry(first)}>Try again</button><a className="btn" href={file}>Open the file</a></p></div>}
         {/* The shape of a page stands in until the first one is there. */}
         {!failed && !shown && <div aria-hidden className="pdf-wait mb-4 aspect-[210/297] w-full bg-white shadow-sm shadow-ink/20" />}

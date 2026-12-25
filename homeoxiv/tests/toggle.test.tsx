@@ -9,8 +9,9 @@ import type { ThreadComment } from "../src/lib/social";
 const asked: { name: string; input: { on?: boolean }; answer: (r: Result) => void }[] = [];
 const server = (name: string) => (input: object) => new Promise<Result>((answer) => { asked.push({ name, input, answer }); });
 let refreshed = 0;
+const went: string[] = [];
 vi.mock("../src/lib/act", () => new Proxy({}, { get: (_, name) => (name === "then" ? undefined : server(String(name))), has: () => true, getOwnPropertyDescriptor: () => ({ configurable: true, enumerable: true }) }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/paper/1", useRouter: () => ({ push() {}, replace() {}, refresh() { refreshed++; startTransition(() => new Promise<void>(() => {})); } }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/paper/1", useRouter: () => ({ push(to: string) { went.push(to); }, replace() {}, refresh() { refreshed++; startTransition(() => new Promise<void>(() => {})); } }) }));
 
 let root: Root, box: HTMLElement;
 /** Waits for what React shows by itself. Nothing here runs inside act, which would wait for the save. The server stays silent until `answer`. */
@@ -24,6 +25,25 @@ const answer = async (n: number, r: Result) => { await sees(() => asked.length >
 beforeEach(() => { asked.length = 0; refreshed = 0; box = document.body.appendChild(document.createElement("div")); root = createRoot(box); sessionStorage.clear(); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false); });
 afterEach(() => { root.unmount(); box.remove(); vi.unstubAllGlobals(); });
 const mount = (page: ReactNode) => root.render(page);
+
+describe("The search box before anything is typed", async () => {
+  const { recent, SearchBox } = await import("../src/components/search");
+  const field = () => box.querySelector<HTMLInputElement>("input[name=q]")!, rows = () => [...box.querySelectorAll("[role=option]")].map((x) => x.textContent);
+  const key = (k: string) => field().dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+  beforeEach(() => { went.length = 0; localStorage.clear(); vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ topics: [{ href: "/topic/skin", label: "Skin" }], people: [], places: [], papers: [] }))); });
+  it("offers the last searches and the topics, and Enter opens the chosen one", async () => {
+    recent.add("eczema"); recent.add("asthma"); recent.add("ECZEMA");
+    expect(recent.get()).toEqual(["ECZEMA", "asthma"]); // the same words once
+    mount(<SearchBox keep="study=rct" />); await sees(() => !!field(), true); field().focus();
+    await sees(rows, ["ECZEMA", "asthma", "Skin"]);
+    key("ArrowDown"); await sees(() => box.querySelector("[aria-selected=true]")?.textContent, "ECZEMA"); key("ArrowDown"); await sees(() => box.querySelector("[aria-selected=true]")?.textContent, "asthma");
+    field().form!.requestSubmit(); await sees(() => went, ["/search?q=asthma&study=rct"]); expect(recent.get()[0]).toBe("asthma");
+  });
+  it("forgets them when asked, and does nothing on Enter with nothing chosen", async () => {
+    recent.add("eczema"); mount(<SearchBox />); await sees(() => !!field(), true); field().focus(); await sees(rows, ["eczema", "Skin"]);
+    field().form!.requestSubmit(); await press(/Clear recent/); await sees(rows, ["Skin"]); expect([went, recent.get(), localStorage.length]).toEqual([[], [], 0]);
+  });
+});
 
 describe("Star and Follow", async () => {
   const { FollowButton, pending, StarButton } = await import("../src/components/client");

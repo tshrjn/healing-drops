@@ -2,14 +2,14 @@
 import { useEffect, useRef, useState } from "react";
 
 /** The rest of a list, and the button that shows it. The button comes last, so an open list reads as one. */
-export function More({ label, about, children }: { label: string; /** What a short label such as "+3" counts. */ about?: string; children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return <><span hidden={!open}>{children}</span> <button type="button" className="link pointer-coarse:-my-3 pointer-coarse:py-3" aria-expanded={open} aria-label={!open && about ? `${label} ${about}` : undefined} onClick={() => setOpen(!open)}>{open ? "Show fewer" : label}</button></>;
+export function More({ label, about, lines, children }: { label: string; /** What a short label such as "+3" counts. */ about?: string; /** What it holds stands on lines of its own. */ lines?: boolean; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false), Part = lines ? "div" : "span";
+  return <><Part hidden={!open}>{children}</Part> <button type="button" className={`link pointer-coarse:min-w-11 pointer-coarse:text-left ${lines ? "pointer-coarse:py-2.5" : "pointer-coarse:-my-3 pointer-coarse:py-3"}`} aria-expanded={open} aria-label={!open && about ? `${label} ${about}` : undefined} onClick={() => setOpen(!open)}>{open ? "Show fewer" : label}</button></>;
 }
 
 /** One line with the first of a list, and a button that opens the whole list in its place. The lines stand close together, so each takes its room for a finger from the side away from the other. */
 export function FirstOf({ first, more, about, low, children }: { first: React.ReactNode; /** How many are not on the line. */ more: number; about: string; /** The lower of two such lines. */ low?: boolean; children: React.ReactNode }) {
-  const [open, setOpen] = useState(false), room = low ? "pt-0.5 pb-5 -mb-5" : "pt-5 pb-0.5 -mt-5";
+  const [open, setOpen] = useState(false), room = low ? "relative pt-0.5 pb-5.5 -mb-5.5" : "pt-5 pb-0.5 -mt-5";
   return <div className={low ? "text-sm text-soft" : ""}>
     <p className="flex items-baseline gap-2"><span className={`min-w-0 truncate ${room}`}>{open ? <strong className="font-semibold">{about[0].toUpperCase() + about.slice(1)}</strong> : first}</span>{more > 0 && <button type="button" className={`link relative shrink-0 pr-3 ${room}`} aria-expanded={open} aria-label={open ? undefined : `${more} more ${about}`} onClick={() => setOpen(!open)}>{open ? "Show fewer" : `+${more}`}</button>}</p>
     <div hidden={!open} className="leading-11">{children}</div>
@@ -20,7 +20,7 @@ export function FirstOf({ first, more, about, low, children }: { first: React.Re
 export function Clamped({ text }: { text: string }) {
   const [open, setOpen] = useState(false), [cut, setCut] = useState(text.length > 130), ref = useRef<HTMLSpanElement>(null);
   useEffect(() => { const el = ref.current; if (el && !open && el.offsetParent) setCut(el.scrollHeight > el.clientHeight + 2); }, [open]);
-  return <><span ref={ref} className={open ? "" : "max-sm:line-clamp-3"}>{text}</span>{(cut || open) && <button type="button" className="link text-sm sm:hidden pointer-coarse:py-2" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Show less" : "Show all"}</button>}</>;
+  return <><span ref={ref} className={open ? "" : "max-sm:line-clamp-3"}>{text}</span>{(cut || open) && <button type="button" className="link text-sm sm:hidden pointer-coarse:py-3" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Show less" : "Show all"}</button>}</>;
 }
 
 /** A reader's text, with a button for the rest when it is long. A page of empty lines or one endless word cannot push the others away. */

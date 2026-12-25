@@ -20,7 +20,7 @@ const SUBJECT = { animals: Rabbit, plants: Sprout, cells: Dish };
 function Marks({ paper: p }: { paper: Card }) {
   const look = "h-full max-h-14 w-auto min-w-0", people = p.isRetracted ? 0 : p.participants ?? 0, First = p.isRetracted ? FileX : people ? User : p.subject ? SUBJECT[p.subject] : KIND[p.studyType];
   const more = p.isRetracted ? undefined : (p.topics ?? []).find((t) => TOPIC[t] && !(p.studyType === "laboratory" && t === "veterinary-plants")), Second = more && TOPIC[more];
-  return <span aria-hidden className="flex min-h-0 flex-1 items-center justify-around gap-1"><First className={look} strokeWidth={1.3} />{people === 2 && <First className={look} strokeWidth={1.3} />}{Second && <Second className={look} strokeWidth={1.3} />}</span>;
+  return <span aria-hidden className="flex min-h-0 flex-1 items-center justify-around gap-1 max-sm:h-10 max-sm:w-24 max-sm:flex-none"><First className={look} strokeWidth={1.3} />{people === 2 && <First className={look} strokeWidth={1.3} />}{Second && <Second className={look} strokeWidth={1.3} />}</span>;
 }
 
 const WIDE = 136;
@@ -34,20 +34,20 @@ const dot = (x: number, y: number) => `M${n(x)} ${n(y)}h0`;
 /** People as dots, or the studies of a review as sheets of paper. Compared groups stand apart. */
 function Crowd({ groups, sheets, rows }: { groups: number[]; sheets: boolean; /** Lines of words below. */ rows: number }) {
   const height = Math.max(24, 92 - rows * 14.4), { each, dots } = share(groups), few = dots.reduce((a, b) => a + b, 0) <= 8, one = few && each === 1, { cell, at } = pack(dots, WIDE, height, { most: few ? 44 : 20 });
-  return <svg viewBox={`0 0 ${WIDE} ${height.toFixed(1)}`} preserveAspectRatio="xMinYMid meet" aria-hidden data-dots={dots.join("+")} data-each={each} className="min-h-0 w-full flex-1" fill="currentColor">
+  return <svg viewBox={`0 0 ${WIDE} ${height.toFixed(1)}`} preserveAspectRatio="xMinYMid meet" aria-hidden data-dots={dots.join("+")} data-each={each} className="min-h-0 w-full flex-1 max-sm:h-11 max-sm:w-24 max-sm:flex-none" fill="currentColor">
     <path d={at.map(([x, y]) => (sheets ? sheet(x, y, cell) : one ? person(x, y, cell) : dot(x, y))).join("")} {...(!sheets && !one && { stroke: "currentColor", strokeLinecap: "round", strokeWidth: n(cell * 0.74) })} />
   </svg>;
 }
 
 /**
  * Stands on a card where a figure of the paper would. It is a drawing of who or what was studied, from the facts that we hold, and it is
- * flat and labelled so that nobody takes it for a picture from the paper.
+ * flat and labelled so that nobody takes it for a picture from the paper. On a phone it is a strip, with the words beside the drawing.
  */
 export function StudyTile({ paper: p }: { paper: Card }) {
   const t = tileOf(p), { each } = t.groups ? share(t.groups) : { each: 1 }, sheets = !p.participants;
-  return <div role="group" aria-label={`${studyLabel(p.studyType, p.alone)} at a glance`} className="tint tile flex aspect-4/3 w-full flex-col gap-1.5 overflow-hidden rounded-lg border p-2 text-xs leading-[1.2] [word-spacing:0]" style={studyColours(p.isRetracted ? "retracted" : p.studyType, isPlain(p))}>
+  return <div role="group" aria-label={`${studyLabel(p.studyType, p.alone)} at a glance`} className="tint tile flex w-full gap-1.5 overflow-hidden rounded-lg border p-2 text-xs leading-[1.2] max-sm:items-center max-sm:gap-3 max-sm:px-3 max-sm:text-[0.8125rem] max-sm:leading-[1.35] sm:aspect-4/3 sm:flex-col" style={studyColours(p.isRetracted ? "retracted" : p.studyType, isPlain(p))}>
     {t.groups && !(p.participants && p.participants <= 2) ? <Crowd groups={t.groups} sheets={sheets} rows={1 + t.lines.length + Number(!!t.result)} /> : <Marks paper={p} />}
-    <div className="text-ink">
+    <div className="min-w-0 text-ink max-sm:flex max-sm:flex-1 max-sm:flex-wrap max-sm:gap-x-3">
       {t.count && <p className="flex flex-wrap items-baseline justify-between gap-x-2"><span><strong className="text-sm leading-none font-bold tabular-nums">{t.count[0]}</strong> {t.count[1]}</span>{each > 1 && <span className="tabular-nums">1 {sheets ? "sheet" : "dot"} = {num(each)}</span>}</p>}
       {t.kind && <p className="font-bold">{t.kind}</p>}
       {t.lines.map((l, i) => <p key={l} className={i === 0 && t.warn ? "font-semibold text-warn" : ""}>{l.replaceAll("-", "\u2011")}</p>)}

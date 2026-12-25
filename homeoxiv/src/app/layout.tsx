@@ -72,7 +72,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
           <div className="mx-auto max-w-7xl space-y-3 px-4 py-8 text-sm text-soft sm:px-6">
             <p className="max-w-[80ch]"><strong className="text-ink">Not medical advice.</strong> This site is published by {BRAND.publisher}. It describes published studies, including ones that found no effect. Talk to a qualified doctor before starting or stopping any treatment.</p>
             {!accountsOpen && <p>Accounts are not open yet. Starring, following and commenting are unavailable for now.</p>}
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2"><span>{BRAND.name} is part of <a className="link" href={BRAND.parentUrl}>{BRAND.parent}</a>.</span><Link className="link" href="/about">How this site works</Link><Shortcuts /></div>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pointer-coarse:gap-y-0 pointer-coarse:leading-11"><span>{BRAND.name} is part of <a className="link pointer-coarse:py-3.5" href={BRAND.parentUrl}>{BRAND.parent}</a>.</span><Link className="link pointer-coarse:py-3.5" href="/about">How this site works</Link><Shortcuts /></div>
           </div>
         </footer>
         <Palette pages={[...more, ...(me ? [{ href: "/library/notes", label: "Your notes" }, { href: "/notifications", label: "Notifications" }] : [])]} />

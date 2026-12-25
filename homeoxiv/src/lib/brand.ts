@@ -15,6 +15,8 @@ export const BRAND = {
   parent: "Healing Drops",
   parentUrl: "https://drsheetaljain.com",
   publisher: "Dr Sheetal Jain's homeopathy clinic",
+  /** What the publisher is, in the fewest words. */
+  runBy: "a homeopathy clinic",
   /** Whose site it is. Nobody else can sign up under these names. */
   owner: ["Sheetal Jain", "शीतल जैन"],
   tagline: "Homeopathy research, every result included",

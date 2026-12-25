@@ -27,22 +27,26 @@ export const REMEDY_COMPANIES: Record<string, Maker> = Object.fromEntries(MAKERS
 
 /** "Boiron and Heel" */
 const list = (m: Maker[]) => new Intl.ListFormat("en", { type: "conjunction" }).format(m.map((x) => x.name));
-const PAID = /\b(?:funded|financed|sponsored|paid for|finanziert|gefördert)\b/i, STAFF = /\bemploy(?:ed|ees?|ment)\b|\bworks? (?:for|at)\b|\bdirector of [\p{L} ]{3,40} (?:for|at)\b/iu;
+/** The words for a post, and then the company within the same clause: "employees of a university, which has received support from X" says nothing of X as an employer. */
+const POST = String.raw`(?:\bemploy(?:ed|ees?|ment)\b|\bworks? (?:for|at)\b|\bdirector of [\p{L} ]{3,40} (?:for|at)\b)[^,;()]*?`;
+const PAID = /\b(?:funded|financed|sponsored|paid for|finanziert|gefördert)\b/i;
+const employs = (m: Maker, s: string) => { const post = new RegExp(POST, "giu"); return [...s.matchAll(post)].some(({ index }) => m.named.test(s.slice(index).split(/[,;()]/)[0])); };
 const NOBODY = /\b(?:not|no|none|never|neither|nor)\b/i;
 const sentences = (s: string | null) => (s ?? "").split(/(?<=\.)\s+(?=\p{Lu})|;\s+/u);
 
 /**
- * Says that a company which makes such medicines paid for a study or employs an author, from the paper's record alone. The same words
- * whatever the study found. Null when the record names none, which does not prove that there was none.
+ * Says that a company which makes such medicines paid for a study, employs an author, or is where an author gave their address, from the
+ * paper's record alone. "Employer" only where the record says so in words. An address counts only when it is that company's own page here,
+ * never by a name that is like it. The same words whatever the study found. Null when the record names none, which does not prove that there was none.
  */
 export function remedyMakers(p: Pick<Paper, "funding" | "conflicts" | "institutions">): string | null {
   const said = sentences(p.conflicts), where = new Set(p.institutions.map((i) => i.id));
   const paid = MAKERS.filter((m) => m.named.test(p.funding ?? "") || said.some((s) => PAID.test(s) && /\b(?:study|trial|studie|work|research|position|post)\b/i.test(s) && !NOBODY.test(s) && m.named.test(s)));
-  const staff = MAKERS.filter((m) => (m.id && where.has(m.id)) || said.some((s) => STAFF.test(s) && !NOBODY.test(s) && m.named.test(s)));
-  if (!paid.length && !staff.length) return null;
-  const many = (m: Maker[], one: string, more: string) => `${list(m)} ${m.length > 1 ? more : one}`, same = paid.length > 0 && list(paid) === list(staff);
-  const all = MAKERS.filter((m) => paid.includes(m) || staff.includes(m)), kinds = [...new Set(all.map((m) => m.kind ?? "homeopathic"))].join(" or ");
-  const facts = same ? [`${many(paid, "is named as a funder", "are named as funders")}, and as the employer or address of an author`]
-    : [paid.length && many(paid, "is named as a funder", "are named as funders"), staff.length && many(staff, "is the employer or address of an author", "are the employers or addresses of authors")].filter(Boolean);
+  const staff = MAKERS.filter((m) => said.some((s) => !NOBODY.test(s) && employs(m, s))), address = MAKERS.filter((m) => m.id && where.has(m.id) && !staff.includes(m));
+  const roles = ([[paid, "is named as a funder", "are named as funders"], [staff, "is named as the employer of an author", "are named as employers of authors"], [address, "is the address that an author gave", "are the addresses that authors gave"]] as const).filter(([m]) => m.length);
+  if (!roles.length) return null;
+  const all = MAKERS.filter((m) => roles.some(([some]) => some.includes(m))), kinds = [...new Set(all.map((m) => m.kind ?? "homeopathic"))].join(" or ");
+  // The names are not said again when the next thing is about the same companies.
+  const facts = roles.map(([m, one, more], i) => `${i && list(m) === list(roles[i - 1][0]) ? "" : `${list(m)} `}${m.length > 1 ? more : one}`);
   return `${facts.join(", and ")}. ${all.length > 1 ? "These are companies that make" : "This is a company that makes"} ${kinds} medicines.`;
 }

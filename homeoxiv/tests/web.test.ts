@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
 import { siteAddress } from "../src/lib/brand";
@@ -120,5 +121,15 @@ describe("the address of the site", () => {
 describe("the address of an export", () => {
   it("keeps every value of a filter given more than once", () => {
     expect(readFeed(searchOf(new URLSearchParams("study=rct&study=systematic-review&topic=skin&q=a")), "new")).toMatchObject({ study: ["systematic-review", "rct"], topic: ["skin"], q: "a" });
+  });
+});
+
+describe("the style sheet", () => {
+  it("has no rule that makes the browser look at the whole page for every word of a PDF", () => {
+    const css = readFileSync("src/app/globals.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    // Such a rule asks what is on the page and then styles something else on it: "html:has(.a) .b". On a phone it took ten seconds.
+    const wide = css.split(/[{};]/).filter((s) => /(?:html|body|:root):has\((?:[^()]|\([^()]*\))*\)\s*[>+~]?\s*[^\s{,>+~]/.test(s.trim()));
+    expect(wide).toEqual([]);
+    expect("html:has(.reader-bar) :is(.a, .b) ").toMatch(/(?:html|body|:root):has\((?:[^()]|\([^()]*\))*\)\s*[>+~]?\s*[^\s{,>+~]/);
   });
 });

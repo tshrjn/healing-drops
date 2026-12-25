@@ -3,7 +3,7 @@
 Pull request: https://github.com/tshrjn/healing-drops/pull/19 (not merged)
 Preview: https://homeoxiv-git-claude-adoring-ptolemy-yi27rp-ironlabs-ai.vercel.app
 
-The site is built and runs on the full catalogue: 1,508 real papers from 1980 to 2026, of which 1,400 are about homeopathy and 108 only mention it. They come from 1,101 institutions and 4,295 authors. 1,245 have an AI summary. The first versions had a problem: 40 of the 174 written from full papers were read against the papers, and 13 had something important wrong. All were then written again and checked by a second AI model, statement by statement. Later readings led to 79 more being written again, and all 79 passed the check.
+The site is built and runs on the full catalogue: 1,508 real papers from 1980 to 2026, of which 1,400 are about homeopathy and 108 only mention it. They come from 1,101 institutions and 4,295 authors. 1,245 have an AI summary. The first versions had a problem: 40 of the 174 written from full papers were read against the papers, and 13 had something important wrong. All were then written again and checked by a second AI model, statement by statement. Later readings led to 79 more being written again, and all 79 passed the check. Another 14 were written again with the funding and conflicts on record.
 
 ## Done
 
@@ -14,7 +14,7 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 - All charts and diagrams of a paper that the licence lets us show, with a larger view
 - Cite and share from cards and papers, reference files for one paper, the papers of a list or the whole library, the summary as text with its reference, and RSS for the front page, topics, authors and institutions
 - Command box on Ctrl K or ⌘K, and a strip of papers per year on author and institution pages
-- Search over papers, people, institutions and topics, with suggestions while typing. A question that no paper matches in full shows the closest papers, labelled as that. Pages for each author, institution and topic, and lists of all people and institutions
+- Search over papers, people, institutions and topics, with suggestions while typing, recent searches, exact words, OR, and “linde 1997” for a paper by its author and year. A question that fewer than ten papers match in full also shows the closest ones, under a heading of their own. Pages for each author, institution and topic, and lists of all people and institutions
 - Accounts by email, stars, follows, threaded comments on a chosen passage, drafts that survive sign-in, notifications, reports, daily limits and moderation
 - Reported comments stay in the queue as they were written, and a moderator can suspend an account, which then holds for its email address
 - A line by the summary when a maker of homeopathic medicines paid for the work or employs an author (47 papers)
@@ -23,6 +23,7 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 - “Not medical advice” and the clinic's name on every page that shows research
 - A randomised trial that was open label, single-blind or without a placebo says so beside its result, and a treatment study without a comparison group is called “Uncontrolled study”
 - Points that the second AI model still questions are shown in the summary, which then does not count as checked
+- On a phone, the first paper starts about 200px from the top, the filters are in a sheet with a “Show 147 papers” button, and the PDF has the screen to itself while one scrolls down
 - Dark mode, phone layout, keyboard shortcuts, share images, sitemap
 - `ingest` and `summarize` scripts that build the catalogue ahead of time, so no page view calls a model
 
@@ -32,9 +33,11 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 
 | What | How |
 |---|---|
-| Rules, catalogue, community, sign-in | 521 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
+| Rules, catalogue, community, sign-in | 541 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
 | Sign-up, code, reset, star, comment, reply, report, hide, delete my data | 40 steps driven through Chromium against that stand-in, plus 34 for private highlights and notes, 11 for drafts and PDF marks, 27 for names, the phone header, the section bar and the citation sheet, 29 for the PDF page and 35 for its contents, views and panel, 44 for the safety rules, 32 for citing, sharing, filters, figures, commands and keys, and 27 for the institution field, year bars, copying, list files and links to comments |
 | Names, reports, suspension, order of comments | 21 more steps driven through Chromium with a writer, a reader and a moderator. Then 28 for a comment sent twice or after a lost answer, a very long comment, the first-day limit, a reader named like an author, a suspension that outlasts “Delete my data”, and 300 made-up addresses, which leave nothing in the cache |
+| Search and phone | 44 steps driven through Chromium at 1440px and 390px: author and year, the closest list, kept filters, recent searches, the filter sheet, the sign-in bubble, the PDF bars, double tap, full screen and affiliations. The same author and year searches run as tests on the real catalogue, in memory and in Postgres. The height that a finger can hit was measured for the links on seven pages |
+| The PDF on a phone | Two style rules made the browser look at the whole page again for each word of the PDF, 11 seconds of work in all. It is 0.6 now, and a test keeps such rules out. The Tab key in the bars at the top scrolled the page by 430px at a time, on every page. It no longer moves |
 | A database that drops connections | A small go-between dropped them on purpose. A lost read or a failed connection is tried once more, a write never is. With the database away, every page keeps its header and offers “Try again” |
 | Accounts on the real sign-in service | Names of the doctor and the clinic are refused. One email with a code at sign-up, and one at a sign-in that is not confirmed yet. The tenth wrong password blocks the address for 15 minutes. A star asked for before signing in is in the Library afterwards. After “Delete my data”, the old email and password are refused |
 | A slow line | With saving slowed to 1.5 seconds and the refresh of the page to 2.5 more, Star, Follow and Helpful show a press within 10 ms. An edited or deleted comment and a highlight show it once they are saved. Before, most of these took 4 seconds |
@@ -76,7 +79,7 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 
 ## Next
 
-1. Load the catalogue again, so that the drawings on cards show the compared groups and what laboratory work was done in, and so that the filter for summaries from the full paper finds them
+1. Load the catalogue again, so that search in the database finds papers by their year
 2. Work through review findings
 
 ## To decide

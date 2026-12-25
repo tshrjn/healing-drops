@@ -1,4 +1,5 @@
 import type { Follows, ListQuery, PeopleQuery, PlaceQuery, Sort } from "./catalog/types";
+import { FILTERS, SWITCHES } from "./filters";
 import { OUTCOMES, STUDY_TYPES, TOPIC_BY_ID, type Outcome } from "./taxonomy";
 import type { Thread, ThreadOrder } from "./social";
 import type { StudyType } from "./types";
@@ -37,7 +38,7 @@ export function readFeed(s: Search, fallback: Sort): FeedState {
   };
 }
 
-const KEYS = ["q", "topic", "study", "outcome", "institution", "from", "to"] as const, SWITCHES = ["oa", "pdf", "discussed", "figures", "full", "mentions"] as const;
+const KEYS = ["q", ...FILTERS] as const;
 
 /** Changing a filter goes back to page 1 unless the change is the page itself. */
 export function feedHref(path: string, state: FeedState, change: Partial<FeedState>, fallback: Sort): string {

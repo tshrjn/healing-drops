@@ -110,12 +110,21 @@ describe("page markup", () => {
     expect(await paperPage("9100")).toContain("FIXTURE");
   });
 
+  it("shows the closest papers under a heading of their own when few match, and no list of them when many do", async () => {
+    const { default: Search } = await import("../src/app/search/page");
+    const few = await html(await Search(search({ q: "fixture survey asthma", mentions: "1" }))), exact = await html(await Search(search({ q: "\"no such words\"" })));
+    expect(few).toMatch(/<h2 id="closest"[^>]*>Closest to your words<\/h2>/); expect(exact).not.toContain("Closest to your words");
+  });
+  it("draws the filters once, for a phone and a wide screen alike", async () => {
+    const page = await html(await (await import("../src/app/(home)/page")).default(search({ study: "rct" })));
+    expect(page.match(/>Study type<\/h2>/g)).toHaveLength(1); expect(page.match(/<h1/g)).toHaveLength(1);
+  });
   it("says who publishes the site and that it is not medical advice, on every page that shows research", async () => {
     for (const page of [(await import("../src/app/paper/[id]/(paper)/page")).default(params("9100")), (await import("../src/app/paper/[id]/(paper)/page")).default(params("9101")), (await import("../src/app/paper/[id]/pdf/page")).default({ ...params("9100"), ...search() }),
       (await import("../src/app/author/[id]/page")).default({ ...params("0000-0000-0000-0001"), ...search() }), (await import("../src/app/institution/[id]/page")).default({ ...params("beta-hospital"), ...search() }),
       (await import("../src/app/people/page")).default(search()), (await import("../src/app/institutions/page")).default(search()), (await import("../src/app/explore/page")).default(),
       (await import("../src/app/(home)/page")).default(search()), (await import("../src/app/search/page")).default(search({ q: "fixture" })), (await import("../src/app/topic/[id]/page")).default({ ...params("skin"), ...search() })])
-      expect(await html(await page)).toMatch(/Not medical advice\.<\/strong> This site is published by Dr Sheetal Jain(&#x27;|')s homeopathy clinic\./);
+      expect(await html(await page)).toMatch(/Not medical advice\.<\/strong> (?:<span class="sm:hidden">Run by a homeopathy clinic\.<\/span><span class="max-sm:hidden">)?This site is published by Dr Sheetal Jain(&#x27;|')s homeopathy clinic\./);
   });
 
   it("keeps a retracted paper from being read, starred or cited as a sound one", async () => {

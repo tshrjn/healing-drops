@@ -1,4 +1,5 @@
 import { searchable } from "./text";
+import type { StudyType } from "./types";
 
 /** Every word of a text, folded for searching, with a space before each. */
 export const words = (s: string) => ` ${searchable(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim()}`;
@@ -10,6 +11,29 @@ export const begins = (text: string, query: string) => { const w = wordsOf(query
 export function identifier(q: string): string | null {
   const s = q.trim().toLowerCase().replace(/^(https?:\/\/)?((dx\.)?doi\.org\/|pubmed\.ncbi\.nlm\.nih\.gov\/|(www\.ncbi\.nlm\.nih\.gov|pmc\.ncbi\.nlm\.nih\.gov)\/(pmc\/)?articles\/)/, "").replace(/^(doi|pmid|pmcid)\s*:?\s*/, "").replace(/[/.,]+$/, "");
   return /^(pmc\d{2,}|\d{5,9}|10\.\d{4,}\S*|(?=\S*\d)(?=\S*[./])[a-z][\w.()/:;-]{4,})$/.test(s) ? s : null;
+}
+
+/** "et al." and an initial are how a paper is written down, not words to look for. */
+export const plainly = (q: string) => q.replace(/\bet\.?\s+al\b\.?/giu, " ");
+/** "linde 1997" and "Shang et al., 2005" are how people remember a paper: by who wrote it and when. Null for anything else. */
+export function citation(q: string): { names: string[]; year: number } | null {
+  if (parse(q).length !== 1 || /"|(^|\s)-\S/.test(q)) return null;
+  const all = wordsOf(plainly(q)).filter((w) => w.length > 1 && !["and", "und"].includes(w)), years = all.filter((w) => /^(19|20)\d\d$/.test(w)), names = all.filter((w) => !years.includes(w));
+  return years.length === 1 && names.length > 0 && names.length < 5 && names.every((w) => /^\p{L}+$/u.test(w)) ? { names, year: Number(years[0]) } : null;
+}
+
+/** One thing a paper has to have, or must not have: words in a row. `whole` when they were in quotes, so that none of them is only a beginning. */
+export type Asked = { words: string; not: boolean; whole: boolean };
+/** Reads "exact words", OR and -word as other search engines do. A paper needs everything of any one of the groups. */
+export function parse(q: string): Asked[][] {
+  const groups: Asked[][] = [[]];
+  for (const [, minus, quoted, word] of plainly(q).matchAll(/(-?)(?:"([^"]*)"?|([^\s"]+))/gu)) {
+    if (word?.toLowerCase() === "or" && !minus) { groups.push([]); continue; }
+    const text = words(quoted ?? word);
+    if (text.trim()) groups.at(-1)!.push({ words: text, not: !!minus, whole: quoted !== undefined });
+  }
+  const some = groups.filter((g) => g.length);
+  return some.length ? some : [[]];
 }
 
 const SMALL = new Set("of for the and in de do da di und für at on to y e la le et des du in an a".split(" "));
@@ -31,8 +55,10 @@ export function terms(q: string): Term[] {
 /* When no paper has every word. */
 
 const ASKING = new Set("do does did can could will would should how what why when which who has have had about any there than then i my me you your we our".split(" "));
+/** "Does it really work better than ...": what is asked, not what it is asked about. A year is not what a paper is about either. */
+const JUDGING = /^((?:19|20)\d\d|work(s|ed|ing)?|better|best|good|bad|real|really|actually|true|than|more|most)$/;
 /** The words of a search one by one, without those that only make it a question. */
-export const loose = (q: string) => terms(q).map((t) => t.word).filter((w) => !ASKING.has(w));
+export const loose = (q: string) => { const all = terms(q).map((t) => t.word).filter((w) => !ASKING.has(w)), some = all.filter((w) => !JUDGING.test(w)); return some.length ? some : all; };
 /** What a word says about a paper: next to nothing when nearly all have it, and most when one in a hundred or fewer do. Below that a chance mention would beat the condition asked about. */
 const rarity = (have: number, all: number) => (have ? Math.log(Math.min(all / have, 100)) : 0);
 /** Words that fit a study of any treatment. They never tell which condition, people or remedy a question is about. */
@@ -51,8 +77,12 @@ export function weigh(list: string[], have: number[], all: number): { weight: nu
 }
 /** A paper is close when its words say at least two fifths as much as those of the closest one. */
 export const CLOSE = 0.4;
-/** A plan of a study has no result to read yet, so the best match order puts it after studies that fit as well. */
-export const PLANNED = 0.5;
+/**
+ * Between papers that fit a search about as well, those that say more about people come first: reviews of trials and randomised trials,
+ * then others, then work in the laboratory and single cases. A plan of a study has no result to read yet. It goes by the kind of study
+ * alone, never by what a study found, and it is too little to put a paper that fits badly before one that fits well.
+ */
+export const LIFT: Partial<Record<StudyType, number>> = { "systematic-review": 1.25, rct: 1.25, laboratory: 0.8, "case-report": 0.8, protocol: 0.5 };
 
 const stem = (w: string) => { const s = w.replace(/(?:ations?|ically|ings?|ied|ies|ical|ic|ed|es|s|y|e)$/, ""); return s.length > 3 || (s.length > 2 && w === `${s}s`) ? s : w; };
 const hits = (word: string, list: Term[]) => list.some((t) => word === t.word || (t.open && word.startsWith(t.word)) || stem(word) === stem(t.word));
