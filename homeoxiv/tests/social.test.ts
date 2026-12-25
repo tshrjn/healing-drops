@@ -20,7 +20,7 @@ describe.skipIf(!base)("community (postgres)", () => {
   const cat = postgresCatalog(db);
   const counts = async (id: string) => (await s.activityOf(db, null, [id])).get(id)!;
   const starsOf = async (id: string) => (await counts(id)).stars, commentsOn = async (id: string) => (await counts(id)).comments;
-  const user = (id: string, name: string | null = id) => s.ensureUser(db, id, async () => ({ name, imageUrl: null }));
+  const user = (id: string, name: string | null = id) => s.ensureUser(db, id, async () => ({ name, imageUrl: null })).then((u) => u!);
 
   beforeAll(async () => {
     const admin = connect(base!);

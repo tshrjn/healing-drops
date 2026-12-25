@@ -29,8 +29,9 @@ export default async function About() {
     </Part>
     <Part id="summaries" title="How summaries are written">
       <p>Summaries are written by Claude, an AI model made by Anthropic, from the abstract, or from the full paper where its licence allows. Each one says which it used. They are written once, in advance, and dropped if the abstract changes or the paper is retracted.</p>
-      <p>The model is told to report only what the paper says, including the study type, the sample size, the limits and results that showed no difference. It can still make mistakes. Nobody has checked every summary by hand, so read the abstract beside it, and the paper itself, before relying on one.</p>
-      <p>“Outcome reported by the authors” is the authors&rsquo; own conclusion as the model read it. It is not our view of whether a treatment works. It is left out for single cases, laboratory and animal studies, narrative reviews, commentary and retracted papers, because none of those can show that a treatment works in people.</p>
+      <p>The model is told to report only what the paper says, including the study type, the sample size, the limits and results that showed no difference. A second, stronger AI model then compares each statement with the same text and has to quote the passage behind it. The site makes sure that the passage is really there. If the second model finds something wrong, the summary is written again once, and left out if it still fails.</p>
+      <p>Summaries that have been through this say “checked by a second AI model” at the end. Some older ones, written from an abstract, have not been yet. Both models can still make mistakes, and nobody has checked every summary by hand, so read the abstract beside it, and the paper itself, before relying on one.</p>
+      <p>“Outcome reported by the authors” is the authors&rsquo; own conclusion as the model read it. It is not our view of whether a treatment works. It is left out for single cases, laboratory and animal studies, reviews without a systematic search, study protocols, commentary and retracted papers, because none of those can show that a treatment works in people.</p>
       <p>“No comparison group” means that nobody was treated differently, so a change cannot be put down to the treatment.</p>
     </Part>
     <Part id="numbers" title="What the numbers mean">

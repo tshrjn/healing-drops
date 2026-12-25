@@ -19,6 +19,18 @@ export function plain(s: string | null | undefined): string {
   return strip(decode(strip(s ?? ""))).replace(/\s+/g, " ").trim();
 }
 
+/** Library records put a space before a colon, and some write "é" as "e´". */
+export const journalName = (s: string) => s.replace(/ :/g, ":").replace(/e´/g, "é");
+
+/** Names and abbreviations that keep their capitals when a title printed in capitals is set in lower case. */
+const KEEP = ["Russian Federation", "Republic of Belarus", ...["BY", "GE", "IN", "KZ", "UA", "BR", "DE", "FR", "GB", "IT", "CH", "US"].map((c) => new Intl.DisplayNames("en", { type: "region" }).of(c)!), "COVID-19", "SARS-CoV-2", "HIV", "AIDS", "DNA", "RNA", "ADHD", "AYUSH", "UK", "USA"];
+/** A title printed all in capitals, in sentence case. Any other title is returned as it is. */
+export function sentenceCase(title: string): string {
+  if (title.replace(/[^\p{L}]/gu, "").length < 16 || /\p{Ll}/u.test(title)) return title;
+  const low = title.toLowerCase().replace(/^(\P{L}*)(\p{L})/u, (_, a: string, b: string) => a + b.toUpperCase());
+  return KEEP.reduce((s, k) => s.replace(new RegExp(`(?<![\\p{L}\\d-])${k}(?![\\p{L}\\d-])`, "giu"), k), low);
+}
+
 export function slug(s: string): string {
   return s
     .normalize("NFKD").replace(/[\u0300-\u036f]/g, "")

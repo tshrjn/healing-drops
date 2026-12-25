@@ -43,10 +43,12 @@ async function paperExists(db: Pick<Db, "select">, id: string) {
 }
 
 /** Finds the account, or creates it on first sign-in. Handles never contain an email address. */
-export async function ensureUser(db: Db, id: string, profile: () => Promise<{ name: string | null; imageUrl: string | null }>) {
+export async function ensureUser(db: Db, id: string, profile: () => Promise<{ name: string | null; imageUrl: string | null } | null>) {
   const [found] = await db.select().from(users).where(eq(users.id, id));
   if (found) return found;
-  const { name: raw, imageUrl } = await profile();
+  const known = await profile();
+  if (!known) return null;
+  const { name: raw, imageUrl } = known;
   const name = raw && !raw.includes("@") ? raw.trim().slice(0, 80) || "Reader" : "Reader";
   const base = slug(name).slice(0, 30) || "reader";
   for (let i = 0; i < 5; i++) {

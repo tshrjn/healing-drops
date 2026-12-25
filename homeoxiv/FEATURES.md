@@ -16,8 +16,8 @@ P0 = needed for launch, P1 = next, P2 = later. ✅ built and checked, 🟡 built
 | Passing mentions | P0 | Papers that only mention homeopathy in the abstract are left out of New, Most cited and followed topics, with a filter to include them. Search and author and institution pages show them with a label. Decided from title, journal, keywords and subject headings, never from the result | ✅ |
 | Following feed | P1 | Papers from the authors, institutions and topics you follow | ✅ |
 | **Paper page** | | | |
-| One-line summary with image | P0 | Marked “AI summary” or “From the abstract”, and never cut before the result. Charts and diagrams with an open licence and credit, or a drawn cover for the study type. No photographs of patients, nothing from case reports, nothing credited to someone else | 🟡 needs live summaries |
-| AI summary | P0 | Study type, sample size, blinding, comparison, primary outcome, result, limits, question, methods, findings. Precomputed, labelled as AI, beside the abstract. Dropped when the source changes | 🟡 needs live summaries |
+| One-line summary with image | P0 | Marked “AI summary” or “From the abstract”, and never cut before the result. Charts and diagrams with an open licence and credit, or a drawn cover for the study type. No photographs of patients, nothing from case reports, nothing credited to someone else | ✅ |
+| AI summary | P0 | Study type, sample size, blinding, comparison, primary outcome, result, limits, question, methods, findings. Precomputed, labelled as AI, beside the abstract. A second model compares every statement with the paper, and a summary that fails twice is left out. Dropped when the source changes | 🟡 1,071 from abstracts are up. All are to be rewritten and checked |
 | Original abstract | P0 | With its section headings | ✅ |
 | PDF reader | P1 | In the site where the licence allows it, otherwise a link out. Loads only the parts a page needs. Page box, zoom, star, cite, share, and the summary or the discussion beside it | ✅ |
 | Marks in the PDF | P1 | A button in the margin and a shaded passage wherever a reader commented | ✅ |
@@ -25,7 +25,7 @@ P0 = needed for launch, P1 = next, P2 = later. ✅ built and checked, 🟡 built
 | Questions about a paper | P1 | Signed-in readers, open full text or abstract, daily limit, no medical advice | 🟡 never run against the live model |
 | Related papers | P1 | By shared topics, authors and study type | ✅ |
 | Study type explained | P0 | *Ours.* What each kind of study can and cannot show | ✅ |
-| Retraction and preprint notices | P0 | *Ours.* On cards, pages, share images and copied citations. No summary, result or figure of a retracted paper is shown | ✅ |
+| Retraction and preprint notices | P0 | *Ours.* On cards, pages, share images and copied citations, with a link to the retraction notice when the source names it. No summary, result or figure of a retracted paper is shown | ✅ |
 | Funding and conflicts | P1 | *Ours.* In the summary card, in the authors’ own words, without the ethics and consent text that journals run together with them | ✅ |
 | No comparison group | P0 | *Ours.* Marked on cards and pages when nobody was treated differently. Green covers are for randomised trials only | ✅ |
 | Who publishes this | P0 | *Ours.* “Not medical advice” and the clinic’s name under the heading of home, search and topic pages | ✅ |

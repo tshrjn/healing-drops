@@ -5,7 +5,7 @@ import type { StudyType } from "@/lib/types";
 const TINT: Record<StudyType, [string, string, string, string]> = {
   "systematic-review": ["#dfe8f6", "#193e8a", "#1b2b52", "#9db8f5"], rct: ["#dcefe0", "#13773a", "#17382f", "#74cf93"], "clinical-trial": ["#d9ecf3", "#0f6785", "#143647", "#74c4e0"],
   observational: ["#fbecd0", "#a56a12", "#3b2f1c", "#e6b45c"], "case-report": ["#fde3dc", "#c04733", "#432722", "#f59c88"], laboratory: ["#e9e4f3", "#5d4a94", "#2c2749", "#b9a8ee"],
-  review: ["#efe9dc", "#6b5a3c", "#312d28", "#cdb98f"], commentary: ["#f3e3ea", "#8a4163", "#3a2431", "#e29dbd"], other: ["#e6eae9", "#4f6468", "#22303a", "#a3b8bf"],
+  review: ["#efe9dc", "#6b5a3c", "#312d28", "#cdb98f"], protocol: ["#f1e3d6", "#855028", "#382a1f", "#ddb08a"], commentary: ["#f3e3ea", "#8a4163", "#3a2431", "#e29dbd"], other: ["#e6eae9", "#4f6468", "#22303a", "#a3b8bf"],
 };
 const colours = (type: StudyType) => { const [bg, fg, dbg, dfg] = TINT[type]; return { "--bg": bg, "--fg": fg, "--dbg": dbg, "--dfg": dfg } as React.CSSProperties; };
 
@@ -36,6 +36,8 @@ function Motif({ type, seed }: { type: StudyType; seed: string }) {
     // A crowd, some with and some without. It is spread evenly, so that it never looks like a trend.
     case "observational": return <>{Array.from({ length: 48 }, (_, i) => { const full = r() < 0.45; return <circle key={i} cx={n(30 + (i % 8) * 37 + (r() - 0.5) * 13)} cy={n(30 + Math.floor(i / 8) * 36 + (r() - 0.5) * 13)} r={n(7 + r() * 5)} fill={full ? "currentColor" : "none"} opacity={full ? 0.85 : 0.75} />; })}</>;
     case "review": { const x = r() < 0.5 ? 0 : W; return <>{Array.from({ length: 9 }, (_, i) => <circle key={i} cx={x} cy={H} r={52 + i * 27} strokeWidth={n(5 - i * 0.4)} opacity={n(0.95 - i * 0.08)} />)}<circle cx={x} cy={H} r={26} fill="currentColor" stroke="none" /></>; }
+    // A trial that is still only drawn: its two arms in outline.
+    case "protocol": { const y = 105 + r() * 30, s = 58 + r() * 14; return <g strokeDasharray="7 8">{[98, 222].map((x) => [1, 0.55].map((k) => <circle key={`${x}${k}`} cx={x} cy={n(y)} r={n(s * k)} />))}</g>; }
     case "commentary": { const x = 92 + r() * 28; return <><Drop x={x} y={118} s={1.5} fill /><Drop x={x + 106} y={118} s={1.5} fill /></>; }
     default: { const x = 120 + r() * 80; return <><Drop x={x} y={92} s={1.35} />{[1, 2, 3].map((i) => <ellipse key={i} cx={n(x)} cy={186} rx={26 * i + 8} ry={7 * i + 2} opacity={1 - i * 0.22} />)}</>; }
   }

@@ -7,7 +7,9 @@ import { fixturePapers } from "./fixtures/papers";
 
 const base = process.env.TEST_DATABASE_URL;
 const session = vi.hoisted(() => ({ id: null as string | null }));
-vi.mock("../src/auth/session", () => ({ sessionUser: async () => (session.id ? { id: session.id, profile: async () => ({ name: session.id === "evil" ? "<img src=x onerror=alert(1)>" : session.id, imageUrl: null }) } : null) }));
+const jar = vi.hoisted(() => new Map<string, string>());
+vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ getAll: () => [...jar].map(([name, value]) => ({ name, value })), set: (n: string, v: string, o: { maxAge?: number }) => (o.maxAge === 0 ? jar.delete(n) : jar.set(n, v)) }) }));
+vi.mock("../src/auth/session", async (real) => ({ ...(await real<typeof import("../src/auth/session")>()), sessionUser: async () => (session.id ? { id: session.id, profile: async () => ({ name: session.id === "evil" ? "<img src=x onerror=alert(1)>" : session.id, imageUrl: null }) } : null) }));
 
 vi.mock("next/cache", () => ({ unstable_cache: (run: unknown) => run })); // only works inside Next
 
@@ -31,7 +33,8 @@ describe.skipIf(!base)("write endpoints", () => {
     await migrate(db, { migrationsFolder: "drizzle" });
     await loadCatalogue(db, fixturePapers);
     vi.stubEnv("DATABASE_URL", url.toString());
-    vi.stubEnv("DEV_LOGIN", "1");
+    vi.stubEnv("NEON_AUTH_BASE_URL", "http://127.0.0.1:9/auth"); // nothing listens there
+    vi.stubEnv("NEON_AUTH_COOKIE_SECRET", "x".repeat(32));
     vi.stubEnv("ADMIN_USER_IDS", "owner");
     delete (globalThis as { homeoxivDb?: unknown }).homeoxivDb;
     vi.resetModules();
@@ -42,6 +45,35 @@ describe.skipIf(!base)("write endpoints", () => {
 
   it("refuses signed-out writes with 401 and writes nothing", async () => {
     for (const [a, b] of [["star", { id: "9001", on: true }], ["follow", { kind: "topic", id: "skin", on: true }], ["comment", { paperId: "9001", body: "hi" }], ["erase-me", {}]] as const) expect(await call(a, b)).toMatchObject({ status: 401, signIn: true });
+    expect(await rows()).toEqual({ c: 0, s: 0, f: 0 });
+  });
+  it("deletes the sign-in from the provider's own table, signs the browser out, and does not bring the account back", async () => {
+    await db.execute(sql`create schema neon_auth`);
+    await db.execute(sql`create table neon_auth."user" (id uuid primary key default gen_random_uuid(), name text, email text)`);
+    for (const t of ["session", "account"]) await db.execute(sql`create table neon_auth.${sql.identifier(t)} (id serial primary key, "userId" uuid not null references neon_auth."user" (id) on delete cascade)`);
+    const people = (await db.execute(sql`insert into neon_auth."user" (name, email) values ('Dora', 'd@example.com'), ('Evan', 'e@example.com') returning id`)).rows.map((r) => String(r.id));
+    for (const t of ["session", "account"]) await db.execute(sql`insert into neon_auth.${sql.identifier(t)} ("userId") select id from neon_auth."user"`);
+    const left = async () => (await db.execute(sql`select (select array_agg(id::text) from neon_auth."user") u, (select count(*) from neon_auth.session)::int s, (select count(*) from neon_auth.account)::int a, (select count(*) from users where id in ${people})::int mine`)).rows[0];
+    const { getViewer } = await import("../src/lib/viewer");
+    const signedIn = () => { jar.clear(); for (const c of ["session_token", "local.session_data", "session_challenge"]) jar.set(`__Secure-neon-auth.${c}`, "x"); jar.set("theme", "dark"); };
+
+    session.id = people[0]; signedIn();
+    expect((await call("star", { id: "9001", on: true })).status).toBe(200);
+    expect(await call("erase-me", { id: people[1] })).toMatchObject({ status: 200, id: "all" }); // whoever the request names, only the session counts
+    expect(await left()).toEqual({ u: [people[1]], s: 1, a: 1, mine: 0 });
+    expect([...jar.keys()]).toEqual(["theme"]);
+    // Another device still holds a signed copy of the session.
+    expect(await getViewer()).toBeNull();
+    expect((await call("star", { id: "9001", on: true })).status).toBe(401);
+    expect((await left()).mine).toBe(0);
+
+    // The table is out of reach and so is the provider: the reader's data goes, and the page is told that the sign-in is still there.
+    await db.execute(sql`alter schema neon_auth rename to elsewhere`);
+    session.id = people[1]; signedIn();
+    expect((await call("star", { id: "9001", on: true })).status).toBe(200);
+    expect(await call("erase-me", {})).toMatchObject({ status: 200, id: "data" });
+    expect(jar.size).toBe(4);
+    await db.execute(sql`drop schema elsewhere cascade`);
     expect(await rows()).toEqual({ c: 0, s: 0, f: 0 });
   });
   it("takes the writer from the session, whatever the request says", async () => {

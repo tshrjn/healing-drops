@@ -1,15 +1,20 @@
+import { rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseAffiliation } from "../src/lib/affiliations";
 import { normalizeRecord, parseAbstract, type EpmcRecord } from "../src/lib/ingest/europepmc";
 import { applyOa, readJats } from "../src/lib/ingest/pmc-oa";
 import { parsePubmed } from "../src/lib/ingest/pubmed";
 import { canShowFigure, canShowPdf, normalizeLicense } from "../src/lib/license";
-import { canSummarize, canUseFullText, checkSummary, peopleOnly } from "../src/lib/summary";
-import { aboutHomeopathy, classifyStudy, classifyTopics, recheckStudy } from "../src/lib/taxonomy";
-import { plain } from "../src/lib/text";
+import { canSummarize, canUseFullText, checkSummary, countsPeople, peopleOnly } from "../src/lib/summary";
+import CHECKED from "../src/lib/study-types.json";
+import { aboutHomeopathy, classifyStudy, classifyTopics, recheckStudy, STUDY_TYPES } from "../src/lib/taxonomy";
+import { journalName, plain, sentenceCase } from "../src/lib/text";
 import { canUseFigure } from "../src/lib/figures";
 import { onlyInterests } from "../src/lib/statements";
 import { readPapers } from "../src/lib/store";
+import { fixturePapers } from "./fixtures/papers";
 
 // All records here are invented for the tests. None of them is a real paper.
 const record: EpmcRecord = {
@@ -63,6 +68,24 @@ describe("PubMed", () => {
     expect(p.abstract).toEqual([{ label: "AIM", text: "To test it." }, { label: "RESULT", text: "p < 0.05" }]);
     expect(p.institutions[0]).toMatchObject({ name: "Example Hospital", country: "India" });
   });
+  it.each<[string, { type?: string; id?: string; source?: string; reference?: string }[], string | null]>([
+    ["at the journal, by the notice's own DOI", [{ type: "Comment in", id: "8", source: "MED" }, { type: "Retraction in", id: "9", source: "MED", reference: "Test J. 2025 Dec 1;5(1):4. doi: 10.1000/Notice-9." }], "https://doi.org/10.1000/notice-9"],
+    ["on PubMed when no DOI is given", [{ type: "Retraction in", id: "9", source: "MED", reference: "Test J. 2025;5:4" }], "https://pubmed.ncbi.nlm.nih.gov/9/"],
+    ["on PubMed when the DOI is the paper's own", [{ type: "Retraction in", id: "9", reference: "Test J. doi: 10.1000/abc" }], "https://pubmed.ncbi.nlm.nih.gov/9/"],
+    ["nowhere when the notice took the paper's place", [{ type: "Retraction in", id: "1", source: "MED", reference: "doi: 10.1000/abc" }], null],
+    ["nowhere for a notice about another paper", [{ type: "Retraction of", id: "9", source: "MED" }, { type: "Expression of concern in", id: "9", source: "MED" }, { type: "Partial retraction in", id: "9", source: "MED" }], null],
+    ["nowhere when the entry names no record", [{ type: "Retraction in", reference: "Test J. 2025" }], null],
+  ])("finds a retraction notice %s", (_, commentCorrection, url) => {
+    const p = normalizeRecord({ ...record, commentCorrectionList: { commentCorrection } })!;
+    expect(p.retractionNotice?.url ?? null).toBe(url);
+    expect(p.isRetracted).toBe(!!url);
+  });
+  it("reads the same from PubMed", () => {
+    const xml = (type: string) => `<PubmedArticleSet><PubmedArticle><MedlineCitation><PMID>77</PMID><Article><Journal><JournalIssue><PubDate><Year>2025</Year></PubDate></JournalIssue><Title>Test Journal</Title></Journal><ArticleTitle>Testum</ArticleTitle></Article>
+      <CommentsCorrectionsList><CommentsCorrections RefType="Cites"><RefSource>Other J. 2001</RefSource><PMID Version="1">5</PMID></CommentsCorrections><CommentsCorrections RefType="${type}"><RefSource>Test J. 2026 Jan;6:1</RefSource><PMID Version="1">88</PMID></CommentsCorrections></CommentsCorrectionsList></MedlineCitation></PubmedArticle></PubmedArticleSet>`;
+    expect(parsePubmed(xml("RetractionIn"))[0]).toMatchObject({ isRetracted: true, retractionNotice: { url: "https://pubmed.ncbi.nlm.nih.gov/88/", reference: "Test J. 2026 Jan;6:1" } });
+    expect(parsePubmed(xml("RetractionOf"))[0]).toMatchObject({ isRetracted: false, retractionNotice: null });
+  });
 });
 
 describe("affiliations", () => {
@@ -77,9 +100,9 @@ describe("affiliations", () => {
 
 describe("classification", () => {
   it("study types", () => {
-    expect(classifyStudy(["Journal Article"], "Homeopathy for warts: study protocol for a randomised trial", "")).toBe("other");
+    expect(classifyStudy(["Journal Article"], "Homeopathy for warts: study protocol for a randomised trial", "")).toBe("protocol");
     expect(classifyStudy(["Systematic Review", "Randomized Controlled Trial"], "x", "")).toBe("systematic-review");
-    expect(classifyStudy([], "Homeopathy for hemorrhoids: protocol for a systematic review", "")).toBe("other");
+    expect(classifyStudy([], "Homeopathy for hemorrhoids: protocol for a systematic review", "")).toBe("protocol");
     expect(classifyStudy([], "Medicines and nanoparticles: a critical narrative review", "")).toBe("review");
     expect(classifyStudy(["Letter"], "On a randomised trial", "")).toBe("commentary");
     expect(classifyStudy([], "Something", "Patients were randomly assigned to two groups.")).toBe("rct");
@@ -117,7 +140,7 @@ describe("classification", () => {
     ["farmer survey", [], "Farmers' use of homeopathy on dairy cattle farms: a survey", "36 farmers replied about 4000 cows.", [], "observational"],
     ["review of animal trials", [], "Efficacy of homeopathy in livestock", "A literature review has been conducted. It found 34 trials in cattle and 12 trials in pigs.", [], "review"],
     ["opinion", [], "Homeopathy for livestock: a dead horse", "", ["Animals"], "other"],
-    ["protocol", [], "X for mastitis in cows: a study protocol", "60 cows were randomised.", [], "other"],
+    ["protocol", [], "X for mastitis in cows: a study protocol", "60 cows were randomised.", [], "protocol"],
     ["reply", [], "Reply to Exemplo et al. Comment on: A Systematic Review of Veterinary Medicine", "", [], "commentary"],
   ])("tells animal studies from trials in people: %s", (_, types, title, abstract, terms, want) => expect(classifyStudy(types, title, abstract, terms)).toBe(want));
   it("corrects the label in catalogue files written before that rule", () => {
@@ -259,8 +282,8 @@ describe("study types from the text", () => {
     ["rct", "Homeopathy as Add-on to Institutional Management Protocol for Encephalitis: An Open-Label Randomized Placebo-Controlled Trial", ""],
     ["rct", "Testum for pain", "Background. This double-blind, randomised, placebo-controlled trial enrolled 40 patients."],
     ["other", "Testum for pain", "Randomised trials are needed to confirm these observations."],
-    ["other", "Testum for pain", "A randomised, placebo-controlled, parallel-group trial will be conducted in 40 patients."],
-    ["other", "Homeopathy for rhinitis: rationale, design and methods of the three-armed randomized trial", ""],
+    ["protocol", "Testum for pain", "A randomised, placebo-controlled, parallel-group trial will be conducted in 40 patients."],
+    ["protocol", "Homeopathy for rhinitis: rationale, design and methods of the three-armed randomized trial", ""],
     ["observational", "Views of homeopaths", "Semi-structured interviews with 14 patients were analysed."],
     ["other", "Genus epidemicus and entanglement", "It goes beyond the one-to-one in-depth interview."],
     ["observational", "Use of complementary medicine", "Data came from the National Health Interview Survey."],
@@ -272,14 +295,32 @@ describe("study types from the text", () => {
     ["laboratory", "Testum on duckweed", "All experiments were randomised."],
     ["laboratory", "Effects of Testum on the growth of Lemna gibba L.: a randomised experiment", ""],
     ["laboratory", "Stability of Testum 30x", "A cress bioassay was used, and the bioassay was repeated."],
+    ["rct", "Testum for pain", "It was a randomised controlled double-blind clinical trial of 20 patients."],
+    ["rct", "Response to Testum Treatment for Depression in Women: A Randomized Trial", ""],
+    ["other", "Testum for infections", "This protocol template will be used for later systematic reviews."],
   ])("%s: %s", (type, title, abstract) => expect(classifyStudy([], title, abstract)).toBe(type));
 
   it("a notice about a trial is not a trial, but a retracted trial still is", () => {
-    for (const t of ["Retraction Note: Testum for pain, a randomised controlled trial", "Retraction of: Testum, a randomised trial", "Expression of Concern: Testum, a randomised trial", "Corrigendum to \"Testum, a randomised trial\""]) {
+    for (const t of ["Retraction Note: Testum for pain, a randomised controlled trial", "Retraction of: Testum, a randomised trial", "Expression of Concern: Testum, a randomised trial", "Corrigendum to \"Testum, a randomised trial\"", "Response to \"Testum, a randomised trial\"", "Response to the Letter: Testum, a randomised trial", "Testum in practice. Comment on Exemplo et al. A randomised trial", "Peer Review of \"Testum: a randomised trial\"", "Rebuttal of the commentary on a randomised trial"]) {
       expect(classifyStudy(["Randomized Controlled Trial"], t, "")).toBe("commentary");
       expect(recheckStudy("rct", t, "")).toBe("commentary");
     }
     expect(recheckStudy("rct", "RETRACTED ARTICLE: Testum for pain, a randomised trial", "")).toBe("rct");
+  });
+  it("a trial the index calls a clinical trial is randomised when its abstract says so", () => {
+    expect(classifyStudy(["Clinical Trial"], "Testum for pain", "Patients were randomly assigned to two groups.")).toBe("rct");
+    expect(classifyStudy(["Clinical Trial"], "Testum for pain", "Patients were not randomised.")).toBe("clinical-trial");
+    expect(classifyStudy(["Clinical Trial"], "Testum for pain: a non-randomised study", "Patients were randomly assigned to two groups.")).toBe("clinical-trial");
+  });
+  it("types settled by hand each quote their paper, and stop counting when the paper no longer says so", () => {
+    const papers = new Map(readPapers("data/papers.ndjson").map((p) => [p.id, p])), list = Object.entries(CHECKED);
+    expect(list.length).toBeGreaterThan(100);
+    for (const [id, e] of list) { expect(Object.keys(STUDY_TYPES)).toContain(e.type); expect(papers.get(id)?.studyType, id).toBe(e.type); }
+    expect(papers.get("41626199")!.studyType).toBe("observational"); // interviews held inside a randomised trial
+    const file = join(tmpdir(), `hx-types-${process.pid}.ndjson`), p = papers.get("34140910")!;
+    writeFileSync(file, [p, { ...p, abstract: [{ label: null, text: "Rewritten." }] }].map((x) => JSON.stringify({ ...x, studyType: "rct" })).join("\n"));
+    expect(readPapers(file).map((x) => x.studyType)).toEqual(["other", "rct"]);
+    rmSync(file);
   });
   it("a stored label is changed only where the text contradicts it", () => {
     expect(recheckStudy("rct", "Testum for pain", "")).toBe("rct");
@@ -308,10 +349,27 @@ describe("summary rules", () => {
     ["a result in the site's own voice", { tldr: "Trial of 60 adults; homeopathic medicines beat placebo." }],
     ["a one-liner that would be cut off", { tldr: `The authors report ${"many ".repeat(50)}things.` }],
     ["no limitations", { limitations: [] }],
+    ["a difference from placebo called a placebo effect", { tldr: "Meta-analysis; the authors report a placebo effect of g = 0.18." }],
     ["the word null in front of text", { primaryOutcome: "Null. The source does not name a primary outcome, which was looked for in the whole of the text." }],
   ])("refuses %s", (_, change) => expect(() => checkSummary({ ...good, ...change })).toThrow());
+  it("reviews, laboratory work and study plans show no number of people, and trials that fell short of their plan do", () => {
+    const s = { ...fixturePapers.find((p) => p.summary)!.summary!, participants: 100 }, n = (type: Parameters<typeof countsPeople>[1], sampleSize: string) => countsPeople({ ...s, sampleSize }, type).participants;
+    expect([n("systematic-review", "100 participants in 3 trials"), n("laboratory", "100 people gave blood"), n("protocol", "100 planned participants")]).toEqual([null, null, null]);
+    expect([n("rct", "100 enrolled (140 planned)"), n("other", "100 participants")]).toEqual([100, 100]);
+  });
   it("uses full text only under a licence that allows it", () => {
     const paper = normalizeRecord(record)!;
     expect(["CC BY", "CC0", "CC BY-SA", "CC BY-NC", "CC BY-ND", null].filter((license) => canUseFullText({ ...paper, license }))).toEqual(["CC BY", "CC0", "CC BY-SA"]);
+  });
+});
+
+describe("names as printed", () => {
+  it("sets a title printed in capitals in sentence case, and leaves every other title alone", () => {
+    expect(sentenceCase("USE OF TESTUM IN THE RUSSIAN FEDERATION AND UKRAINE: COVID-19 AND DNA")).toBe("Use of testum in the Russian Federation and Ukraine: COVID-19 and DNA");
+    for (const t of ["AYUSH for COVID-19: Science or Superstition?", "HIV AND AIDS", "PITCH"]) expect(sentenceCase(t)).toBe(t);
+  });
+  it("repairs journal names", () => {
+    expect(journalName("La Revue D'Home´opathie")).toBe("La Revue D'Homéopathie");
+    expect(journalName("Homeopathy : the journal")).toBe("Homeopathy: the journal");
   });
 });

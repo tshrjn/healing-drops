@@ -16,7 +16,7 @@ import { normalizeRecord, QUERIES, type EpmcRecord } from "../src/lib/ingest/eur
 import { keepIds } from "../src/lib/ingest/carry";
 import { applyOa, hasFullText, openArticle } from "../src/lib/ingest/pmc-oa";
 import { parsePubmed } from "../src/lib/ingest/pubmed";
-import { readPapers, writePapers } from "../src/lib/store";
+import { fullTextHash, readPapers, writePapers } from "../src/lib/store";
 import type { Paper } from "../src/lib/types";
 
 const { values: args } = parseArgs({ options: {
@@ -84,13 +84,14 @@ async function pubmedNewest(known: Set<string>): Promise<Paper[]> {
   return parsePubmed((await get(`${base}efetch.fcgi?${new URLSearchParams({ db: "pubmed", id: ids.join(","), retmode: "xml" })}`, 1)) ?? "");
 }
 
-/** PubMed is the only source of conflict statements for papers without open full text. */
-async function statements(papers: Paper[]): Promise<Map<string, Pick<Paper, "conflicts" | "funding">>> {
-  const out = new Map<string, Pick<Paper, "conflicts" | "funding">>();
+/** PubMed is the only source of conflict statements for papers without open full text, and a second one for retraction notices. */
+type Said = Pick<Paper, "conflicts" | "funding" | "retractionNotice">;
+async function statements(papers: Paper[]): Promise<Map<string, Said>> {
+  const out = new Map<string, Said>();
   const ids = papers.flatMap((p) => p.pmid ?? []).sort();
   for (let i = 0; i < ids.length; i += 200) {
     const url = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?${new URLSearchParams({ db: "pubmed", id: ids.slice(i, i + 200).join(","), retmode: "xml" })}`;
-    for (const p of parsePubmed((await get(url, 30)) ?? "")) out.set(p.id, { conflicts: p.conflicts, funding: p.funding });
+    for (const p of parsePubmed((await get(url, 30)) ?? "")) out.set(p.id, { conflicts: p.conflicts, funding: p.funding, retractionNotice: p.retractionNotice });
     console.log(`PubMed statements: ${Math.min(i + 200, ids.length)} of ${ids.length}`);
   }
   return out;
@@ -100,8 +101,9 @@ async function enrich(p: Paper): Promise<Paper> {
   if (!p.pmcid) return p;
   const found = await openArticle(p.pmcid, get);
   if (!found) return p;
-  if (hasFullText(found.jats)) writeFileSync(join(TEXT, `${p.id}.txt`), found.jats.body);
-  return applyOa(p, found.meta, found.jats);
+  if (!hasFullText(found.jats)) return applyOa(p, found.meta, found.jats);
+  writeFileSync(join(TEXT, `${p.id}.txt`), found.jats.body);
+  return { ...applyOa(p, found.meta, found.jats), fullTextHash: fullTextHash(found.jats.body) };
 }
 
 async function pool<T, R>(items: T[], size: number, fn: (t: T, i: number) => Promise<R>): Promise<R[]> {
@@ -140,16 +142,18 @@ for (const p of byDate) if (had.has(p.id)) keep.set(p.id, p);
 const unseen = previous.filter((p) => !keep.has(p.id));
 
 const said = await statements([...keep.values()]);
-for (const [id, s] of said) { const p = keep.get(id); if (p) keep.set(id, { ...p, conflicts: s.conflicts ?? p.conflicts, funding: p.funding ?? s.funding }); }
+for (const [id, s] of said) { const p = keep.get(id); if (p) keep.set(id, { ...p, conflicts: s.conflicts ?? p.conflicts, funding: p.funding ?? s.funding, retractionNotice: p.retractionNotice ?? s.retractionNotice, isRetracted: p.isRetracted || !!s.retractionNotice }); }
 let done = 0, failed = 0;
-const papers = await pool([...keep.values()], 8, async (p) => {
+const papers = await pool([...keep.values()], 8, async (p): Promise<Paper> => {
   let q = p;
   try { q = await enrich(p); } catch (e) { failed++; console.warn(`open-access details skipped for ${p.id}: ${(e as Error).message}`); }
   if (++done % 100 === 0) console.log(`open access: ${done} of ${keep.size}`);
-  return { ...q, summary: had.get(p.id)?.summary ?? null };
+  // When the full text could not be fetched, the fingerprint of the last one still says which text a summary was written from.
+  const old = had.get(p.id);
+  return { ...q, fullTextHash: q.fullTextHash ?? old?.fullTextHash, summary: old?.summary ?? null };
 });
 papers.push(...unseen);
 writePapers(args.out, papers);
 if (unseen.length) console.log(`${unseen.length} papers were not found this time and were kept as they were.`);
 const n = (f: (p: Paper) => unknown) => papers.filter(f).length;
-console.log(`Wrote ${papers.length} papers to ${args.out}: ${n((p) => p.abstract.length)} with abstract, ${n((p) => p.institutions.length)} with institutions, ${n((p) => p.figure)} with figure, ${n((p) => p.pdfUrl)} with viewable PDF, ${n((p) => p.conflicts)} with conflict statement, ${n((p) => p.funding)} with funding, ${n((p) => p.isRetracted)} retracted, ${n((p) => p.summary)} with summary. ${failed} open-access lookups failed.`);
+console.log(`Wrote ${papers.length} papers to ${args.out}: ${n((p) => p.abstract.length)} with abstract, ${n((p) => p.institutions.length)} with institutions, ${n((p) => p.figure)} with figure, ${n((p) => p.pdfUrl)} with viewable PDF, ${n((p) => p.conflicts)} with conflict statement, ${n((p) => p.funding)} with funding, ${n((p) => p.isRetracted)} retracted (${n((p) => p.retractionNotice)} with a link to the notice), ${n((p) => p.summary)} with summary. ${failed} open-access lookups failed.`);

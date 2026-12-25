@@ -66,7 +66,7 @@ export async function Feed({ path, state, fallback, scope, empty }: Props) {
         {active.map((a) => <li key={a.label}><Link href={a.href} scroll={false} aria-label={`Remove filter: ${a.label}`} className="inline-flex items-center gap-1.5 rounded-full bg-green-soft py-1 pr-2.5 pl-3 text-sm font-semibold text-green hover:bg-sunk">{a.label}<X size={14} aria-hidden /></Link></li>)}
       </ul>}
       {total > 0 && state.q && state.sort === "relevance" && <p className="pt-3 text-sm text-muted">Retracted papers and papers that only mention homeopathy are listed lower.</p>}
-      {state.outcome && <p className="pt-3 text-sm text-muted">Outcome is what the authors report, read from the paper by AI. Single cases, laboratory studies, narrative reviews, commentary and retracted papers are left out, and so are papers without a summary.</p>}
+      {state.outcome && <p className="pt-3 text-sm text-muted">Outcome is what the authors report, read from the paper by AI. Single cases, laboratory studies, reviews without a systematic search, study protocols, commentary and retracted papers are left out, and so are papers without a summary.</p>}
       {items.map((p) => <PaperCard key={p.id} paper={p} activity={activity.get(p.id)} signedIn={!!me} terms={marked} />)}
       {!items.length && <div className="mx-auto max-w-prose py-14 text-center text-soft">{
         state.page > 1 && total > 0 ? <>There is no page {num(state.page)}. <Link className="link" href={href({ page: 1 })}>Go to the first page</Link>.</>

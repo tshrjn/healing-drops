@@ -1,80 +1,64 @@
 /**
- * Writes AI summaries into the catalogue with the Message Batches API (half price, usually under an hour).
+ * Writes AI summaries into the catalogue. One model writes, a stronger one checks every statement against the paper, and a
+ * summary that still fails after one rewrite is left out. What the checker said about each paper goes to data/summary-checks.json.
  *
- *   ANTHROPIC_API_KEY=... npm run summarize                 every paper that needs one
- *   ANTHROPIC_API_KEY=... npm run summarize -- --limit 20   try a few first
- *   npm run summarize -- --dry-run                          count them, call nothing
+ *   npm run summarize -- --dry-run                 count what would be done, call nothing
+ *   npm run summarize -- --limit 20                try a few first
+ *   npm run summarize -- --ids 34977136,37805577   only these, even if they are done
+ *   npm run summarize -- --writer claude-sonnet-5-6 --checker claude-opus-5-5
+ *   npm run summarize -- --command "node ask.mjs"  call the models through a program of your own (see ask.ts)
+ *   npm run summarize -- --fresh                   ask again instead of reusing kept replies
  *
- * The batch id is saved in .cache/, so if this stops, run it again and it picks the same batch up.
+ * Without --command it uses the Message Batches API and needs ANTHROPIC_API_KEY.
  */
-import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { CHECK_MODEL, CHECK_VERSION, summarise, type Objection } from "../src/lib/factcheck";
+import { fullTextHash, readPapers, sourceHash, writePapers } from "../src/lib/store";
+import { canSummarize, canUseFullText, PROMPT_VERSION, SUMMARY_MODEL } from "../src/lib/summary";
 import type { Paper } from "../src/lib/types";
-import { readPapers, sourceHash, writePapers } from "../src/lib/store";
-import { canSummarize, canUseFullText, checkSummary, PROMPT_VERSION, sourceText, SUMMARY_MODEL, SummarySchema, SYSTEM } from "../src/lib/summary";
+import { viaBatches, viaCommand } from "./ask";
 
 const { values: args } = parseArgs({ options: {
-  limit: { type: "string", default: "100000" }, "dry-run": { type: "boolean", default: false }, file: { type: "string", default: "data/papers.ndjson" },
+  limit: { type: "string", default: "100000" }, ids: { type: "string" }, "dry-run": { type: "boolean", default: false }, fresh: { type: "boolean", default: false },
+  file: { type: "string", default: "data/papers.ndjson" }, log: { type: "string", default: "data/summary-checks.json" },
+  writer: { type: "string", default: SUMMARY_MODEL }, checker: { type: "string", default: CHECK_MODEL }, command: { type: "string" }, parallel: { type: "string", default: "4" },
 } });
-const STATE = ".cache/batch.json";
-type State = { batchId: string; basis: Record<string, "abstract" | "full-text"> };
+type Entry = { result: "passed" | "passed after a rewrite" | "left out"; writer: string; checker: string; promptVersion: number; checkVersion: number; sourceHash: string; fullTextHash: string | null; at: string; /** Objections to the first version, then to the second. */ rounds: Objection[][] };
 
 const papers = readPapers(args.file);
-const todo = papers.filter((p) => canSummarize(p) && p.summary?.promptVersion !== PROMPT_VERSION).slice(0, Number(args.limit));
+const log: Record<string, Entry> = existsSync(args.log) ? JSON.parse(readFileSync(args.log, "utf8")) : {};
 const fullText = (p: Paper) => (canUseFullText(p) && existsSync(`.cache/fulltext/${p.id}.txt`) ? readFileSync(`.cache/fulltext/${p.id}.txt`, "utf8") : null);
-console.log(`${papers.length} papers, ${todo.length} to summarise (${todo.filter((p) => fullText(p)).length} from full text)`);
-if (args["dry-run"]) process.exit(0);
 
-const client = new Anthropic();
-let state: State | null = existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : null;
-if (!state) {
-  if (!todo.length) process.exit(0);
-  const basis: State["basis"] = {};
-  const requests = todo.map((p) => {
-    const text = fullText(p);
-    basis[p.id] = text ? "full-text" : "abstract";
-    return {
-      custom_id: p.id,
-      params: {
-        model: SUMMARY_MODEL, max_tokens: 8000, system: SYSTEM,
-        messages: [{ role: "user" as const, content: sourceText(p, text) }],
-        output_config: { effort: "medium" as const, format: zodOutputFormat(SummarySchema) },
-      },
-    };
-  });
-  const batch = await client.messages.batches.create({ requests });
-  state = { batchId: batch.id, basis };
-  mkdirSync(".cache", { recursive: true });
-  writeFileSync(STATE, JSON.stringify(state));
+/** Done already: it has a checked summary of this source, or these models have tried and it was left out. */
+function settled(p: Paper): boolean {
+  const s = p.summary, now = fullTextHash(fullText(p));
+  if (s?.check && s.promptVersion === PROMPT_VERSION && s.check.version === CHECK_VERSION && (!now || s.fullTextHash === now)) return true;
+  const e = log[p.id];
+  return e?.result === "left out" && e.writer === args.writer && e.checker === args.checker && e.promptVersion === PROMPT_VERSION && e.checkVersion === CHECK_VERSION && e.sourceHash === sourceHash(p) && e.fullTextHash === now;
 }
-console.log(`Batch ${state.batchId}`);
-for (;;) {
-  const b = await client.messages.batches.retrieve(state.batchId);
-  if (b.processing_status === "ended") break;
-  console.log(`still working: ${b.request_counts.processing} left`);
-  await new Promise((r) => setTimeout(r, 30_000));
-}
+const only = args.ids?.split(",").map((s) => s.trim());
+const todo = papers.filter((p) => canSummarize(p) && (only ? only.includes(p.id) : !settled(p))).slice(0, Number(args.limit));
+console.log(`${papers.length} papers, ${todo.length} to summarise (${todo.filter((p) => fullText(p)).length} from full text). Writer ${args.writer}, checker ${args.checker}.`);
+for (const id of only ?? []) if (!todo.some((p) => p.id === id)) console.log(`${id} is not in the catalogue, or has too little text to summarise.`);
+if (args["dry-run"] || !todo.length) process.exit(0);
 
-const byId = new Map(papers.map((p) => [p.id, p]));
-let ok = 0;
-const problems: string[] = [];
-for await (const r of await client.messages.batches.results(state.batchId)) {
-  const paper = byId.get(r.custom_id);
-  if (!paper) continue;
-  if (r.result.type !== "succeeded") { problems.push(`${r.custom_id}: ${r.result.type}`); continue; }
-  const m = r.result.message;
-  if (m.stop_reason !== "end_turn") { problems.push(`${r.custom_id}: stopped (${m.stop_reason})`); continue; }
+const save = () => { writePapers(args.file, papers); writeFileSync(args.log, `{\n${Object.entries(log).sort(([a], [b]) => a.localeCompare(b)).map(([id, e]) => `${JSON.stringify(id)}: ${JSON.stringify(e)}`).join(",\n")}\n}\n`); };
+const count: Record<string, number> = {}, problems: string[] = [];
+let done = 0;
+const run = args.command ? viaCommand(args.command, { fresh: args.fresh, size: Number(args.parallel) }) : viaBatches({ fresh: args.fresh });
+await run(todo.map((p) => async (ask) => {
+  const text = fullText(p);
   try {
-    const text = m.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-    paper.summary = {
-      ...checkSummary(JSON.parse(text)),
-      basis: state.basis[r.custom_id], model: SUMMARY_MODEL, promptVersion: PROMPT_VERSION, sourceHash: sourceHash(paper), generatedAt: new Date().toISOString(),
-    };
-    ok++;
-  } catch { problems.push(`${r.custom_id}: reply broke a rule`); }
-}
-writePapers(args.file, papers);
-rmSync(STATE);
-console.log(`Saved ${ok} summaries. ${problems.length} failed${problems.length ? " and will be retried next run:\n" + problems.slice(0, 20).join("\n") : "."}`);
+    const { summary, rounds } = await summarise(p, text, ask, { writer: args.writer, checker: args.checker });
+    p.summary = summary;
+    if (text) p.fullTextHash = fullTextHash(text);
+    const result = !summary ? "left out" : summary.check!.rewritten ? "passed after a rewrite" : "passed";
+    log[p.id] = { result, writer: args.writer, checker: args.checker, promptVersion: PROMPT_VERSION, checkVersion: CHECK_VERSION, sourceHash: sourceHash(p), fullTextHash: fullTextHash(text), at: new Date().toISOString(), rounds };
+    count[result] = (count[result] ?? 0) + 1;
+  } catch (e) { problems.push(`${p.id}: ${(e as Error).message.split("\n")[0]}`); }
+  if (++done % 25 === 0) { save(); console.log(`${done} of ${todo.length}`); }
+}));
+save();
+console.log(Object.entries(count).map(([k, n]) => `${n} ${k}`).join(", ") || "Nothing finished.");
+if (problems.length) console.log(`${problems.length} could not be finished and are tried again next time (with --fresh if the reply itself was the problem):\n${problems.slice(0, 20).join("\n")}`);

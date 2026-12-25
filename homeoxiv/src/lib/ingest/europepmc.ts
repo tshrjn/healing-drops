@@ -1,7 +1,7 @@
 import { parseAffiliation } from "../affiliations";
 import { normalizeLicense } from "../license";
 import { aboutHomeopathy, classifyStudy, classifyTopics } from "../taxonomy";
-import { plain, slug } from "../text";
+import { journalName, plain, sentenceCase, slug } from "../text";
 import type { AbstractSection, Institution, Paper, PaperAuthor } from "../types";
 
 /** The parts of a Europe PMC `resultType=core` record that we read. */
@@ -16,6 +16,8 @@ export type EpmcRecord = {
   keywordList?: { keyword?: string[] };
   grantsList?: { grant?: { agency?: string; grantId?: string }[] };
   citedByCount?: number; isOpenAccess?: string; license?: string;
+  /** Links between a paper and the notices about it. */
+  commentCorrectionList?: { commentCorrection?: { id?: string; source?: string; reference?: string; type?: string }[] };
   fullTextUrlList?: { fullTextUrl?: { availabilityCode?: string; documentStyle?: string; url?: string }[] };
 };
 type EpmcAuthor = {
@@ -31,6 +33,22 @@ type EpmcAuthor = {
  */
 const WORDS = ["homeopathy", "homoeopathy", "homeopathic", "homoeopathic"];
 export const QUERIES = ["TITLE", "KW"].map((field) => `(${WORDS.map((w) => `${field}:"${w}"`).join(" OR ")}) AND (SRC:MED OR SRC:PPR OR SRC:PMC)`);
+
+/**
+ * Where the retraction of this paper was announced: at the journal when the record gives the notice's own DOI, otherwise on PubMed.
+ * The same list also names comments, corrections and papers that this one retracts, so only one type counts.
+ */
+export function retractionNotice(r: EpmcRecord): Paper["retractionNotice"] {
+  for (const n of r.commentCorrectionList?.commentCorrection ?? []) {
+    if (!/^retraction ?in$/i.test(n.type?.trim() ?? "")) continue;
+    const reference = plain(n.reference) || null, id = n.id?.trim() ?? "";
+    const doi = reference?.match(/\b10\.\d{4,9}\/[^\s;,]+/)?.[0].replace(/[.)\]]+$/, "").toLowerCase();
+    // Some journals put the notice in place of the paper, under the same number. That is the original record, not a notice of its own.
+    if (doi && doi !== r.doi?.toLowerCase()) return { url: `https://doi.org/${doi}`, reference };
+    if ((n.source ?? "MED") === "MED" && /^\d+$/.test(id) && id !== r.pmid) return { url: `https://pubmed.ncbi.nlm.nih.gov/${id}/`, reference };
+  }
+  return null;
+}
 
 export function parseAbstract(raw: string | undefined): AbstractSection[] {
   if (!raw) return [];
@@ -68,10 +86,10 @@ export function normalizeAuthors(authors: { name: string; family?: string | null
 const fundersOf = (r: EpmcRecord) => [...new Set((r.grantsList?.grant ?? []).map((g) => plain(g.agency)).filter(Boolean))].join("; ") || null;
 
 export function normalizeRecord(r: EpmcRecord): Paper | null {
-  const title = plain(r.title).replace(/^\[(.+)\]\.?$/, "$1").replace(/(?<!\.)\.$/, "");
+  const title = sentenceCase(plain(r.title).replace(/^\[(.+)\]\.?$/, "$1").replace(/(?<!\.)\.$/, ""));
   const publishedAt = r.firstPublicationDate ?? (r.pubYear ? `${r.pubYear}-01-01` : null);
   if (!title || !publishedAt || !/^\d{4}-\d{2}-\d{2}$/.test(publishedAt)) return null;
-  const pubTypes = [r.pubTypeList?.pubType ?? []].flat();
+  const pubTypes = [r.pubTypeList?.pubType ?? []].flat(), notice = retractionNotice(r);
   const abstract = parseAbstract(r.abstractText);
   const abstractText = abstract.map((s) => s.text).join(" ");
   const terms = [
@@ -89,7 +107,7 @@ export function normalizeRecord(r: EpmcRecord): Paper | null {
     }];
   }));
   const id = r.pmid ?? r.pmcid ?? r.id;
-  const journal = plain(r.journalInfo?.journal?.title ?? r.journalTitle ?? r.bookOrReportDetails?.publisher) || (r.source === "PPR" ? "Preprint" : "Journal not given");
+  const journal = journalName(plain(r.journalInfo?.journal?.title ?? r.journalTitle ?? r.bookOrReportDetails?.publisher)) || (r.source === "PPR" ? "Preprint" : "Journal not given");
   const free = (r.fullTextUrlList?.fullTextUrl ?? []).find((u) => ["OA", "F"].includes(u.availabilityCode ?? "") && u.url?.startsWith("https://"));
   return {
     id, pmid: r.pmid ?? null, pmcid: r.pmcid ?? null, doi: r.doi?.toLowerCase() ?? null,
@@ -103,7 +121,7 @@ export function normalizeRecord(r: EpmcRecord): Paper | null {
     ...people,
     citedBy: r.citedByCount ?? 0,
     isPreprint: r.source === "PPR" || pubTypes.some((t) => /preprint/i.test(t)),
-    isRetracted: pubTypes.some((t) => /retracted publication/i.test(t)) || /^retracted\b/i.test(title),
+    isRetracted: !!notice || pubTypes.some((t) => /retracted publication/i.test(t)) || /^retracted\b/i.test(title),
     isOpenAccess: r.isOpenAccess === "Y",
     license: normalizeLicense(r.license),
     pdfUrl: null,
@@ -111,6 +129,6 @@ export function normalizeRecord(r: EpmcRecord): Paper | null {
     figure: null,
     funding: fundersOf(r), conflicts: null,
     sourceUrl: r.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${r.pmid}/` : r.doi ? `https://doi.org/${r.doi}` : `https://europepmc.org/article/${r.source}/${r.id}`,
-    summary: null,
+    retractionNotice: notice, summary: null,
   };
 }

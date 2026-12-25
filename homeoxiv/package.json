@@ -11,6 +11,7 @@
     "test": "vitest run",
     "ingest": "tsx scripts/ingest.ts",
     "summarize": "tsx scripts/summarize.ts",
+    "audit": "tsx scripts/audit.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:load": "tsx scripts/load.ts",

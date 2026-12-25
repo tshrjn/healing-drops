@@ -3,7 +3,7 @@
 Pull request: https://github.com/tshrjn/healing-drops/pull/19 (not merged)
 Preview: https://homeoxiv-git-claude-adoring-ptolemy-yi27rp-ironlabs-ai.vercel.app
 
-The site is built and runs on the full catalogue: 1,508 real papers from 1980 to 2026, of which 1,402 are about homeopathy and 106 only mention it. They come from 1,257 institutions and 4,416 authors. AI summaries are being written now, newest first.
+The site is built and runs on the full catalogue: 1,508 real papers from 1980 to 2026, of which 1,401 are about homeopathy and 107 only mention it. They come from 1,286 institutions and 4,417 authors. 1,071 have an AI summary written from the abstract. The 174 written from full papers are hidden: 40 of them were read against the papers, and 13 had something important wrong. A second AI model now checks every new summary, and those will come back once they have passed.
 
 ## Done
 
@@ -37,8 +37,9 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 
 ## Not checked yet
 
-- Real Neon Auth: password reset, account deletion, and sign-in on the Vercel address. Sign-up, sign-in and sign-out worked against it from a local build
-- The AI summaries of the real papers, which are still being written
+- Real Neon Auth: account deletion since the fix. Sign-up, sign-in, sign-out and password reset worked
+- The new summary check with the real models. It ran end to end with a stand-in, and three trial checks of real papers held up
+- Links to retraction notices, which need the next `ingest`. The code is tested with invented records only
 - Questions about a paper against the live model
 - Google sign-in, which is switched off
 
@@ -51,8 +52,8 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 
 ## Next
 
-1. Try sign-up, password reset and "Delete my data" on the preview
-2. Read a sample of summaries against their papers
+1. Run `ingest` for the retraction notices, `npm run audit` to measure the checker, then `summarize`
+2. Try "Delete my data" on the preview
 3. Work through review findings
 
 ## To decide

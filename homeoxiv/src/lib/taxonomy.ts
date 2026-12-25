@@ -7,9 +7,10 @@ export const STUDY_TYPES: Record<StudyType, { label: string; note: string }> = {
   observational: { label: "Observational", note: "Watches what happens without assigning treatment. It cannot show that a treatment caused a change." },
   "case-report": { label: "Case report", note: "Describes one or a few patients with no comparison group. It cannot show that a treatment works." },
   laboratory: { label: "Laboratory or animal", note: "Done in cells, animals, plants or materials. Results may not carry over to people." },
-  review: { label: "Narrative review", note: "An overview chosen and interpreted by its authors, without a systematic search." },
-  commentary: { label: "Commentary", note: "Editorial, letter, opinion, correction or retraction notice. Not a study." },
-  other: { label: "Other", note: "The source does not state a study type we can classify." },
+  review: { label: "Review", note: "An overview of other work. The authors choose and interpret what they cover, often without a systematic search." },
+  protocol: { label: "Study protocol", note: "The plan for a study. It has no results yet." },
+  commentary: { label: "Commentary", note: "Editorial, letter, opinion, theory or meeting report, or a correction or retraction notice. Not a study." },
+  other: { label: "Other", note: "Something else, such as a history, a method or a tool, or a paper whose source does not say what it is." },
 };
 
 const NOT_RANDOM = /\b(non|not|without|un|quasi)[-\u2010-\u2015\s]?random(i[sz]ed|i[sz]ation|ly)/g;
@@ -17,7 +18,7 @@ const NOT_RANDOM = /\b(non|not|without|un|quasi)[-\u2010-\u2015\s]?random(i[sz]e
 export const saysNotRandomised = (title: string) => title.toLowerCase().search(NOT_RANDOM) >= 0;
 
 /** A correction, retraction notice or reply. It is about a study, and must not carry that study's label. "Retracted article: ..." is the study itself. */
-export const isNotice = (title: string) => /^\s*(reply|comment|response|correction|corrigendum|erratum|addendum) (to|on)\b|^\s*(correction|corrigendum|erratum|addendum|retraction|retraction note|retraction of|retraction notice|expression of concern)\s*:/i.test(title);
+export const isNotice = (title: string) => /^\s*(reply|comment|correction|corrigendum|erratum|addendum|rebuttal) (to|on|of)\b|^\s*response to (["“'‘]|(the |a |your )?(letters?|comments?|editor)\b|drs?\b|[^:]{0,60}\bet al\b)|^\s*(authors?['’]? response to|peer review of)\b|\. comment on\b|^\s*(correction|corrigendum|erratum|addendum|retraction|retraction note|retraction of|retraction notice|expression of concern)\s*:/i.test(title);
 
 /** Subjects that are not people. Plants are here too, because they are sorted the same way. */
 const ANIMAL = "(?:pig(?:let)?s?|swine|sows?|mice|mouse|murine|rats?|rodents?|hamsters?|rabbits?|dogs?|canines?|cats?|felines?|cows?|cattle|bovines?|calf|calves|heifers?|buffalo(?:es)?|sheep|ewes?|lambs?|goats?|horses?|equines?|chicks?|chickens?|broilers?|hens?|poultry|quails?|birds?|fish|tilapia|zebrafish|livestock|animals?|beagles?|penguins?|scallops?|shrimps?|artemia|snappers?|larvae|tadpoles?|frogs?|daphnia|duckweed|lemna|cress|seedlings?)";
@@ -58,13 +59,15 @@ const BENCH_TITLE = /\b(in|ex)[- ](vitro|vivo)\b|\bcells?\b(?! phone)|\bmacropha
 
 /** What an abstract says its own study is. "This randomised trial" counts. "Randomised trials are needed" and a trial still planned do not. */
 function statedDesign(a: string): StudyType | null {
-  if (/\bstudy protocol\b|\bwill be (randomi[sz]ed|recruited|enrolled|included|assigned|allocated|conducted)\b|\btrial (will|would)\b/.test(a)) return null;
-  if (/(^|[.:;)] ?)(design )?(this|the present|the current|present|an?)\b[^.]{0,90}\brandomi[sz]ed\b[^.]{0,90}\b(trial|study|design)\b/.test(a) && !/\brandomi[sz]ed[^.]{0,60}\b(is|are) (needed|required|warranted)/.test(a)) return "rct";
+  if (/\bstudy protocol\b|\bwill be (randomi[sz]ed|recruited|enrolled|included|assigned|allocated|conducted)\b|\btrial (will|would)\b/.test(a)) return "protocol";
+  if (/(^|[.:;)] ?)(design )?(it was )?(this|the present|the current|present|an?)\b[^.]{0,90}\brandomi[sz]ed\b[^.]{0,90}\b(trial|study|design)\b/.test(a) && !/\brandomi[sz]ed[^.]{0,60}\b(is|are) (needed|required|warranted)/.test(a)) return "rct";
   if (/\bqualitative (study|interview|inquiry|research study|approach|case study)|\b(semi-?structured|in-depth|structured|telephone|personal|person) interviews\b|\bwere (interviewed|surveyed)\b|\bfocus groups?\b/.test(a)) return "observational";
   if (/\bthis (?:[\w-]+ ){0,3}case (series|report|study)\b|\bseries of \w+ (cases|patients)\b/.test(a)) return "case-report";
   if (/\b(postal|online|telephone|national|population|social|interview|item|self-report|anonymous) surveys?\b|\bsurveys? (was|were) (sent|mailed|distributed|conducted|completed)\b|\bretrospective (study|analysis|cohort|review|chart)|\bclaims data\b|\brespondents\b/.test(a)) return "observational";
   return null;
 }
+
+const WAS_RANDOMISED = /(were|was) randomi[sz]ed|randomly (assigned|allocated)/;
 
 export function classifyStudy(pubTypes: string[], title: string, abstract: string, terms: string[] = []): StudyType {
   const pt = pubTypes.join(" | ").toLowerCase();
@@ -73,7 +76,7 @@ export function classifyStudy(pubTypes: string[], title: string, abstract: strin
   const a = abstract.toLowerCase().replace(NOT_RANDOM, " ");
   if (isNotice(title)) return "commentary";
   // A protocol has no results yet, so it is never shown as the review or trial it plans.
-  if (/protocol/.test(pt) || /(?<!\b(management|treatment|care|dosing) )\bprotocol (for|of)\b|\b(study|trial|review|research) protocol\b|\brationale,? (and )?design\b|\bdesign and methods\b/.test(t)) return "other";
+  if (/protocol/.test(pt) || /(?<!\b(management|treatment|care|dosing) )\bprotocol (for|of)\b|\b(study|trial|review|research) protocol\b|\bprotocol template\b|\brationale,? (and )?design\b|\bdesign and methods\b/.test(t)) return "protocol";
   if (/systematic review|meta-analysis/.test(pt) || /systematic review|meta-?analys/.test(t)) return "systematic-review";
   if (/editorial|comment|letter|news|erratum/.test(pt) || /letter to the editor|editorial/.test(t)) return "commentary";
   // The trial labels are for studies in people.
@@ -87,12 +90,12 @@ export function classifyStudy(pubTypes: string[], title: string, abstract: strin
   const discusses = /^the (?:[\w-]+ ){1,3}trial(:| as\b)|\btrials?: an explanation\b/.test(t);
   if (/\bobservational (cohort |pilot )?study\b/.test(t)) return "observational";
   if (discusses && !/clinical trial/.test(pt)) return "other";
-  if (/clinical trial/.test(pt) || /open-label|(clinical|controlled|pilot) trial\b|single-(arm|group)|(?<!non[-\s]?)\binterventional (study|trial)\b/.test(t)) return animals ? "laboratory" : "clinical-trial";
+  if (/clinical trial/.test(pt) || /open-label|(clinical|controlled|pilot) trial\b|single-(arm|group)|(?<!non[-\s]?)\binterventional (study|trial)\b/.test(t)) return animals ? "laboratory" : !saysNotRandomised(title) && (WAS_RANDOMISED.test(a) || statedDesign(a) === "rct") ? "rct" : "clinical-trial";
   if (/\breview\b/.test(pt) || /\breview\b|overview/.test(t)) return "review";
   if (/observational study/.test(pt) || /observational|cohort|cross-sectional|survey|retrospective|prevalence|questionnaire|\bqualitative\b|\binterviews?\b/.test(t)) return "observational";
   if ((BENCH_TITLE.test(t) && t.search(PEOPLE) < 0 && !/\b(theory|hypothes[ie]s|model of homeopathy|role of)\b/.test(t)) || /\bmice\b|\bmouse\b|\brats?\b|\bseedlings?\b|\bzebrafish\b|\bduckweed\b/.test(t)) return "laboratory";
   const { lab, animalsStudied } = weigh(abstract);
-  if (/(were|was) randomi[sz]ed|randomly (assigned|allocated)/.test(a)) return animals || animalsStudied || lab ? "laboratory" : "rct";
+  if (WAS_RANDOMISED.test(a)) return animals || animalsStudied || lab ? "laboratory" : "rct";
   const review = a.match(/\bthis (?:[\w-]+ ){0,2}review\b|\bliterature review (?:was|has been)\b/)?.[0];
   if (review) return /systematic/.test(review) ? "systematic-review" : "review";
   const stated = statedDesign(a);
@@ -184,7 +187,7 @@ export const OUTCOMES: Record<Outcome, { label: string; short: string }> = {
   unclear: { label: "Result unclear from the source", short: "Unclear" },
 };
 /** These cannot show whether a treatment works in people, so their results are never counted as a benefit or a lack of one. */
-const NO_VERDICT = new Set<StudyType>(["case-report", "laboratory", "commentary", "review"]);
+const NO_VERDICT = new Set<StudyType>(["case-report", "laboratory", "commentary", "review", "protocol"]);
 export const resultOf = (p: Paper): Outcome | null =>
   !p.summary || p.isRetracted || NO_VERDICT.has(p.studyType) || p.summary.reportedResult === "not-applicable" ? null : p.summary.reportedResult;
 

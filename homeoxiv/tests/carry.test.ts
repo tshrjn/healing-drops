@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { keepIds } from "../src/lib/ingest/carry";
 import { readPapers, sourceHash, writePapers } from "../src/lib/store";
-import type { Paper } from "../src/lib/types";
+import type { Paper, Summary } from "../src/lib/types";
 import { fixturePapers } from "./fixtures/papers";
 
 const make = (o: Partial<Paper>): Paper => ({ ...fixturePapers[0], pmid: null, pmcid: null, doi: null, ...o });
@@ -39,6 +39,18 @@ describe("summaries tied to their source", () => {
     expect(through({ ...p, citedBy: 99, funding: "New" }).summary).not.toBeNull();
     expect(through({ ...p, isRetracted: true }).summary).toBeNull();
     expect(through({ ...p, abstract: [{ label: null, text: "Corrected." }] }).summary).toBeNull();
+  });
+  it("stay with a title that was only printed in capitals", () => {
+    const loud = { ...done, title: "TESTUM FOR HAY FEVER: AN INVENTED TRIAL" }, once = through({ ...loud, summary: { ...done.summary!, sourceHash: sourceHash(loud) } });
+    expect(once.title).toBe("Testum for hay fever: an invented trial");
+    expect(once.summary).not.toBeNull();
+    expect(through(once)).toEqual(once);
+  });
+  it("are hidden when they were written from a full paper and never checked, or the full paper has changed since", () => {
+    const by = (o: Partial<Summary>, p: Partial<Paper> = {}) => through({ ...done, ...p, summary: { ...done.summary!, sourceHash: sourceHash(done), ...o } }).summary !== null;
+    const check = { model: "x", version: 1, checkedAt: "2026-01-01T00:00:00.000Z", rewritten: false, notes: [] }, full = { basis: "full-text", promptVersion: 5, check, fullTextHash: "a" } as const;
+    expect([by({ basis: "full-text", promptVersion: 4 }), by({ promptVersion: 4 }), by({ promptVersion: 5 })]).toEqual([false, true, false]);
+    expect([by(full), by(full, { fullTextHash: "a" }), by(full, { fullTextHash: "b" })]).toEqual([true, true, false]);
   });
   it("made before fingerprints existed are stamped once", () => {
     const old = through({ ...done, summary: { ...done.summary!, sourceHash: "" } });

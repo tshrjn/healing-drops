@@ -35,7 +35,7 @@ export function SummaryBlock({ paper: p }: { paper: Paper }) {
           {s.limitations.length > 0 && <Part title="Limits"><ul className="list-disc space-y-1 pl-5">{s.limitations.map((l) => <li key={l}>{l}</li>)}</ul></Part>}
           <Part title="Question">{s.question}</Part><Part title="Methods">{s.methods}</Part><Part title="Findings">{s.findings}</Part>
         </Quotable>
-        <p className="border-t border-rule pt-3 text-sm text-muted">Written by {s.model.startsWith("claude") ? "Claude" : "an AI model"} from the {s.basis === "full-text" ? "full paper" : "abstract only"}. It can contain mistakes, so check it against the source before relying on it. Funding and conflicts are copied from the paper&apos;s record.</p>
+        <p className="border-t border-rule pt-3 text-sm text-muted">AI-generated{s.check && `, checked against the ${s.basis === "full-text" ? "paper" : "abstract"} by a second AI model`}. Written by {s.model.startsWith("claude") ? "Claude" : "an AI model"} from the {s.basis === "full-text" ? "full paper" : "abstract only"}. It can contain mistakes, so check it against the source before relying on it. Funding and conflicts are copied from the paper&apos;s record.</p>
       </div> : <><Facts paper={p} /><Declared paper={p} /><p className="border-t border-rule pt-3 text-sm text-muted">{p.isRetracted ? "There is no summary, because this paper has been retracted." : p.abstractIsExcerpt ? "There is no summary, because this record holds only an excerpt of the abstract." : "There is no summary of this paper yet."}</p></>}
     </section>
   );

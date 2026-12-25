@@ -7,7 +7,7 @@ const SITE = "https://site.test";
 const jar = vi.hoisted(() => new Map<string, string>());
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ origin: "https://site.test", cookie: [...jar].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("; ") }),
-  cookies: async () => ({ get: (n: string) => (jar.has(n) ? { value: jar.get(n) } : undefined), delete: (n: string) => jar.delete(n), set: (n: string, v: string, o?: { maxAge?: number }) => (o?.maxAge === 0 ? jar.delete(n) : jar.set(n, v)) }),
+  cookies: async () => ({ getAll: () => [...jar].map(([name, value]) => ({ name, value })), get: (n: string) => (jar.has(n) ? { value: jar.get(n) } : undefined), delete: (n: string) => jar.delete(n), set: (n: string, v: string, o?: { maxAge?: number }) => (o?.maxAge === 0 ? jar.delete(n) : jar.set(n, v)) }),
 }));
 class Redirect extends Error { constructor(public to: string) { super(to); } }
 vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Redirect(to); } }));
@@ -98,7 +98,10 @@ describe.each([["required by the provider", true], ["not required by the provide
   });
   it("deletes the sign-in", async () => {
     await join("gi@example.com");
-    expect(await s.deleteSignIn()).toBe(true);
+    // The stand-in keeps people in memory, so this goes by way of the provider. api.test.ts has the database way.
+    const db = { execute: () => Promise.reject(new Error("no such table")) } as unknown as Parameters<typeof s.deleteSignIn>[0];
+    expect(await s.deleteSignIn(db, "gi")).toBe(true);
+    expect(jar.size).toBe(0);
     expect(await a.signIn({}, form({ email: "gi@example.com", password: PASSWORD }))).toMatchObject({ error: expect.stringContaining("do not match") });
   });
   it("answers bad input without calling the provider", async () => {

@@ -33,7 +33,7 @@ const ACTIONS: Record<string, Action> = {
   "dismiss-reports": action(z.object({ id: commentId }), async (d, me, v) => { moderator(me); await social.dismissReports(d, v.id); }),
   "mark-read": action(z.object({}), (d, me) => social.markAllRead(d, me.id)),
   // `id` says whether the sign-in went too.
-  "erase-me": action(z.object({}), async (d, me) => { await social.eraseUser(d, me.id); return (await deleteSignIn().catch(() => false)) ? "all" : "data"; }),
+  "erase-me": action(z.object({}), async (d, me) => { await social.eraseUser(d, me.id); return (await deleteSignIn(d, me.id).catch((e) => { console.error("could not delete a sign-in", e); return false; })) ? "all" : "data"; }),
 };
 
 const reply = (status: number, r: Result) => Response.json(r, { status, headers: { "Cache-Control": "no-store" } });

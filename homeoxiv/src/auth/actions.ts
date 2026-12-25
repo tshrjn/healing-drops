@@ -4,8 +4,9 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { localPath, signInPath } from "@/lib/format";
 import { siteOrigin } from "@/lib/origin";
-import { accountsOpen, devAuth } from "./config";
+import { accountsOpen } from "./config";
 import { auth, googleEnabled } from "./neon";
+import { forgetSession } from "./session";
 
 /** `code` means the form should ask for the code sent to `email`. */
 export type FormState = { error?: string; note?: string; email?: string; name?: string; step?: "code" | "sent" };
@@ -95,12 +96,7 @@ export async function signInWithGoogle(form: FormData) {
 }
 
 export async function signOut() {
-  const jar = await cookies();
-  if (devAuth) jar.delete("dev_user");
-  if (auth) {
-    await auth.signOut().catch(() => {});
-    // Even if the provider could not be reached, this browser is signed out.
-    for (const c of ["session_token", "session_data", "local.session_data"]) jar.set(`__Secure-neon-auth.${c}`, "", { path: "/", maxAge: 0, secure: true, httpOnly: true });
-  }
+  await auth?.signOut().catch(() => {});
+  await forgetSession();
   redirect("/");
 }

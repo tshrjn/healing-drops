@@ -1,6 +1,6 @@
 export type StudyType =
   | "systematic-review" | "rct" | "clinical-trial" | "observational" | "case-report"
-  | "laboratory" | "review" | "commentary" | "other";
+  | "laboratory" | "review" | "protocol" | "commentary" | "other";
 
 export type AbstractSection = { label: string | null; text: string };
 /** `family` is the surname as the source gives it, or null for a group. Files written before it was kept do not have it. */
@@ -28,8 +28,14 @@ export type Summary = {
   promptVersion: number;
   /** Fingerprint of the title, abstract and status the summary was written from. */
   sourceHash: string;
+  /** Fingerprint of the full text, when it was read. */
+  fullTextHash?: string | null;
   generatedAt: string;
+  /** Set when a second model compared every statement with the source and found nothing serious. Summaries written before that step do not have it. */
+  check?: SummaryCheck;
 };
+
+export type SummaryCheck = { model: string; version: number; checkedAt: string; /** Whether the first version failed and this is the second. */ rewritten: boolean; /** Small gaps the checker noted. */ notes: string[] };
 
 export type Paper = {
   id: string;
@@ -65,5 +71,9 @@ export type Paper = {
   funding: string | null;
   conflicts: string | null;
   sourceUrl: string;
+  /** Fingerprint of the full text we last fetched, if we may use it. */
+  fullTextHash?: string | null;
+  /** Where the retraction was announced. Null when the source does not say, or the paper stands. */
+  retractionNotice?: { url: string; reference: string | null } | null;
   summary: Summary | null;
 };

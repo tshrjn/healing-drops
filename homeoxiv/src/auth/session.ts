@@ -1,4 +1,6 @@
+import { sql } from "drizzle-orm";
 import { cookies } from "next/headers";
+import type { Db } from "../db";
 import { accountsOpen } from "./config";
 import { auth } from "./neon";
 
@@ -29,10 +31,32 @@ export async function unconfirmedEmail(): Promise<string | null> {
   return u && !u.emailVerified ? u.email : null;
 }
 
-/** Deletes the sign-in itself. False when the provider does not allow it. */
-export async function deleteSignIn(): Promise<boolean> {
-  if (!auth) return true;
-  const { error } = await auth.deleteUser({});
-  if (error) console.error("could not delete a sign-in", error.status, error.code);
-  return !error;
+/** Signs this browser out, whether or not the provider can be reached. */
+export async function forgetSession() {
+  const jar = await cookies();
+  for (const { name } of jar.getAll()) if (name.startsWith("__Secure-neon-auth") || name === "dev_user") jar.set(name, "", { path: "/", maxAge: 0, secure: name !== "dev_user", httpOnly: true });
+}
+
+/**
+ * Deletes the sign-in itself: the name, email address, password and sessions. The provider keeps them in this database, and its
+ * own call for this is switched off on the managed service, so the row is deleted here. False when neither way worked.
+ * `id` must come from a session that was checked with `fresh`.
+ */
+export async function deleteSignIn(db: Db, id: string): Promise<boolean> {
+  if (auth) {
+    const here = await db.execute(sql`delete from neon_auth."user" where id::text = ${id} returning id`).then((r) => r.rows.length > 0, (e) => { console.error("could not delete a sign-in from the database", e.code ?? e.cause?.code); return false; });
+    if (!here) {
+      const { error } = await auth.deleteUser({}).catch(() => ({ error: { status: 0, code: "unreachable" } }));
+      if (error) { console.error("could not delete a sign-in", error.status, error.code); return false; }
+    }
+  }
+  await forgetSession();
+  return true;
+}
+
+/** True when this sign-in has been deleted. A signed copy of the session, on another device, outlives it by up to five minutes. */
+export async function signInGone(db: Db, id: string): Promise<boolean> {
+  if (!auth) return false;
+  // Where the table cannot be read, as with the local stand-in, the session is taken at its word.
+  return db.execute(sql`select 1 from neon_auth."user" where id::text = ${id}`).then((r) => !r.rows.length, () => false);
 }

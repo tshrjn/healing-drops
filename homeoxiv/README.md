@@ -38,12 +38,12 @@ Run `db:migrate` and `db:load` by hand, never from a build: previews and product
 
 ```sh
 npm run ingest                              # Europe PMC, PubMed and PMC open access. No key needed.
-ANTHROPIC_API_KEY=... npm run summarize     # AI summaries, Claude Haiku 5.5, batch API
+ANTHROPIC_API_KEY=... npm run summarize     # AI summaries, each checked by a second model, batch API
 ```
 
 Both write `data/papers.ndjson`. Both can be stopped and run again: fetched pages and the running batch are remembered in `.cache/`.
 Run them on the same machine, because `summarize` reads the full texts that `ingest` saves in `.cache/fulltext/`.
-Try `npm run summarize -- --limit 20` first and read the results.
+Try `npm run summarize -- --limit 20` first and read the results. `--writer` and `--checker` choose the models, and `--command` calls them through a program of your own instead of the API (see `scripts/ask.ts`).
 Then `npm run db:load` copies the file into the database. A summary is dropped if its paper's title, abstract or retraction status has changed since it was written.
 
 ## What gets in

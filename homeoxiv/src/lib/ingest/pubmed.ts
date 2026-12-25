@@ -8,7 +8,7 @@ const parser = new XMLParser({
   ignoreAttributes: false, parseTagValue: false, processEntities: true, htmlEntities: true,
   // Titles and abstracts hold inline markup, so they are kept as raw text.
   stopNodes: ["*.ArticleTitle", "*.AbstractText", "*.VernacularTitle"],
-  isArray: (n) => ["PubmedArticle", "Author", "AffiliationInfo", "Identifier", "AbstractText", "PublicationType", "ArticleId", "MeshHeading", "Keyword", "ArticleDate"].includes(n),
+  isArray: (n) => ["PubmedArticle", "Author", "AffiliationInfo", "Identifier", "AbstractText", "PublicationType", "ArticleId", "MeshHeading", "Keyword", "ArticleDate", "CommentsCorrections"].includes(n),
 });
 const text = (v: unknown): string => (v == null ? "" : typeof v === "object" ? String((v as Record<string, unknown>)["#text"] ?? "") : String(v));
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -48,6 +48,8 @@ export function parsePubmed(xml: string): Paper[] {
       meshHeadingList: { meshHeading: (c.MeshHeadingList?.MeshHeading ?? []).map((m: any) => ({ descriptorName: text(m.DescriptorName) })) },
       keywordList: { keyword: [c.KeywordList ?? []].flat().flatMap((k: any) => k.Keyword ?? []).map(text) },
     };
+    // PubMed writes "RetractionIn" where Europe PMC writes "Retraction in".
+    rec.commentCorrectionList = { commentCorrection: (c.CommentsCorrectionsList?.CommentsCorrections ?? []).map((x: any) => ({ id: text(x.PMID) || undefined, source: "MED", reference: text(x.RefSource) || undefined, type: String(x["@_RefType"] ?? "") })) };
     rec.grantsList = { grant: [art.GrantList?.Grant ?? []].flat().map((g: any) => ({ agency: text(g.Agency) })) };
     const p = normalizeRecord(rec);
     return p ? [{ ...p, conflicts: onlyInterests(plain(text(c.CoiStatement))) }] : [];
