@@ -11,9 +11,10 @@ import { CopyLink, StarButton } from "./client";
 import { StudyTag } from "./cover";
 import { Marked } from "./marked";
 
-export function Notices({ paper: p }: { paper: Pick<Paper, "isRetracted" | "isPreprint" | "aboutHomeopathy"> }) {
+export function Notices({ paper: p }: { paper: Pick<Paper, "isRetracted" | "isPreprint" | "aboutHomeopathy"> & { retractedTrial?: unknown } }) {
   return <>
     {p.isRetracted && <strong className="rounded bg-warn px-1.5 py-0.5 text-paper">Retracted</strong>}
+    {!!p.retractedTrial && <span className="chip chip-warn">A report of this trial was retracted</span>}
     {p.isPreprint && <span className="chip">Preprint, not peer reviewed</span>}
     {p.aboutHomeopathy === false && <span className="chip" title="Homeopathy is in the abstract, but not in the title, journal, keywords or subject headings">Only mentions homeopathy</span>}
   </>;
@@ -22,10 +23,10 @@ export function Notices({ paper: p }: { paper: Pick<Paper, "isRetracted" | "isPr
 export const SampleChip = ({ n }: { n: number | null | undefined }) => (n ? <span className="chip tabular-nums" title="Sample size, read from the paper by AI">n = {num(n)}</span> : null);
 
 /** Shown beside the study type, because without a comparison a change cannot be put down to the treatment. */
-export const AloneChip = () => <span className="chip">No comparison group</span>;
+export const AloneChip = () => <span className="chip chip-warn">No comparison group</span>;
 
 /** In one plain colour whatever the result, and always beside the study type, so that it never looks like a verdict of ours. */
-export const ResultChip = ({ result }: { result: Outcome | null | undefined }) => (result && result !== "unclear" ? <span className="chip" title="What the authors report for their main outcome, read from the paper by AI">{OUTCOMES[result].label}</span> : null);
+export const ResultChip = ({ result }: { result: Outcome | null | undefined }) => (result && result !== "unclear" ? <span className="chip" title="What the authors reported for their main outcome, read from the paper by AI. It does not say whether the treatment works">{OUTCOMES[result].label}</span> : null);
 
 /** `terms` are the words of a search, which are marked where they appear. */
 export function PaperCard({ paper: p, activity = NO_ACTIVITY, signedIn, terms }: { paper: Card; activity?: Activity; signedIn: boolean; terms?: Term[] }) {
@@ -33,7 +34,7 @@ export function PaperCard({ paper: p, activity = NO_ACTIVITY, signedIn, terms }:
   // On a phone, unless the words searched for may be in the part left out.
   const [lead, rest] = text?.label === "AI summary" && !terms?.length ? parts(p.studyType, p.participants, text.text) : ["", text?.text ?? ""];
   return (
-    <article data-paper className={`flow-root border-b border-rule py-3 ${p.figure ? "sm:grid sm:grid-cols-[minmax(0,1fr)_9.5rem] sm:gap-x-6" : ""}`}>
+    <article data-paper className={`flow-root border-b border-rule py-3 sm:py-2.5 ${p.figure ? "sm:grid sm:grid-cols-[minmax(0,1fr)_9.5rem] sm:gap-x-6" : ""}`}>
       <div className="min-w-0">
         <p className="mb-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.8125rem] text-muted">
           <StudyTag type={p.studyType} label={STUDY_TYPES[p.studyType].label} />{p.alone && <AloneChip />}<ResultChip result={p.result} /><SampleChip n={p.participants} /><time dateTime={p.publishedAt}>{day(p.publishedAt)}</time>{p.citedBy > 0 && <span>Cited by {num(p.citedBy)}</span>}<Notices paper={p} />
@@ -42,20 +43,20 @@ export function PaperCard({ paper: p, activity = NO_ACTIVITY, signedIn, terms }:
       </div>
       {/* Plain <img>: the files are already small and sit on a public CDN-backed bucket. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {p.figure && <Link href={href} tabIndex={-1} aria-hidden className="float-right mt-2 ml-3 w-20 sm:float-none sm:row-span-2 sm:m-0 sm:w-auto"><img src={p.figure} alt="" loading="lazy" decoding="async" className="aspect-4/3 w-full rounded-md border border-rule bg-white object-cover" /></Link>}
+      {p.figure && <Link href={href} tabIndex={-1} aria-hidden className="float-right mt-2 ml-3 w-20 sm:float-none sm:row-span-2 sm:m-0 sm:w-auto"><img src={p.figure} alt="" loading="lazy" decoding="async" className="aspect-4/3 w-full rounded-md border border-rule bg-white object-contain" /></Link>}
       <div className="min-w-0">
         {/* A summary is shown whole, because its last words are usually the result. On a phone it stops after three lines, and the result has its own label. */}
         {text && <p className={`mt-1 max-w-[58rem] font-read text-base leading-[1.4] text-soft ${text.label === "From the abstract" ? "line-clamp-3 sm:line-clamp-2" : "max-sm:line-clamp-3"}`}>{text.label && <span className="mr-2 font-sans text-[0.8125rem] font-semibold text-ink">{text.label}</span>}{lead && <span className="max-sm:hidden">{lead}</span>}<Marked text={rest} terms={terms} /></p>}
         {p.sample && <p className="mt-1 text-sm text-muted"><span className="font-semibold">Sample:</span> {p.sample}</p>}
         {p.match && <p className="mt-1 line-clamp-2 text-sm text-muted"><span className="font-semibold">Found in the abstract:</span> <Marked text={p.match} terms={terms} /></p>}
-        <div className="mt-1.5 sm:-mb-1 sm:flex sm:items-center sm:gap-4">
+        <div className="mt-1.5 sm:mt-0.5 sm:-mb-1 sm:flex sm:items-center sm:gap-4">
         <p className="-my-1 truncate py-1 text-[0.8125rem] text-muted sm:min-w-0 sm:flex-1 pointer-coarse:-mt-2.5 pointer-coarse:py-3 pointer-coarse:text-sm">
           {place && <><Link href={institutionHref(place.id)} className="name py-1 font-semibold text-soft pointer-coarse:py-3"><Marked text={place.name} terms={terms} /></Link>{p.placeCount > 1 && ` +${num(p.placeCount - 1)}`}{p.authors.length > 0 && <span aria-hidden className="mx-1.5 text-rule-strong">/</span>}</>}
           {p.authors.map((a, i) => <span key={a.id}>{i > 0 && ", "}<Link href={authorHref(a.id)} className="name py-1 pointer-coarse:py-3"><Marked text={a.name} terms={terms} /></Link></span>)}{more > 0 && ` +${num(more)}`}
           {!p.authors.length && !place && <span className="italic">{p.journal}</span>}
         </p>
         <div className="relative z-[1] -mb-1.5 -ml-2 flex shrink-0 flex-wrap items-center sm:mb-0 gap-x-0.5 text-[0.8125rem] text-muted">
-          <StarButton id={p.id} count={activity.stars} initial={activity.starred} signedIn={signedIn} />
+          {(!p.isRetracted || activity.starred) && <StarButton id={p.id} count={activity.stars} initial={activity.starred} signedIn={signedIn} />}
           <Link href={`${href}#discussion`} className="quiet" aria-label={activity.comments ? `Discussion, ${plural(activity.comments, "comment")}` : "Comment"}><MessageSquare size={15} aria-hidden />{activity.comments > 0 && <span className="tabular-nums">{num(activity.comments)}</span>}</Link>
           <CopyLink path={href} />
           {p.hasPdf && <Link href={`${href}/pdf`} className="quiet"><FileText size={15} aria-hidden />PDF</Link>}

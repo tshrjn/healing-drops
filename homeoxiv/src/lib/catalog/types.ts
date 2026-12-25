@@ -13,7 +13,7 @@ export type ListQuery = {
   outcome?: Outcome;
   /** Years, inclusive. */
   from?: number; to?: number; openAccess?: boolean; follows?: Follows;
-  /** Leaves out papers that only mention homeopathy. */
+  /** Leaves out papers that only mention homeopathy, unless the search is for the paper's own number. */
   about?: boolean;
 };
 /** For each filter, how many papers of the current list each choice would show. The filter's own setting is left out, so the other choices keep their counts. */
@@ -35,6 +35,7 @@ export interface Catalog {
   get(id: string): Promise<Paper | null>;
   /** In the order asked for. Unknown ids are left out. */
   cards(ids: string[]): Promise<Card[]>;
+  /** Never a retracted paper. */
   related(p: Paper, n: number): Promise<Card[]>;
   /** Also finds an author by an id their page used to have. */
   author(id: string): Promise<AuthorEntry | null>;
@@ -42,6 +43,8 @@ export interface Catalog {
   institution(id: string): Promise<InstitutionEntry | null>;
   authors(o: PeopleQuery): Promise<{ items: AuthorEntry[]; total: number }>;
   institutions(o: PlaceQuery): Promise<{ items: InstitutionEntry[]; total: number }>;
+  /** Who gave this address on the most papers, with how many. Their other papers are not counted. */
+  authorsAt(institution: string, limit: number): Promise<{ id: string; name: string; n: number }[]>;
   /** Every country with an institution here, by name, and how many institutions it has. */
   countries(): Promise<{ name: string; n: number }[]>;
   /** Who, or which institutions, share the most papers with this one. */
@@ -58,6 +61,8 @@ export interface Catalog {
 /**
  * Trending is reader activity only: stars and comments from the last 30 days, fading with a 7-day decay. Each reader counts
  * once per paper, and not until their account is a day old. It says nothing about quality, and study results never affect it.
+ * A retracted paper is in none of the lists ordered by what readers or other papers did with it.
  */
+export const POPULAR: Sort[] = ["trending", "starred", "cited"];
 export const TRENDING = { windowDays: 30, decayDays: 7, accountHours: 24 };
 

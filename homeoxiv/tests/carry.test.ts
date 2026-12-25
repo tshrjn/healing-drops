@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -71,6 +71,13 @@ describe("summaries tied to their source", () => {
     expect(once.summary).not.toBeNull();
     expect(through(once)).toEqual(once);
   });
+  it("stay with an abstract whose section names were tidied", () => {
+    const twice = { ...done, abstract: [{ label: "Introduction", text: "Background: Invented words." }, { label: "Background", text: "and purpose. Why it was done." }, { label: "Methods", text: "Design: A survey." }, { label: "Results", text: "Background: noise was low." }, { label: "Conclusion", text: "The MO: dified NAR: anjo C: riteria." }] };
+    const once = through({ ...twice, summary: { ...done.summary!, sourceHash: sourceHash(twice) } });
+    expect(once.abstract).toEqual([{ label: "Introduction", text: "Invented words." }, { label: "Background and purpose", text: "Why it was done." }, { label: "Methods", text: "Design: A survey." }, { label: "Results", text: "Background: noise was low." }, { label: "Conclusion", text: "The MOdified NARanjo Criteria." }]);
+    expect(once.summary).not.toBeNull();
+    expect(through(once)).toEqual(once);
+  });
   it("are hidden when they were written from a full paper and never checked, or the full paper has changed since", () => {
     const by = (o: Partial<Summary>, p: Partial<Paper> = {}) => through({ ...done, ...p, summary: { ...done.summary!, sourceHash: sourceHash(done), check: undefined, ...o } }).summary !== null;
     const check = { model: "x", version: 1, checkedAt: "2026-01-01T00:00:00.000Z", rewritten: false, notes: [] }, full = { basis: "full-text", promptVersion: 5, check, fullTextHash: "a" } as const;
@@ -81,5 +88,28 @@ describe("summaries tied to their source", () => {
     const old = through({ ...done, summary: { ...done.summary!, sourceHash: "" } });
     expect(old.summary?.sourceHash).toBe(sourceHash(done));
     expect(through({ ...old, isRetracted: true }).summary).toBeNull();
+  });
+});
+
+describe("what is settled when the file is read", () => {
+  const file = join(mkdtempSync(join(tmpdir(), "hx-")), "p.ndjson");
+  const read = (...list: Paper[]) => { writePapers(file, list); return new Map(readPapers(file).map((p) => [p.id, p])); };
+  const [a, b, c, d] = fixturePapers, says = (p: Paper, text: string, more: Partial<Paper> = {}): Paper => ({ ...p, abstract: [{ label: null, text }], ...more });
+  it("a Creative Commons licence makes a paper open access, and a retracted paper has no PDF here", () => {
+    const m = read({ ...b, license: "CC BY-NC-ND", isOpenAccess: false }, { ...c, license: null, isOpenAccess: false }, { ...d, isRetracted: true, pdfUrl: "https://example.org/x.pdf" });
+    expect([m.get("9002")!.isOpenAccess, m.get("9003")!.isOpenAccess, m.get("9004")!.pdfUrl]).toEqual([true, false, null]);
+  });
+  it("a paper on a trial with a retracted report points to that report, by the number both print", () => {
+    const m = read(says(a, "Registered: NCT 09999991."), says(b, "ClinicalTrials.gov NCT09999991", { isRetracted: true }), says(c, "Registered as CTRI/2018/09/015641."), says(d, "Registry of India (2018/09/015641)", { isRetracted: true }));
+    expect(m.get("9001")!.retractedTrial).toEqual({ number: "NCT09999991", report: "9002" });
+    expect(m.get("9003")!.retractedTrial).toEqual({ number: "CTRI/2018/09/015641", report: "9004" });
+    expect(m.get("9002")!.retractedTrial).toBeNull();
+    expect(readFileSync(file, "utf8")).not.toContain("retractedTrial");
+    expect(read(says(a, "NCT09999991"), says(b, "NCT09999992", { isRetracted: true })).get("9001")!.retractedTrial).toBeNull();
+  });
+  it("the trials named by hand are still in the catalogue", () => {
+    const seed = new Map(readPapers("data/papers.ndjson").map((p) => [p.id, p]));
+    for (const id of ["42720799", "29871025", "28325221"]) expect(seed.has(seed.get(id)!.retractedTrial!.report), id).toBe(true);
+    expect([...seed.values()].filter((p) => p.retractedTrial && (p.isRetracted || /^retraction/i.test(p.title)))).toEqual([]);
   });
 });

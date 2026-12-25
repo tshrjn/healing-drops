@@ -7,7 +7,7 @@ import { withheld } from "../store";
 import { searchable } from "../text";
 import type { Paper } from "../types";
 import { explain } from "./memory";
-import { PAGE_SIZE, TRENDING, type Catalog, type Facets, type ListQuery } from "./types";
+import { PAGE_SIZE, POPULAR, TRENDING, type Catalog, type Facets, type ListQuery } from "./types";
 
 // Before the first load after an update a paper has no card yet, so the whole record is read and the card made here.
 const cols = { id: papers.id, card: papers.card, data: sql<Paper | null>`case when ${papers.card} is null then ${papers.data} end` };
@@ -49,12 +49,13 @@ export function postgresCatalog(db: Db): Catalog {
     const parts = {
       topic: q.topic ? arrayContains(papers.topics, [q.topic]) : undefined,
       study: q.study ? eq(papers.studyType, q.study) : undefined,
-      about: q.about ? about : undefined,
+      about: q.about ? or(about, byNumber) : undefined,
       author: q.author ? arrayContains(papers.authorIds, [q.author]) : undefined,
       institution: q.institution ? arrayContains(papers.institutionIds, [q.institution]) : undefined,
       outcome: q.outcome ? eq(papers.reportedResult, q.outcome) : undefined,
       openAccess: q.openAccess ? eq(papers.isOpenAccess, true) : undefined,
       years: and(q.from ? gte(papers.publishedAt, `${q.from}-01-01`) : undefined, q.to ? lte(papers.publishedAt, `${q.to}-12-31`) : undefined),
+      stands: POPULAR.includes(q.sort) ? eq(papers.isRetracted, false) : undefined,
       sort: q.sort === "starred" ? gt(papers.starCount, 0) : q.sort === "trending" ? sql`${papers.id} in (select paper_id from ${recent} r)` : undefined,
       words: query ? or(sql`${papers.search} @@ ${query}`, byNumber) : undefined,
       follows: follows && (follows.length ? or(...follows) : sql`false`),
@@ -108,7 +109,7 @@ export function postgresCatalog(db: Db): Catalog {
         ids.length ? sql`cardinality(array(select unnest(${col}) intersect select unnest(${sql.param(ids)}::text[])))` : sql`0`;
       const score = sql`${overlap(papers.topics, p.topics)} * 2 + ${overlap(papers.authorIds, mine)} * 3 + case when ${papers.studyType} = ${p.studyType} then 0.5 else 0 end`;
       const rows = await db.select(cols).from(papers).where(and(
-        listed, sql`${papers.id} <> ${p.id}`,
+        listed, sql`${papers.id} <> ${p.id}`, eq(papers.isRetracted, false),
         or(p.topics.length ? arrayOverlaps(papers.topics, p.topics) : undefined, mine.length ? arrayOverlaps(papers.authorIds, mine) : undefined),
       )).orderBy(desc(papers.aboutHomeopathy), desc(score), desc(papers.publishedAt)).limit(n);
       return rows.map(read);
@@ -124,6 +125,9 @@ export function postgresCatalog(db: Db): Catalog {
       const where = and(named(institutions.search, o.q), o.ids ? inArray(institutions.id, o.ids) : undefined, o.country ? eq(institutions.country, o.country) : undefined);
       return paged(db.select().from(institutions).where(where).orderBy(...(o.sort === "name" ? [] : [desc(institutions.paperCount)]), asc(institutions.name), asc(institutions.id)).limit(o.limit).offset(o.offset ?? 0), db.select({ n: count() }).from(institutions).where(where));
     },
+    authorsAt: async (id, limit) => (await db.execute<{ id: string; name: string; n: number }>(sql`
+      select a.id, a.name, count(distinct p.id)::int as n from ${papers} p, jsonb_array_elements(p.data->'authors') x join ${authors} a on a.id = x->>'id'
+      where p.listed and p.institution_ids @> array[${id}]::text[] and x->'institutionIds' ? ${id} group by a.id, a.name order by 3 desc, a.name, a.id limit ${limit}`)).rows,
     countries: async () => (await db.select({ name: institutions.country, n: count() }).from(institutions).where(isNotNull(institutions.country)).groupBy(institutions.country)).map((c) => ({ name: c.name!, n: c.n })).sort((a, b) => a.name.localeCompare(b.name)),
     partners: async (kind, id, limit) => {
       const [col, table] = kind === "author" ? [papers.authorIds, authors] as const : [papers.institutionIds, institutions] as const;

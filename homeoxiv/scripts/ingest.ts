@@ -17,6 +17,7 @@ import { joinRecords, keepIds } from "../src/lib/ingest/carry";
 import { applyOa, hasFullText, openArticle } from "../src/lib/ingest/pmc-oa";
 import { parsePubmed } from "../src/lib/ingest/pubmed";
 import { fullTextHash, isRemoved, readPapers, writePapers } from "../src/lib/store";
+import { tidySections } from "../src/lib/text";
 import type { Paper } from "../src/lib/types";
 
 const { values: args } = parseArgs({ options: {
@@ -150,7 +151,7 @@ const papers = await pool([...keep.values()], 8, async (p): Promise<Paper> => {
   if (++done % 100 === 0) console.log(`open access: ${done} of ${keep.size}`);
   // When the full text could not be fetched, the fingerprint of the last one still says which text a summary was written from.
   const old = had.get(p.id);
-  return { ...q, fullTextHash: q.fullTextHash ?? old?.fullTextHash, summary: old?.summary ?? null };
+  return { ...q, abstract: tidySections(q.abstract), fullTextHash: q.fullTextHash ?? old?.fullTextHash, summary: old?.summary ?? null };
 });
 papers.push(...unseen);
 writePapers(args.out, papers);

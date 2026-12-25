@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { LibraryPages, LibraryTabs } from "@/components/library";
-import { PageHead } from "@/components/page-head";
+import { PageHead, Publisher } from "@/components/page-head";
 import { PaperCard } from "@/components/paper-card";
 import { db } from "@/db";
 import { catalog, PAGE_SIZE } from "@/lib/catalog";
@@ -26,7 +26,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
   const following = [...follows.topic.flatMap((t) => TOPIC_BY_ID.get(t) ?? []).map((t) => ({ href: `/topic/${t.id}`, name: t.name })), ...people.map((a) => ({ href: authorHref(a.id), name: a.name })), ...places.map((i) => ({ href: institutionHref(i.id), name: i.name }))];
   const pages = Math.ceil(total / PAGE_SIZE);
   return <>
-    <PageHead title="Library"><p>Papers you starred, newest star first. Only you can see this page.</p></PageHead>
+    <PageHead title="Library"><p>Papers you starred, newest star first. Only you can see this page.</p><Publisher className="mt-1" /></PageHead>
     <LibraryTabs now="/library" />
     <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-10">
       <section aria-label="Starred papers" >

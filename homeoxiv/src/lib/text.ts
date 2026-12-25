@@ -19,6 +19,19 @@ export function plain(s: string | null | undefined): string {
   return strip(decode(strip(s ?? ""))).replace(/\s+/g, " ").trim();
 }
 
+const SAME = [/^(introduction|background|context|rationale)$/i, /^(aims?|objectives?|purpose)$/i, /^((materials? and )?methods?|methodology)$/i, /^(results?|findings)$/i, /^(conclusions?|interpretation|discussion)$/i];
+/** Bold first letters that a source turned into section names: "The MO: dified NAR: anjo C: riteria". */
+const SPLIT = /\b(HOM|H|MO|NAR|C|E|nT): (?=eopath|omeopath|dified|anjo\b|riteria|nT: erotox|erotox)/g;
+/** Repairs section names that a source gives twice ("Introduction. Background: ...") or cuts in half ("Background" and then "and purpose. ..."). */
+export function tidySections<T extends { label: string | null; text: string }>(sections: T[]): T[] {
+  return sections.map((x) => ({ ...x, text: x.text.replace(SPLIT, "$1") })).map((s) => {
+    if (!s.label) return s;
+    const again = s.text.match(/^([A-Z][A-Za-z ]{2,24}?)\s*[:.]\s+(?=\S)/), half = s.text.match(/^(and [a-z]+)\. +(?=\p{Lu})/u);
+    if (half) return { ...s, label: `${s.label} ${half[1]}`, text: s.text.slice(half[0].length) };
+    return again && SAME.some((re) => re.test(s.label!.trim()) && re.test(again[1])) ? { ...s, text: s.text.slice(again[0].length) } : s;
+  });
+}
+
 /** Library records put a space before a colon, and some write "é" as "e´". */
 export const journalName = (s: string) => s.replace(/ :/g, ":").replace(/e´/g, "é");
 

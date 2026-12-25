@@ -52,7 +52,7 @@
   @media (width < 48rem) {
     .actions { @apply fixed inset-x-0 bottom-0 z-20 flex flex-nowrap gap-0 border-t border-rule bg-paper px-1 pt-1; padding-bottom: calc(0.25rem + env(safe-area-inset-bottom)); }
     .actions > * { flex: 1 1 auto; }
-    .actions > .copy-by-hand { @apply absolute inset-x-0 bottom-full border-t border-rule bg-paper px-4 py-3; }
+    .actions > .above-bar { @apply absolute inset-x-0 bottom-full border-t border-rule bg-paper px-4 py-3; }
     .actions > .btn { @apply min-h-12 w-full flex-col gap-0.5 rounded-lg border-transparent bg-transparent px-0 py-1 text-[0.8125rem] leading-tight whitespace-nowrap; }
     body:has(.actions) { padding-bottom: 4rem; }
   }
@@ -61,6 +61,7 @@
   .btn-on { @apply border-green bg-green-soft text-green; }
   .quiet { @apply inline-flex min-h-8 items-center gap-1.5 rounded-full px-2 text-sm font-medium text-muted transition-colors hover:bg-sunk hover:text-ink; }
   .chip { @apply inline-flex items-center gap-1.5 rounded bg-sunk px-1.5 py-0.5 font-semibold text-soft; }
+  .chip-warn { @apply bg-warn-soft text-warn; }
   .field { @apply w-full rounded-lg border border-control bg-card px-3 py-2 text-ink placeholder:text-muted; }
   .link { @apply font-medium text-royal underline decoration-1 underline-offset-3 hover:decoration-2; }
   /* Authors and institutions. With a mouse they show that they are links when pointed at, which a finger cannot do. */

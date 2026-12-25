@@ -69,7 +69,9 @@ export function showQuote(root: Element | Element[], quote: string, nth = 0): bo
   const range = findQuote(root, quote, nth);
   if (!range) return false;
   if (typeof Highlight !== "undefined") CSS.highlights.set("quote", new Highlight(range));
-  range.startContainer.parentElement?.scrollIntoView({ block: "center" });
+  const at = range.startContainer.parentElement;
+  for (let d = at?.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
+  at?.scrollIntoView({ block: "center" });
   return true;
 }
 export const partsOf = (anchor: Anchor) => [...document.querySelectorAll(`[data-anchor="${anchor}"]`)];

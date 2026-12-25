@@ -186,18 +186,29 @@ export const OUTCOMES: Record<Outcome, { label: string; short: string }> = {
   "favours-comparator": { label: "Authors report the comparison did better", short: "The comparison did better" },
   unclear: { label: "Result unclear from the source", short: "Unclear" },
 };
-/** These cannot show whether a treatment works in people, so their results are never counted as a benefit or a lack of one. A summary that no second model has checked is not counted either. */
-const NO_VERDICT = new Set<StudyType>(["case-report", "laboratory", "commentary", "review", "protocol"]);
+/**
+ * What the authors report is labelled only where a study can compare a treatment with something else: randomised trials and systematic
+ * reviews on homeopathy, with a comparison group, not retracted, and with a summary that a second model has checked. On any other
+ * paper the label would read as a verdict that the study cannot give.
+ */
 export const resultOf = (p: Paper): Outcome | null =>
-  !p.summary?.check || p.isRetracted || NO_VERDICT.has(p.studyType) || p.summary.reportedResult === "not-applicable" ? null : p.summary.reportedResult;
+  !p.summary?.check || p.isRetracted || !p.aboutHomeopathy || !(p.studyType === "rct" || p.studyType === "systematic-review") || noComparison(p) || p.summary.reportedResult === "not-applicable" ? null : p.summary.reportedResult;
 
 const ALONE = /\b(single[- ]arm|one[- ]arm|uncontrolled (study|trial|pilot|cohort|observational|clinical|open)|(no|without an?|without any|lack of an?|absence of an?) (control|comparison|comparator)( group| arm)?s?\b)/i;
 /** "No treatment" is not here: people who went untreated are a comparison group. */
 const NONE = /^\s*(none\b|uncontrolled|not controlled|single[- ]arm|(no|without|without any|without a) (separate |untreated |parallel |concurrent )?(comparison|comparator|control))/i;
+/** "No placebo or untreated comparison group described; ... both received homeopathy" */
+const ALIKE = /^\s*no (?:[\w-]+ ){0,4}(?:comparison|control) (?:group|arm)s?\b[^.]*\b(?:both|all)\b[^.]*\b(?:received|were given|had)\b/i;
+/** The groups of a randomised study are often compared with each other without a placebo. */
+const EACH_OTHER = /\bcompared\b|\bversus\b|\bvs\b|\beach other\b/i;
 /** True when people were treated and nobody was treated differently, so the change cannot be put down to the treatment. */
 export function noComparison(p: Paper): boolean {
   if (p.isRetracted) return false;
   if (p.studyType === "case-report") return true;
+  if (p.studyType === "rct") {
+    const c = p.summary?.control ?? "";
+    return /^\s*no group without homeopathy\b/i.test(c) ? !/each other|regimen|remed|potenc|dose/i.test(c) : (NONE.test(c) || ALIKE.test(c)) && !EACH_OTHER.test(c);
+  }
   if (!["clinical-trial", "observational", "other"].includes(p.studyType)) return false;
   return p.summary?.control ? NONE.test(p.summary.control) : p.studyType !== "other" && ALONE.test([p.title, ...p.abstract.map((s) => s.text)].join(" "));
 }

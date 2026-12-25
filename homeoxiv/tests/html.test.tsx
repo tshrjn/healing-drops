@@ -11,14 +11,16 @@ vi.mock("next/navigation", async (original) => ({
 const people = Array.from({ length: 13 }, (_, i) => ({ id: `fixture-${i}`, name: `Fixture Person ${i}`, orcid: null, institutionIds: [`place-${i % 2}`] }));
 const places = [0, 1].map((i) => ({ id: `place-${i}`, name: `Fixture Place ${i}`, country: "India" }));
 const gone: Paper = { ...fixturePapers[1], id: "9101", pmid: "9101", isRetracted: true, title: "Withdrawn fixture" };
+const SAID = `${"One author has invented interests. ".repeat(20)}A maker of remedies paid.`;
 /** Every optional part of the page switched on, so nothing goes unrendered. */
 const full: Paper = {
   ...fixturePapers[1], id: "9100", pmid: "9100", authors: people, institutions: places, isPreprint: true, license: "CC BY", pdfUrl: "https://example.org/x.pdf", fullTextUrl: "https://example.org/x",
-  abstract: [{ label: "Aim", text: "Invented." }, { label: "Results", text: "Invented." }], funding: "Invented.", conflicts: "Invented.", figure: { url: "https://example.org/x.png", caption: "Flow diagram of invented people.", license: "CC BY", attribution: "Invented" },
+  abstract: [{ label: "Aim", text: "Invented." }, { label: "Results", text: "Invented." }], funding: "Invented.", conflicts: SAID, figure: { url: "https://example.org/x.png", caption: "Flow diagram of invented people.", license: "CC BY", attribution: "Invented" },
 };
+const again: Paper = { ...fixturePapers[0], id: "9102", pmid: "9102", title: "Second report fixture", retractedTrial: { number: "NCT09999991", report: "9101" } };
 vi.mock("../src/lib/catalog", async (original) => {
   const { memoryCatalog } = await import("../src/lib/catalog/memory");
-  return { ...(await original<object>()), catalog: memoryCatalog([full, gone, ...fixturePapers]) };
+  return { ...(await original<object>()), catalog: memoryCatalog([full, gone, again, ...fixturePapers]) };
 });
 
 const VOID = /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/;
@@ -58,7 +60,8 @@ describe("page markup", () => {
     ["a retracted paper", async () => (await import("../src/app/paper/[id]/page")).default(params("9101")), /This paper has been retracted/],
     ["a paper with little known about it", async () => (await import("../src/app/paper/[id]/page")).default(params("9005")), /warts/],
     ["the feed", async () => (await import("../src/app/(home)/page")).default(search({ mentions: "1" })), /Fixture Person 0/],
-    ["search", async () => (await import("../src/app/search/page")).default(search({ q: "fixture" })), /Fixture Place/],
+    ["search", async () => (await import("../src/app/search/page")).default(search({ q: "fixture", mentions: "1" })), /Fixture Place/],
+    ["search that finds only passing mentions", async () => (await import("../src/app/search/page")).default(search({ q: "survey" })), /papers that only mention homeopathy do\./],
     ["an author", async () => (await import("../src/app/author/[id]/page")).default({ ...params("0000-0000-0000-0001"), ...search() }), /Ana Exemplo/],
     ["an institution", async () => (await import("../src/app/institution/[id]/page")).default({ ...params("beta-hospital"), ...search() }), /Beta Hospital/],
     ["a topic", async () => (await import("../src/app/topic/[id]/page")).default({ ...params("skin"), ...search() }), /Skin/],
@@ -105,13 +108,40 @@ describe("page markup", () => {
     expect(await paperPage("9100")).toContain("FIXTURE");
   });
 
-  it("says who publishes the site and that it is not medical advice, on every page that lists results", async () => {
-    for (const page of [(await import("../src/app/(home)/page")).default(search()), (await import("../src/app/search/page")).default(search({ q: "fixture" })), (await import("../src/app/topic/[id]/page")).default({ ...params("skin"), ...search() })])
+  it("says who publishes the site and that it is not medical advice, on every page that shows research", async () => {
+    for (const page of [(await import("../src/app/paper/[id]/page")).default(params("9100")), (await import("../src/app/paper/[id]/page")).default(params("9101")), (await import("../src/app/paper/[id]/pdf/page")).default({ ...params("9100"), ...search() }),
+      (await import("../src/app/author/[id]/page")).default({ ...params("0000-0000-0000-0001"), ...search() }), (await import("../src/app/institution/[id]/page")).default({ ...params("beta-hospital"), ...search() }),
+      (await import("../src/app/people/page")).default(search()), (await import("../src/app/institutions/page")).default(search()), (await import("../src/app/explore/page")).default(),
+      (await import("../src/app/(home)/page")).default(search()), (await import("../src/app/search/page")).default(search({ q: "fixture" })), (await import("../src/app/topic/[id]/page")).default({ ...params("skin"), ...search() })])
       expect(await html(await page)).toMatch(/Not medical advice\.<\/strong> This site is published by Dr Sheetal Jain(&#x27;|')s homeopathy clinic\./);
+  });
+
+  it("keeps a retracted paper from being read, starred or cited as a sound one", async () => {
+    const page = await paperPage("9101"), { generateMetadata } = await import("../src/app/paper/[id]/page");
+    expect(page).toMatch(/<details><summary[^>]*>Show the abstract of this retracted paper<\/summary>/);
+    expect(page).not.toMatch(/btn-main|data-star|Read PDF/);
+    expect(page).toMatch(/<dialog.*This paper has been retracted\.<\/strong> Do not cite it as evidence/s);
+    expect((await generateMetadata(params("9101"))).other).toMatchObject({ citation_title: "[Retracted] Withdrawn fixture" });
+    await expect((async () => (await import("../src/app/paper/[id]/pdf/page")).default({ ...params("9101"), ...search() }))()).rejects.toThrow();
+    const sound = await paperPage("9100");
+    expect([/btn-main/, /data-star/].every((re) => re.test(sound))).toBe(true);
+    expect(sound).not.toMatch(/Do not cite it as evidence/);
+  });
+
+  it("points from a paper to the retracted report of its trial", async () => {
+    const page = await paperPage("9102");
+    expect(page).toMatch(/Another report of this trial was retracted\.<\/strong>.*NCT09999991.*href="\/paper\/9101"/s);
+  });
+
+  it("puts the headings of a paper in order", async () => {
+    const levels = [...(await paperPage("9100")).matchAll(/<h([1-6])/g)].map((m) => Number(m[1]));
+    levels.forEach((n, i) => expect(n - (levels[i - 1] ?? 0), levels.join()).toBeLessThanOrEqual(1));
   });
 
   it("shows funding and conflicts beside the summary", async () => {
     const page = await paperPage("9100"), block = page.slice(page.indexOf('id="summary-title"'), page.indexOf('id="abstract-title"'));
     expect(block).toMatch(/Funding<\/dt>.*Conflicts of interest, as declared<\/dt>/s);
+    expect(block).toContain(`${SAID}</dd>`); // whole, and not behind a click
+    expect(block).not.toContain("<details");
   });
 });

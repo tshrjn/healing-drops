@@ -6,8 +6,8 @@ const LABEL = new RegExp(String.raw`^(?:declarations?\.?\s+)?(?:${INTERESTS})[.:
 const TITLE = new RegExp(String.raw`^\s*(?:${INTERESTS})\s*[.:]?\s*$`, "i");
 export const isInterestsTitle = (s: string) => TITLE.test(s);
 
-/** Shortens at the end of a sentence, and says that it did. */
-export function clip(s: string, max = 1200): string {
+/** A limit against a source that puts a whole article here. Real statements are far shorter. Shortens at the end of a sentence, and says that it did. */
+export function clip(s: string, max = 8000): string {
   if (s.length <= max) return s;
   const end = s.slice(0, max).search(/[.!?](?=[^.!?]*$)/);
   return `${s.slice(0, end > max / 2 ? end + 1 : max).trimEnd()} [Shortened. The rest is at the source.]`;

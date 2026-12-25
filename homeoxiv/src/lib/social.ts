@@ -2,10 +2,12 @@ import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, sql } from "
 import type { Db } from "../db";
 import { actionUsage, chatUsage, comments, commentVotes, follows, notifications, papers, reports, stars, users } from "../db/schema";
 import type { Follows } from "./catalog/types";
+import { matches } from "./follows";
 import { nameProblem, tidyName } from "./display-name";
 import { adminIds } from "./env";
 import { isQuoted, type Anchor } from "./quotes";
 import { withheld } from "./store";
+import { UNSAFE } from "./reports";
 import { slug } from "./text";
 import type { Paper } from "./types";
 
@@ -40,9 +42,6 @@ const recountComments = (tx: Tx, ids: string[]) => tx.update(papers).set({ comme
 const recountCommentVotes = (tx: Tx, ids: string[]) => tx.update(comments).set({ voteCount: sql`(select count(*) from comment_votes v where v.comment_id = ${comments}.id)` }).where(inArray(comments.id, ids));
 
 export const NO_PAPER = "That paper is not in the catalogue.";
-async function paperExists(db: Pick<Db, "select">, id: string) {
-  if (!(await db.select({ id: papers.id }).from(papers).where(and(eq(papers.id, id), eq(papers.listed, true)))).length) throw new UserError(NO_PAPER, 404);
-}
 
 /** A handle nobody has. One made from "Reader" always has an ending. */
 async function newHandle(name: string, take: (handle: string) => Promise<boolean>): Promise<string> {
@@ -87,7 +86,9 @@ export async function rename(db: Db, id: string, raw: string): Promise<string> {
 }
 
 export async function setStar(db: Db, userId: string, paperId: string, on: boolean) {
-  await paperExists(db, paperId);
+  const [paper] = await db.select({ isRetracted: papers.isRetracted }).from(papers).where(and(eq(papers.id, paperId), eq(papers.listed, true)));
+  if (!paper) throw new UserError(NO_PAPER, 404);
+  if (on && paper.isRetracted) throw new UserError("This paper has been retracted, so it cannot be starred.", 409);
   await db.transaction(async (tx) => {
     if (on) await spend(tx, userId, "star");
     await lockPapers(tx, [paperId]);
@@ -192,7 +193,7 @@ export async function thread(db: Db, paperId: string, viewerId: string | null, a
     const { c, u } = r, removed = c.deletedAt ? "deleted" : c.hiddenAt ? "hidden" : null;
     return [{
       id, depth, ...(parentId ? { replyTo: nameOf.get(parentId) ?? null } : {}), ...(removed ? { body: "", anchor: null, quote: null, page: null } : { body: c.body, anchor: c.anchor, quote: c.quote, page: c.page }),
-      quoteChecked: !!paper && !!c.quote && !!c.anchor && c.anchor !== "pdf" && isQuoted(paper.data, c.anchor, c.quote),
+      quoteChecked: !!paper && !!c.quote && !!c.anchor && c.anchor !== "pdf" && isQuoted(withheld(paper.data), c.anchor, c.quote),
       votes: c.voteCount, createdAt: c.createdAt.toISOString(), editedAt: c.editedAt?.toISOString() ?? null, removed,
       author: u && !removed ? { name: u.name, handle: u.handle, imageUrl: u.imageUrl, staff: adminIds.has(u.id) } : null, mine: !!viewerId && c.userId === viewerId, voted: mine.has(id),
     }];
@@ -304,10 +305,11 @@ export async function reportComment(db: Db, userId: string, id: string, reason: 
   await db.transaction(async (tx) => { await spend(tx, userId, "report"); await tx.insert(reports).values({ userId, commentId: id, reason: reason.trim().slice(0, 500) || "No reason given" }).onConflictDoNothing(); });
 }
 
+/** Reports of unsafe advice come first, because a reader could act on it. */
 export async function openReports(db: Db) {
   return db.select({ commentId: comments.id, paperId: comments.paperId, body: comments.body, author: users.name, n: count(), reasons: sql<string[]>`array_agg(${reports.reason})` })
     .from(reports).innerJoin(comments, eq(comments.id, reports.commentId)).leftJoin(users, eq(users.id, comments.userId))
-    .where(and(isNull(comments.deletedAt), isNull(comments.hiddenAt))).groupBy(comments.id, users.name).orderBy(desc(count())).limit(100);
+    .where(and(isNull(comments.deletedAt), isNull(comments.hiddenAt))).groupBy(comments.id, users.name).orderBy(desc(sql`bool_or(${reports.reason} like ${`${UNSAFE}%`})`), desc(count())).limit(100);
 }
 
 export async function dismissReports(db: Db, commentId: string) {
@@ -318,8 +320,11 @@ export async function unreadCount(db: Db, userId: string) {
   return (await db.select({ n: count() }).from(notifications).innerJoin(papers, eq(papers.id, notifications.paperId)).where(and(eq(notifications.userId, userId), isNull(notifications.readAt), eq(papers.listed, true))))[0].n;
 }
 
+/** `why` names what the reader follows that a new paper belongs to. It is null for a reply, or when they no longer follow any of it. */
 export async function inbox(db: Db, userId: string) {
-  return db.select({ id: notifications.id, kind: notifications.kind, createdAt: notifications.createdAt, readAt: notifications.readAt, paperId: papers.id, title: sql<string>`${papers.data}->>'title'`, commentId: comments.id, body: sql<string | null>`case when ${comments.hiddenAt} is null then ${comments.body} end`, actor: users.name })
+  const why = sql<{ kind: FollowKind; id: string; name: string | null }[] | null>`case when ${notifications.kind} = 'paper' then (select json_agg(json_build_object('kind', f.kind, 'id', f.target_id, 'name', coalesce(a.name, i.name)) order by f.kind, a.name, i.name, f.target_id)
+    from follows f left join authors a on f.kind = 'author' and a.id = f.target_id left join institutions i on f.kind = 'institution' and i.id = f.target_id where f.user_id = ${userId} and ${matches(sql`${papers}`)}) end`;
+  return db.select({ why, id: notifications.id, kind: notifications.kind, createdAt: notifications.createdAt, readAt: notifications.readAt, paperId: papers.id, title: sql<string>`${papers.data}->>'title'`, commentId: comments.id, body: sql<string | null>`case when ${comments.hiddenAt} is null then ${comments.body} end`, actor: users.name })
     .from(notifications).innerJoin(papers, eq(papers.id, notifications.paperId)).leftJoin(comments, eq(comments.id, notifications.commentId)).leftJoin(users, eq(users.id, comments.userId))
     .where(and(eq(notifications.userId, userId), eq(papers.listed, true))).orderBy(desc(notifications.createdAt)).limit(100);
 }

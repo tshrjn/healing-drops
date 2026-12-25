@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "@/components/link";
 import { FollowButton } from "@/components/client";
-import { PageHead } from "@/components/page-head";
+import { PageHead, Publisher } from "@/components/page-head";
 import { followState, PeopleToFollow, PersonRows, PlaceRows } from "@/components/people";
 import { catalog } from "@/lib/catalog";
 import { num, plural } from "@/lib/format";
@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Explore", description: "Browse homeo
 export default async function Explore() {
   const [stats, places, people, { mine, signedIn }] = await Promise.all([catalog.stats(), catalog.institutions({ limit: 15 }), catalog.authors({ limit: 15 }), followState()]);
   return <>
-    <PageHead title="Explore"><p>{plural(stats.about, "paper")} about homeopathy{stats.mentions > 0 && <> and {num(stats.mentions)} more that only {stats.mentions === 1 ? "mentions" : "mention"} it</>}, from {plural(stats.institutions, "institution")} and {plural(stats.authors, "author")}.</p></PageHead>
+    <PageHead title="Explore"><p>{plural(stats.about, "paper")} about homeopathy{stats.mentions > 0 && <> and {num(stats.mentions)} more that only {stats.mentions === 1 ? "mentions" : "mention"} it</>}, from {plural(stats.institutions, "institution")} and {plural(stats.authors, "author")}.</p><Publisher className="mt-1" /></PageHead>
     {(["Condition", "Field"] as const).map((g) => <section key={g} className="mb-8"><h2 className="mb-1 font-display text-xl font-semibold">{g === "Condition" ? "Conditions" : "Fields"}</h2>
       <ul className="grid gap-x-10 sm:grid-cols-2 lg:grid-cols-3">{TOPICS.filter((t) => t.group === g).map((t) => <li key={t.id} className="flex items-start gap-3 border-t border-rule py-3">
         <Link href={`/topic/${t.id}`} className="group block min-w-0 flex-1"><span className="font-semibold group-hover:text-green">{t.name}</span> <span className="text-sm text-muted tabular-nums">{num(stats.topics[t.id] ?? 0)}<span className="sr-only"> papers</span></span><span className="block text-sm text-soft">{t.blurb}</span></Link>

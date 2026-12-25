@@ -6,16 +6,17 @@ import type { Paper, StudyType } from "../src/lib/types";
 import { fixturePapers } from "./fixtures/papers";
 
 const [bare, summarised] = fixturePapers;
-const long: Paper = { ...summarised, studyType: "rct", summary: { ...summarised.summary!, tldr: `${"Invented words about a trial ".repeat(9)}and it found no difference.`, reportedResult: "favours-homeopathy", check: { model: "invented", version: 1, checkedAt: "2025-01-01", rewritten: false, notes: [] } } };
+const long: Paper = { ...summarised, aboutHomeopathy: true, studyType: "rct", summary: { ...summarised.summary!, tldr: `${"Invented words about a trial ".repeat(9)}and it found no difference.`, reportedResult: "favours-homeopathy", check: { model: "invented", version: 1, checkedAt: "2025-01-01", rewritten: false, notes: [] } } };
 
 describe("short text about a paper", () => {
   it("says who wrote it and never cuts a summary before its result", () => {
     expect(blurb(long)).toEqual({ label: "AI summary", text: long.summary!.tldr });
-    expect(description(long)).toBe(`AI summary: ${long.summary!.tldr}`);
+    expect(description(long)).toBe(`AI summary: ${long.summary!.tldr} Not medical advice.`);
+    expect(description({ ...long, studyType: "case-report" })).toMatch(/^No comparison group\. AI summary: .* Not medical advice\.$/);
     expect(blurb(bare)).toEqual({ label: "From the abstract", text: "Invented abstract number 9001." });
     const cut = description({ ...bare, abstract: [{ label: null, text: "word ".repeat(100) }] });
-    expect(cut).toMatch(/^From the abstract: .*word\.\.\.$/);
-    expect(cut.length).toBeLessThan(205);
+    expect(cut).toMatch(/^From the abstract: .*word\.\.\. Not medical advice\.$/);
+    expect(cut.length).toBeLessThan(225);
     expect(blurb({ ...bare, abstract: [] })).toBeNull();
   });
   it("repeats no result of a retracted paper", () => {
@@ -48,8 +49,10 @@ describe("a card", () => {
 describe("reported results", () => {
   it("count only studies that can show one", () => {
     const of = (studyType: StudyType, isRetracted = false) => resultOf({ ...long, studyType, isRetracted });
-    for (const t of ["rct", "clinical-trial", "observational", "systematic-review", "meta-analysis"] as StudyType[]) expect(of(t), t).toBe("favours-homeopathy");
-    for (const t of ["case-report", "laboratory", "commentary", "review"] as StudyType[]) expect(of(t), t).toBeNull();
+    for (const t of ["rct", "systematic-review"] as StudyType[]) expect(of(t), t).toBe("favours-homeopathy");
+    for (const t of ["clinical-trial", "observational", "other", "case-report", "laboratory", "commentary", "review", "protocol"] as StudyType[]) expect(of(t), t).toBeNull();
+    expect(resultOf({ ...long, aboutHomeopathy: false }), "a paper that only mentions homeopathy").toBeNull();
+    expect(resultOf({ ...long, summary: { ...long.summary!, control: "No comparison group" } }), "nothing to compare with").toBeNull();
     expect(of("rct", true)).toBeNull();
     expect(resultOf({ ...long, summary: { ...long.summary!, check: undefined } }), "a summary no second model has checked").toBeNull();
   });
@@ -61,6 +64,9 @@ describe("reported results", () => {
     expect(of("clinical-trial", "Placebo")).toBe(false);
     for (const c of ["No treatment", "No homeopathy, usual care only", "Non-users"]) expect(of("clinical-trial", c), c).toBe(false);
     expect(of("rct", null, "There was no control group.")).toBe(false);
+    expect(of("rct", "No placebo or untreated comparison group described; the two groups differ by diabetes status, and both received homeopathy")).toBe(true);
+    expect(of("rct", "No group without homeopathy; periodontitis without systemic conditions compared with periodontitis plus type 2 diabetes")).toBe(true);
+    for (const c of ["No non-homeopathy control; three homeopathic regimens compared, all with lifestyle changes", "No group without homeopathy; two potencies compared", "Oral midazolam; no placebo group", "No placebo; two ointments of different strengths compared", "No placebo or separate control arm. Two remedies and both combined were compared with each other.", "Placebo; plus a group without homeopathy"]) expect(of("rct", c), c).toBe(false);
     expect(of("laboratory", "None")).toBe(false);
     expect(of("case-report", null, "", { isRetracted: true })).toBe(false);
     expect(of("clinical-trial", null, "An open, single-arm study.")).toBe(true);

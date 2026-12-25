@@ -5,7 +5,7 @@ import { accountsOpen } from "@/auth/config";
 import { Closed } from "@/components/closed";
 import { LibraryPages, LibraryTabs } from "@/components/library";
 import { LibraryNotes } from "@/components/notes";
-import { PageHead } from "@/components/page-head";
+import { PageHead, Publisher } from "@/components/page-head";
 import { db } from "@/db";
 import { num, paperHref, signInPath } from "@/lib/format";
 import { notedPapers } from "@/lib/notes";
@@ -21,7 +21,7 @@ export default async function LibraryNotesPage({ searchParams }: { searchParams:
   if (!me) redirect(signInPath("/library/notes"));
   const { page } = readFeed(await searchParams, "new"), { items, total } = await notedPapers(db, me.id, page, SIZE);
   return <>
-    <PageHead title="Library"><p>Passages you highlighted and notes you wrote, by paper. Only you can see this page.</p></PageHead>
+    <PageHead title="Library"><p>Passages you highlighted and notes you wrote, by paper. Only you can see this page.</p><Publisher className="mt-1" /></PageHead>
     <LibraryTabs now="/library/notes" />
     <div className="max-w-3xl">
       {items.map((p) => <article key={p.id} className="border-b border-rule py-5 last:border-0">

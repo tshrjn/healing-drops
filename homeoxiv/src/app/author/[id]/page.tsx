@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { Feed, Filters } from "@/components/feed";
-import { Follow, PageHead } from "@/components/page-head";
+import { Follow, PageHead, Publisher } from "@/components/page-head";
 import { Initials, Partners, WithRail } from "@/components/people";
 import { catalog } from "@/lib/catalog";
 import { authorHref, institutionHref, num, param, plural } from "@/lib/format";
@@ -27,6 +27,7 @@ export default async function AuthorPage({ params, searchParams }: Props) {
       {places.length > 0 && <p>{places.map((i, n) => <span key={i.id}>{n > 0 && ", "}<Link href={institutionHref(i.id)} className="name">{i.name}</Link></span>)}</p>}
       <p className="text-sm text-muted">{plural(a.paperCount, "paper")} here{a.orcid && <>. ORCID <a className="link" href={`https://orcid.org/${a.orcid}`}>{a.orcid}</a></>}. {places.length > 0 && "Affiliations are as printed on the papers, and may be out of date."}</p>
       <p className="mt-1 text-sm text-muted">{a.orcid ? "We grouped these papers by ORCID and name." : a.paperCount > 1 ? "We grouped these papers by matching the name, plus a shared institution, co-authors or journal. The match has not been confirmed." : "This page is based on a name match alone."} The author did not make this page and has not joined this site by being listed.</p>
+      <Publisher className="mt-1" />
     </PageHead>
     {others.length > 0 && <div className="mb-4 rounded-lg bg-sunk px-4 py-3 text-sm"><h2 className="font-bold">May be the same person</h2><p>The name fits, but the papers do not link {others.length === 1 ? "this author" : "these authors"} to {a.name} firmly enough, so we keep them apart.</p><ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">{others.slice(0, 8).map((o) => <li key={o.id}><Link className="link" href={authorHref(o.id)}>{o.name}, {plural(o.paperCount, "paper")}</Link></li>)}{others.length > 8 && <li className="text-muted">and {num(others.length - 8)} more</li>}</ul></div>}
     <WithRail filters={<Filters {...list} />} feed={<Feed {...list} />}><Partners title="Writes with" items={partners} href={authorHref} /></WithRail>

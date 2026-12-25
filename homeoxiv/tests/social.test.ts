@@ -8,7 +8,7 @@ import { loadCatalogue } from "../src/lib/load";
 import { adminIds } from "../src/lib/env";
 import * as n from "../src/lib/notes";
 import * as s from "../src/lib/social";
-import { OUTCOMES } from "../src/lib/taxonomy";
+import { UNSAFE } from "../src/lib/reports";
 import { fixturePapers } from "./fixtures/papers";
 
 const base = process.env.TEST_DATABASE_URL;
@@ -79,15 +79,24 @@ describe.skipIf(!base)("community (postgres)", () => {
     expect(await starsOf("9002")).toBe(1);
     await expect(s.setStar(db, "ana", "nope", true)).rejects.toThrow(s.UserError);
   });
+  it("gives a retracted paper no new stars, keeps the ones it had, and lists it nowhere for them", async () => {
+    await expect(s.setStar(db, "ana", "9005", true)).rejects.toMatchObject({ status: 409 });
+    await db.execute(sql`insert into stars (user_id, paper_id) values ('ana', '9005')`);
+    await db.execute(sql`update papers set star_count = 1 where id = '9005'`);
+    expect((await cat.list({ sort: "starred" })).items.map((p) => p.id)).not.toContain("9005");
+    expect((await s.library(db, "ana", 1, 10)).ids).toContain("9005");
+    await s.setStar(db, "ana", "9005", false);
+    expect(await starsOf("9005")).toBe(0);
+  });
 
   it("keeps counts exact when many people act at once", async () => {
     const crowd = Array.from({ length: 12 }, (_, i) => `crowd${i}`);
     for (const u of crowd) await user(u);
     for (let round = 0; round < 3; round++) {
-      await Promise.all(crowd.map((u) => s.setStar(db, u, "9005", true)));
-      expect(await starsOf("9005")).toBe(crowd.length);
-      await Promise.all(crowd.map((u) => s.setStar(db, u, "9005", false)));
-      expect(await starsOf("9005")).toBe(0);
+      await Promise.all(crowd.map((u) => s.setStar(db, u, "9006", true)));
+      expect(await starsOf("9006")).toBe(crowd.length);
+      await Promise.all(crowd.map((u) => s.setStar(db, u, "9006", false)));
+      expect(await starsOf("9006")).toBe(0);
     }
     const ids = await Promise.all(crowd.map((u) => s.addComment(db, u, { paperId: "9005", body: u })));
     expect(await commentsOn("9005")).toBe(crowd.length);
@@ -122,10 +131,10 @@ describe.skipIf(!base)("community (postgres)", () => {
     await user("busy");
     const used = (action: string, n: number) => db.execute(sql`insert into action_usage values ('busy', ${action}, current_date, ${n}) on conflict (user_id, action, day) do update set count = ${n}`);
     await used("star", s.DAILY.star - 1);
-    const tries = await Promise.allSettled(["9002", "9003", "9004", "9005"].map((id) => s.setStar(db, "busy", id, true)));
+    const tries = await Promise.allSettled(["9002", "9003", "9004", "9006"].map((id) => s.setStar(db, "busy", id, true)));
     expect(tries.filter((t) => t.status === "fulfilled").length).toBe(1);
     expect((tries.find((t) => t.status === "rejected") as PromiseRejectedResult).reason).toMatchObject({ status: 429 });
-    for (const id of ["9002", "9003", "9004", "9005"]) await s.setStar(db, "busy", id, false); // taking a star back is always allowed
+    for (const id of ["9002", "9003", "9004", "9006"]) await s.setStar(db, "busy", id, false); // taking a star back is always allowed
     await used("follow", s.DAILY.follow);
     await expect(s.setFollow(db, "busy", "topic", "skin", true)).rejects.toMatchObject({ status: 429 });
     await s.setFollow(db, "busy", "topic", "skin", false);
@@ -193,6 +202,13 @@ describe.skipIf(!base)("community (postgres)", () => {
     await s.reportComment(db, "bo", id, "spam");
     await s.reportComment(db, "bo", id, "spam again");
     expect(await s.openReports(db)).toMatchObject([{ commentId: id, n: 1, reasons: ["spam"] }]);
+    await user("third");
+    await s.reportComment(db, "third", id, "spam");
+    const unsafe = await s.addComment(db, "ana", { paperId: "9004", body: "Stop your inhaler" });
+    await s.reportComment(db, "bo", unsafe, `${UNSAFE}: tells people to stop a medicine`);
+    expect((await s.openReports(db)).map((r) => [r.commentId, r.n])).toEqual([[unsafe, 1], [id, 2]]); // before one with more reports
+    await s.deleteComment(db, "ana", unsafe);
+    await s.eraseUser(db, "third");
     await db.execute(sql`update comments set created_at = now() - interval '1 hour' where id = ${id}`);
     await expect(s.editComment(db, "cy", id, "Late")).rejects.toThrow(/15 minutes/);
   });
@@ -208,9 +224,16 @@ describe.skipIf(!base)("community (postgres)", () => {
     const dropped = ["Look at this", null, null, null, false];
     expect(await post("9003", "abstract", "Invented   abstract\nnumber")).toEqual(["Look at this", "abstract", "Invented   abstract\nnumber", null, true]);
     expect(await post("9003", "abstract", "Homeopathy cures eczema")).toEqual(dropped);
-    expect(await post("9002", "summary", `Main result${OUTCOMES["no-difference"].label}`)).toEqual(["Look at this", "summary", `Main result${OUTCOMES["no-difference"].label}`, null, true]);
+    expect(await post("9002", "summary", "Compared withPlacebo")).toEqual(["Look at this", "summary", "Compared withPlacebo", null, true]);
     expect(await post("9002", "summary", "A clear benefit")).toEqual(dropped);
     expect(await post("9002", "figure", "The figure")).toEqual(dropped); // it has none
+    // A paper retracted later: its summary is no longer shown, so a quote from it is no longer the paper's.
+    const kept = await s.addComment(db, "quoter", { paperId: "9002", body: "x", anchor: "summary", quote: "an invented survey of 40 invented people" });
+    const checked = async () => (await s.thread(db, "9002", null, { focus: kept })).items.find((x) => x.id === kept)!.quoteChecked;
+    expect(await checked()).toBe(true);
+    await db.execute(sql`update papers set data = data || '{"isRetracted":true}' where id = '9002'`);
+    expect(await checked()).toBe(false);
+    await db.execute(sql`update papers set data = data || '{"isRetracted":false}' where id = '9002'`);
     await db.execute(sql`delete from comments where user_id = 'quoter'`);
     expect(await post("9002", "pdf", "Anything at all")).toEqual(dropped); // it has no PDF to quote from
     await db.execute(sql`update papers set data = data || '{"pdfUrl":"https://example.org/x.pdf"}' where id = '9002'`);
@@ -266,6 +289,8 @@ describe.skipIf(!base)("community (postgres)", () => {
   });
 
   it("builds a following feed and notifies about new papers", async () => {
+    await user("tess"); await user("tom");
+    await s.setFollow(db, "tess", "topic", "respiratory-allergy", true); // a topic and nothing else
     await s.setFollow(db, "cy", "institution", "beta-hospital", true);
     await s.setFollow(db, "cy", "topic", "respiratory-allergy", true);
     const f = await s.followsOf(db, "cy");
@@ -276,7 +301,13 @@ describe.skipIf(!base)("community (postgres)", () => {
     const today = new Date().toISOString().slice(0, 10);
     expect(await loadCatalogue(db, [{ ...fixturePapers[0], publishedAt: today }, ...fixturePapers.slice(1)])).toMatchObject({ added: 1, hidden: 0 });
     expect(await topicOnly()).toEqual(["9001"]);
-    expect((await s.inbox(db, "cy")).filter((n) => n.kind === "paper").map((n) => n.paperId)).toEqual(["9001"]);
+    const news = async (who: string) => (await s.inbox(db, who)).filter((n) => n.kind === "paper").map((n) => [n.paperId, n.why?.map((w) => w.name ?? w.id)]);
+    expect(await news("cy")).toEqual([["9001", ["Beta Hospital", "respiratory-allergy"]]]);
+    expect(await news("tess")).toEqual([["9001", ["respiratory-allergy"]]]);
+    expect(await news("tom")).toEqual([]);
+    await s.setFollow(db, "tess", "topic", "respiratory-allergy", false);
+    expect(await news("tess")).toEqual([["9001", undefined]]);
+    for (const u of ["tess", "tom"]) await s.eraseUser(db, u);
   });
 
   it("keeps an author's page and followers when their id changes", async () => {
@@ -312,7 +343,8 @@ describe.skipIf(!base)("community (postgres)", () => {
 
   it("moves stars, comments and links when two records turn out to be one paper", async () => {
     for (const u of ["dee", "eli"]) await user(u);
-    await s.setStar(db, "dee", "9005", true); await s.setStar(db, "dee", "9003", true); await s.setStar(db, "eli", "9005", true);
+    await s.setStar(db, "dee", "9003", true);
+    await db.execute(sql`insert into stars (user_id, paper_id) values ('dee', '9005'), ('eli', '9005')`); // given before it was retracted
     const said = await s.addComment(db, "eli", { paperId: "9005", body: "On the other record" });
     const [stars, talk, old] = [await starsOf("9003"), await commentsOn("9003"), await commentsOn("9005")];
     const joined = fixturePapers.filter((p) => p.id !== "9005").map((p) => (p.id === "9003" ? { ...p, also: ["9005", "4281466"] } : p));

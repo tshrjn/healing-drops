@@ -216,8 +216,9 @@ describe("conflict statements", () => {
       ["Ethics approval: Granted. Consent to participate: Given.", null], ["", null], [null, null],
       ["The disclosure of this trial was funding: none.", "The disclosure of this trial was funding: none."],
     ] as const) expect(onlyInterests(from), String(from)).toBe(to);
-    const long = onlyInterests(`One author is paid. ${"More words here. ".repeat(100)}`)!;
-    expect(long).toMatch(/here\. \[Shortened\. The rest is at the source\.\]$/);
+    const said = `One author is paid. ${"More words here. ".repeat(100)}And by a maker of remedies.`;
+    expect(onlyInterests(said)).toBe(said); // who paid is often at the end
+    expect(onlyInterests(said.repeat(9))).toMatch(/\[Shortened\. The rest is at the source\.\]$/);
   });
   it("are found under their own title in a block of declarations", () => {
     const back = (x: string) => readJats(`<article><back>${x}</back></article>`).conflicts;

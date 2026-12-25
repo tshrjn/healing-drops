@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowRight, SlidersHorizontal, X } from "lucide-react";
 import Link from "@/components/link";
 import { db } from "@/db";
-import { catalog, PAGE_SIZE, type ListQuery, type Sort } from "@/lib/catalog";
+import { catalog, PAGE_SIZE, type Catalog, type ListQuery, type Sort } from "@/lib/catalog";
 import { accountsOpen } from "@/auth/config";
 import { num, plural, signInPath } from "@/lib/format";
 import { terms } from "@/lib/find";
@@ -14,13 +14,13 @@ import { Menu } from "./client";
 import { PaperCard } from "./paper-card";
 import { Pager, PeopleToFollow } from "./people";
 
-type Props = { path: string; state: FeedState; fallback: Sort; scope?: Partial<ListQuery>; empty?: React.ReactNode };
+type Props = { path: string; state: FeedState; fallback: Sort; scope?: Partial<ListQuery>; empty?: React.ReactNode; /** The list, when the page has already asked for it. */ listed?: ReturnType<Catalog["list"]> };
 
 const TABS: { sort: FeedState["sort"]; label: string; note?: string }[] = [
   { sort: "new", label: "New" },
-  { sort: "trending", label: "Trending", note: "Papers readers here starred or commented on in the last 30 days. Popularity is not evidence that a study is right or a treatment works." },
-  { sort: "starred", label: "Most starred", note: "Papers most readers here have starred. Popularity is not evidence that a study is right or a treatment works." },
-  { sort: "cited", label: "Most cited", note: "By citation count in Europe PMC. Papers are cited to criticise as well as to support." },
+  { sort: "trending", label: "Trending", note: "Papers readers here starred or commented on in the last 30 days. Retracted papers are left out. Popularity is not evidence that a study is right or a treatment works." },
+  { sort: "starred", label: "Most starred", note: "Papers most readers here have starred. Retracted papers are left out. Popularity is not evidence that a study is right or a treatment works." },
+  { sort: "cited", label: "Most cited", note: "By citation count in Europe PMC. Retracted papers are left out. Papers are cited to criticise as well as to support." },
   { sort: "following", label: "Following" },
 ];
 
@@ -31,10 +31,10 @@ async function followed(state: FeedState) {
   return db && me ? followsOf(db, me.id) : { author: [], institution: [], topic: [] };
 }
 
-export async function Feed({ path, state, fallback, scope, empty }: Props) {
+export async function Feed({ path, state, fallback, scope, empty, listed }: Props) {
   const me = await getViewer(), follows = await followed(state);
   const narrow = narrows(state, scope);
-  const [{ items, total, last }, place] = await Promise.all([catalog.list(listQuery(state, scope, follows)), state.institution ? catalog.institution(state.institution) : null]);
+  const [{ items, total, last }, place] = await Promise.all([listed ?? catalog.list(listQuery(state, scope, follows)), state.institution ? catalog.institution(state.institution) : null]);
   const activity = await activityOf(db, me?.id, items.map((p) => p.id)), marked = state.q ? terms(state.q) : undefined;
   const href = (c: Partial<FeedState>) => feedHref(path, state, c, fallback);
   const pages = Math.ceil(total / PAGE_SIZE);
@@ -65,8 +65,8 @@ export async function Feed({ path, state, fallback, scope, empty }: Props) {
       {active.length > 0 && <ul className="flex flex-wrap items-center gap-2 pt-3" aria-label="Active filters">
         {active.map((a) => <li key={a.label}><Link href={a.href} scroll={false} aria-label={`Remove filter: ${a.label}`} className="inline-flex items-center gap-1.5 rounded-full bg-green-soft py-1 pr-2.5 pl-3 text-sm font-semibold text-green hover:bg-sunk">{a.label}<X size={14} aria-hidden /></Link></li>)}
       </ul>}
-      {last > 0 && last < total && <p className="pt-3 text-sm text-muted">Retracted papers and papers that only mention homeopathy are listed last.</p>}
-      {state.outcome && <p className="pt-3 text-sm text-muted">Outcome is what the authors report, read from the paper by AI. Single cases, laboratory studies, reviews without a systematic search, study protocols, commentary and retracted papers are left out, and so are papers without a summary.</p>}
+      {last > 0 && last < total && <p className="pt-3 text-sm text-muted">{narrow && !state.mentions ? "Retracted papers" : "Retracted papers and papers that only mention homeopathy"} are listed last.</p>}
+      {state.outcome && <p className="pt-3 text-sm text-muted">This is what the authors reported, read from the paper by AI. <strong className="font-semibold text-ink">It does not say whether the treatment works.</strong> Only randomised trials and systematic reviews with a comparison group and a checked summary are listed. Other kinds of study and retracted papers are left out.</p>}
       {items.map((p) => <PaperCard key={p.id} paper={p} activity={activity.get(p.id)} signedIn={!!me} terms={marked} />)}
       {!items.length && <div className="mx-auto max-w-prose py-14 text-center text-soft">{
         state.page > 1 && total > 0 ? <>There is no page {num(state.page)}. <Link className="link" href={href({ page: 1 })}>Go to the first page</Link>.</>
@@ -83,9 +83,9 @@ export async function Feed({ path, state, fallback, scope, empty }: Props) {
 }
 
 type Option = { key: string; label: string; count?: number; href: string; on: boolean };
-function Options({ title, items }: { title: string; items: Option[] }) {
+function Options({ title, note, items }: { title: string; note?: string; items: Option[] }) {
   if (!items.length) return null;
-  return <div><h2 className="rail-title">{title}</h2><ul className="-mx-2">{items.map((i) => (
+  return <div><h2 className="rail-title">{title}</h2>{note && <p className="-mt-1 mb-1.5 text-sm text-muted">{note}</p>}<ul className="-mx-2">{items.map((i) => (
     <li key={i.key}><Link href={i.href} scroll={false} aria-current={i.on ? "true" : undefined} className="flex min-h-7.5 items-center justify-between gap-3 rounded-md px-2 text-sm text-soft hover:bg-sunk hover:text-ink aria-[current]:bg-green-soft aria-[current]:font-semibold aria-[current]:text-green pointer-coarse:min-h-11"><span>{i.label}</span>{i.count !== undefined && <span className="text-muted tabular-nums">{num(i.count)}</span>}</Link></li>
   ))}</ul></div>;
 }
@@ -112,7 +112,7 @@ export async function Filters({ path, state, fallback, scope }: Omit<Props, "emp
       {!scope?.institution && places.length > 0 && <label className="mt-4 block"><span className="rail-title block">Institution</span><select name="institution" defaultValue={state.institution ?? ""} className="field px-2 py-1.5 text-sm"><option value="">Any</option>{places.map((p) => <option key={p.id} value={p.id}>{p.name} ({num(p.n)})</option>)}</select></label>}
       <button className="btn mt-3 w-full">Apply</button>
     </form>
-    <Options title="Outcome reported by the authors" items={(Object.keys(OUTCOMES) as Outcome[]).flatMap((k) => pick("outcome", k, OUTCOMES[k].short, facets.outcome[k]))} />
+    <Options title="Outcome reported by the authors" note="Randomised trials and systematic reviews only. Not whether the treatment works." items={(Object.keys(OUTCOMES) as Outcome[]).flatMap((k) => pick("outcome", k, OUTCOMES[k].short, facets.outcome[k]))} />
     {(facets.openAccess > 0 || state.oa) && <Options title="Access" items={[{ key: "oa", label: "Open access only", count: facets.openAccess, on: state.oa, href: href({ oa: !state.oa }) }]} />}
     {narrow && (facets.mentions > 0 || state.mentions) && <Options title="Relevance" items={[{ key: "mentions", label: "Include papers that only mention homeopathy", count: facets.mentions, on: state.mentions, href: href({ mentions: !state.mentions }) }]} />}
     {!scope?.topic && <><Options title="Conditions" items={topics("Condition")} /><Options title="Fields" items={topics("Field")} /></>}

@@ -12,3 +12,5 @@ export function normalizeLicense(raw: string | null | undefined): string | null 
  */
 export const canShowFigure = (l: string | null) => l === "CC0" || l === "CC BY" || l === "CC BY-SA";
 export const canShowPdf = (l: string | null) => canShowFigure(l) || l === "CC BY-ND";
+/** Every Creative Commons licence lets anyone read the paper, whatever the index says. */
+export const isOpen = (l: string | null) => !!l && /^CC/.test(l);

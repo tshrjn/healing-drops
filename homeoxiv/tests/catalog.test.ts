@@ -33,12 +33,25 @@ function contract(name: string, make: () => Promise<Catalog>) {
       expect(await ids({ sort: "new", institution: "beta-hospital" })).toEqual(["9001", "9003", "9004"]);
       expect(await ids({ sort: "starred" })).toEqual([]);
       expect(await ids({ sort: "trending" })).toEqual([]);
-      expect(await ids({ sort: "new", outcome: "no-difference" })).toEqual(["9002"]);
+      expect(await ids({ sort: "new", outcome: "no-difference" })).toEqual(["9004"]); // 9002 only mentions homeopathy
     });
     it("can leave out papers that only mention homeopathy, whatever they found", async () => {
       expect(await ids({ sort: "new", about: true })).toEqual(["9001", "9005", "9006", "9004"]); // title, keyword, subject heading
-      expect(await ids({ sort: "cited", about: true })).toEqual(["9004", "9001", "9005", "9006"]);
+      expect(await ids({ sort: "cited", about: true })).toEqual(["9004", "9001", "9006"]);
+      expect(await ids({ sort: "relevance", q: "eczema", about: true })).toEqual(["9004"]);
       expect(await c.stats()).toMatchObject({ about: 4, mentions: 2, topics: { skin: 2 } });
+    });
+    it("still finds a paper that only mentions homeopathy by its own number", async () => {
+      expect(await ids({ sort: "relevance", q: "10.9999/hx.9003", about: true })).toEqual(["9003"]);
+    });
+    it("keeps retracted papers out of the lists that count readers or citations, and out of related papers", async () => {
+      expect(await ids({ sort: "cited" })).not.toContain("9005");
+      expect((await c.facets({ sort: "cited" })).study).toEqual({ rct: 1, "case-report": 1, "systematic-review": 1, observational: 1, other: 1 });
+      expect((await c.related((await c.get("9003"))!, 9)).map((p) => p.id)).toEqual(["9004"]); // 9005 is on skin too
+    });
+    it("says who wrote from an institution, without their other papers", async () => {
+      expect(await c.authorsAt("beta-hospital", 9)).toEqual([{ id: "ana-exemplo-9004", name: "Ana Exemplo", n: 1 }, { id: "bo-sample-9001", name: "Bo Sample", n: 1 }, { id: "cy-muster-9003", name: "Cy Muster", n: 1 }]);
+      expect(await c.authorsAt("alpha-university", 1)).toEqual([{ id: "0000-0000-0000-0001", name: "Ana Exemplo", n: 2 }]);
     });
     it("pages", async () => {
       const r = await c.list({ sort: "new", page: 2, pageSize: 2 });

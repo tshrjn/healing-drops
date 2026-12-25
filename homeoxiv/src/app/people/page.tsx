@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/components/link";
-import { PageHead } from "@/components/page-head";
+import { PageHead, Publisher } from "@/components/page-head";
 import { Pager, PersonRows } from "@/components/people";
 import { catalog } from "@/lib/catalog";
 import { terms } from "@/lib/find";
@@ -16,7 +16,7 @@ export default async function People({ searchParams }: { searchParams: Promise<S
   const { items, total } = await catalog.authors({ q: state.q, topic: state.topic, sort: state.sort, limit: SIZE, offset: (state.page - 1) * SIZE });
   const pages = Math.ceil(total / SIZE), topic = state.topic && TOPIC_BY_ID.get(state.topic);
   return <>
-    <PageHead title="People"><p>Everyone who wrote a paper in this catalogue. The counts are papers here, not a ranking of quality. Nobody has joined this site by being listed.</p></PageHead>
+    <PageHead title="People"><p>Everyone who wrote a paper in this catalogue. The counts are papers here, not a ranking of quality. Nobody has joined this site by being listed.</p><Publisher className="mt-1" /></PageHead>
     <form action="/people" className="flex flex-wrap items-end gap-3 border-b border-rule pb-4">
       <label className="min-w-56 flex-1"><span className="rail-title block">Name</span><input name="q" type="search" defaultValue={state.q} maxLength={100} className="field h-10 py-1.5" /></label>
       <label className="min-w-44 max-sm:flex-1"><span className="rail-title block">Writes mostly on</span><select name="topic" defaultValue={state.topic ?? ""} className="field h-10 py-1.5"><option value="">Any topic</option>{TOPICS.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>

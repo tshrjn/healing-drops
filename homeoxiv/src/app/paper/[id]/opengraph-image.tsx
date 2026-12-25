@@ -11,6 +11,6 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   const [first, ...rest] = p.authors;
   const result = resultOf(p), n = !p.isRetracted && p.summary?.participants;
   // The same tags as on the paper's page, with the same limits.
-  const tags = [noComparison(p) && "No comparison group", result && result !== "unclear" && OUTCOMES[result].label, n && `n = ${num(n)}`].filter((t) => !!t) as string[];
-  return shareImage({ tags, title: p.title, warning: p.isRetracted ? "Retracted" : p.isPreprint ? "Preprint" : undefined, kicker: STUDY_TYPES[p.studyType].label, footer: [first && `${first.name}${rest.length ? " and others" : ""}`, p.journal, p.publishedAt.slice(0, 4)].filter(Boolean).join(", ") });
+  const tags = [result && result !== "unclear" && OUTCOMES[result].label, n && `n = ${num(n)}`].filter((t) => !!t) as string[];
+  return shareImage({ tags, caution: noComparison(p) ? "No comparison group" : undefined, title: p.title, warning: p.isRetracted ? "Retracted" : p.isPreprint ? "Preprint" : undefined, kicker: STUDY_TYPES[p.studyType].label, footer: [first && `${first.name}${rest.length ? " and others" : ""}`, p.journal, p.publishedAt.slice(0, 4)].filter(Boolean).join(", ") });
 }

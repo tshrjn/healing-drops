@@ -2,12 +2,14 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { canUseFigure } from "./figures";
 import { joinRecords } from "./ingest/carry";
+import { isOpen } from "./license";
 import REMOVED from "./removed.json";
 import { onlyInterests } from "./statements";
 import CHECKED from "./study-types.json";
 import { countsPeople } from "./summary";
 import { aboutHomeopathy, otherMeaning, recheckStudy } from "./taxonomy";
-import { journalName, sentenceCase } from "./text";
+import { journalName, sentenceCase, tidySections } from "./text";
+import { markRetractedTrials } from "./trials";
 import type { Paper, StudyType, Summary } from "./types";
 
 /** Changes when a paper is retracted or its text is corrected. */
@@ -31,8 +33,8 @@ function current(p: Paper): Paper {
   return p.summary.sourceHash === now ? p : { ...p, summary: null };
 }
 
-/** A retracted paper keeps its notice and its record. Its results are not repeated here in any form. */
-export const withheld = <T extends Paper>(p: T): T => (p.isRetracted && (p.summary || p.figure) ? { ...p, summary: null, figure: null } : p);
+/** A retracted paper keeps its notice and its record. This site has no summary, figure or PDF of it. */
+export const withheld = <T extends Paper>(p: T): T => (p.isRetracted && (p.summary || p.figure || p.pdfUrl) ? { ...p, summary: null, figure: null, pdfUrl: null } : p);
 
 /**
  * Study types settled by reading the title and abstract, for papers the rules in taxonomy.ts get wrong or leave as "Other". Each
@@ -44,10 +46,10 @@ function checkedStudy(p: Paper): StudyType | null {
   return e && flat([p.title, ...p.abstract.map((s) => s.text)].join(" ")).includes(flat(e.says)) ? (e.type as StudyType) : null;
 }
 
-/** The summary belongs to the same words in capitals, so its fingerprint moves with the title. */
-function calmTitle(p: Paper): Paper {
-  const q = { ...p, title: sentenceCase(p.title) };
-  return q.title !== p.title && q.summary ? { ...q, summary: { ...q.summary, sourceHash: sourceHash(q) } } : q;
+/** Tidies how the source printed the title and the names of the sections. The words are the same, so the summary's fingerprint moves along. */
+function tidied(p: Paper): Paper {
+  const q = { ...p, title: sentenceCase(p.title), abstract: tidySections(p.abstract) };
+  return q.summary ? { ...q, summary: { ...q.summary, sourceHash: sourceHash(q) } } : q;
 }
 
 /** The index files these under homeopathy by mistake. Their full text never mentions it. */
@@ -60,7 +62,7 @@ export const isRemoved = (id: string) => Object.hasOwn(REMOVED, id);
 export function readPapers(file: string): Paper[] {
   if (!existsSync(file)) return [];
   const list = readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Paper).filter((p) => !isRemoved(p.id));
-  return joinRecords(list).map((p) => {
+  return markRetractedTrials(joinRecords(list).map((p) => {
     p.journal = journalName(p.journal);
     p.studyType = checkedStudy(p) ?? recheckStudy(p.studyType, p.title, p.abstract.map((s) => s.text).join(" "));
     // Older files do not say. They hold no keywords or subject headings either, so a fresh ingest decides this better.
@@ -70,13 +72,14 @@ export function readPapers(file: string): Paper[] {
     // The rules for these get stricter over time, and the file may have been written before the latest ones.
     if (p.figure && !canUseFigure(p.figure.caption, p)) p.figure = null;
     p.conflicts = onlyInterests(p.conflicts);
-    return withheld(calmTitle(current(p)));
-  });
+    p.isOpenAccess ||= isOpen(p.license);
+    return withheld(tidied(current(p)));
+  }));
 }
 
 /** Written to a temporary file first, so an interrupted run never leaves half a catalogue. */
 export function writePapers(file: string, papers: Paper[]) {
   const sorted = [...papers].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || a.id.localeCompare(b.id));
-  writeFileSync(`${file}.tmp`, sorted.map((p) => JSON.stringify(p)).join("\n") + "\n");
+  writeFileSync(`${file}.tmp`, sorted.map((p) => JSON.stringify({ ...p, retractedTrial: undefined })).join("\n") + "\n");
   renameSync(`${file}.tmp`, file);
 }

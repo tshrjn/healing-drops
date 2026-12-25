@@ -10,10 +10,10 @@ describe("feed address", () => {
     expect(href).toBe("/search?q=asthma&study=rct&outcome=no-difference&from=2010&to=2020&oa=1");
     expect(feedHref("/search", s, { page: 3 }, "relevance")).toContain("page=3");
   });
-  it("leaves out passing mentions only where people browse", () => {
+  it("leaves out passing mentions where people browse and search", () => {
     const at = (s: Record<string, string>) => readFeed(s, "new");
-    expect([at({}), at({ sort: "cited" }), at({ topic: "skin" })].map((s) => narrows(s))).toEqual([true, true, true]);
-    expect([at({ sort: "trending" }), at({ sort: "starred" }), at({ sort: "following" }), at({ q: "x" })].map((s) => narrows(s))).toEqual([false, false, false, false]);
+    expect([at({}), at({ sort: "cited" }), at({ topic: "skin" }), at({ q: "x" }), readFeed({ q: "x" }, "relevance")].map((s) => narrows(s))).toEqual([true, true, true, true, true]);
+    expect([at({ sort: "trending" }), at({ sort: "starred" }), at({ sort: "following" })].map((s) => narrows(s))).toEqual([false, false, false]);
     expect(narrows(at({}), { author: "a" })).toBe(false);
     expect(feedHref("/", at({ mentions: "1", study: "rct" }), {}, "new")).toBe("/?study=rct&mentions=1");
   });

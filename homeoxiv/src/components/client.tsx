@@ -6,7 +6,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition } fr
 import { follow, star, type Result } from "@/lib/act";
 import { terms } from "@/lib/find";
 import { signInPath } from "@/lib/format";
-import type { Suggestions } from "@/lib/suggest";
+import type { Suggestion, Suggestions } from "@/lib/suggest";
 import { Marked } from "./marked";
 
 const PENDING = "after-sign-in";
@@ -43,7 +43,8 @@ function useToggle(key: string, initial: boolean, signedIn: boolean, action: (on
   return { on, toggle: () => set(!on), busy, error };
 }
 
-const Problem = ({ text }: { text: string | null }) => (text ? <span role="alert" className="text-sm text-warn">{text}</span> : null);
+/** `bar` is for the row that a phone keeps at the bottom of the screen: there the words stand above the buttons, not among them. */
+const Problem = ({ text, bar }: { text: string | null; bar?: boolean }) => (text ? <span role="alert" className={`text-sm text-warn ${bar ? "above-bar" : ""}`}>{text}</span> : null);
 
 export function StarButton({ id, count, initial, signedIn, big }: { id: string; count: number; initial: boolean; signedIn: boolean; big?: boolean }) {
   const t = useToggle(`star:${id}`, initial, signedIn, (on) => star({ id, on }));
@@ -51,7 +52,7 @@ export function StarButton({ id, count, initial, signedIn, big }: { id: string; 
   return <>
     <button type="button" onClick={t.toggle} disabled={t.busy} aria-pressed={t.on} data-star className={big ? `btn ${t.on ? "btn-on" : ""}` : `quiet ${t.on ? "text-green" : ""}`}>
       <Star size={16} aria-hidden fill={t.on ? "currentColor" : "none"} /><span className={big || n > 0 ? "" : "sr-only"}><span className={big ? "" : "sr-only"}>{t.on ? "Starred" : "Star"}</span>{n > 0 && <> <span className="tabular-nums">{n}</span><span className="sr-only"> {n === 1 ? "reader has" : "readers have"} starred this</span></>}</span>
-    </button><Problem text={t.error} />
+    </button><Problem text={t.error} bar={big} />
   </>;
 }
 
@@ -72,7 +73,7 @@ export function CopyLink({ path, big }: { path: string; big?: boolean }) {
   const done = state === "done";
   return <>
     <button type="button" className={big ? "btn" : "quiet"} aria-label={big ? undefined : "Copy link"} onClick={copy}>{done ? <Check size={15} aria-hidden /> : <Link2 size={16} aria-hidden />}<span aria-live="polite">{done ? "Copied" : big && "Copy link"}</span></button>
-    {typeof state === "object" && <span role="alert" className={`${big ? "copy-by-hand" : "pl-2"} flex w-full items-center gap-2 py-1 text-sm text-ink`}>
+    {typeof state === "object" && <span role="alert" className={`${big ? "above-bar" : "pl-2"} flex w-full items-center gap-2 py-1 text-sm text-ink`}>
       <label className="min-w-0 flex-1">Your browser blocked copying. Copy this address:<input readOnly autoFocus value={state.url} onFocus={(e) => e.currentTarget.select()} className="field mt-1 font-sans text-base" /></label>
       <button type="button" className="quiet self-end" aria-label="Close" onClick={() => setState("idle")}><X size={16} aria-hidden /></button>
     </span>}
@@ -112,16 +113,17 @@ export function Menu({ label, children }: { label: React.ReactNode; children: Re
 }
 
 /** A dialog in the middle of a wide screen, and a sheet at the bottom of a phone. It closes with its button, Escape or a click outside. */
-export function CiteMenu({ path, ...p }: { path: string; apa: string; ama: string; bibtex: string; ris: string }) {
+export function CiteMenu({ path, retracted, ...p }: { path: string; retracted?: boolean; apa: string; ama: string; bibtex: string; ris: string }) {
   const box = useRef<HTMLDialogElement>(null), title = useId();
   return <>
     <button type="button" className="btn" aria-haspopup="dialog" onClick={() => box.current?.showModal()}><Quote size={15} aria-hidden />Cite</button>
     <dialog ref={box} aria-labelledby={title} onClick={(e) => { if (e.target === box.current) box.current.close(); }} className="sheet rounded-2xl border border-rule bg-card text-left whitespace-normal text-ink backdrop:bg-black/50">
       <div className="flex max-h-[80dvh] flex-col">
-        <div className="flex items-center justify-between gap-3 border-b border-rule py-2 pr-2 pl-5"><h2 id={title} className="font-display text-xl font-semibold">Cite this paper</h2><form method="dialog"><button className="quiet px-3"><X size={17} aria-hidden />Close</button></form></div>
+        <div className="flex items-center justify-between gap-3 border-b border-rule py-2 pr-2 pl-5"><p id={title} className="font-display text-xl font-semibold">Cite this paper</p><form method="dialog"><button className="quiet px-3"><X size={17} aria-hidden />Close</button></form></div>
         <div className="space-y-5 overflow-y-auto px-5 py-4">
-          {([["APA", p.apa], ["AMA", p.ama]] as const).map(([name, text]) => <div key={name}><div className="mb-1 flex items-center justify-between gap-3"><h3 className="text-sm font-bold">{name}</h3><CopyButton label={`Copy ${name}`} text={text} /></div><p className="text-sm break-words text-soft select-all">{text}</p></div>)}
-          <div className="border-t border-rule pt-3"><h3 className="mb-2 text-sm font-bold">For a reference manager</h3><div className="flex flex-wrap gap-2">
+          {retracted && <p role="note" className="rounded-lg bg-warn-soft px-3 py-2 text-sm"><strong className="text-warn">This paper has been retracted.</strong> Do not cite it as evidence. If you write about the retraction, keep the word “Retracted” in the reference.</p>}
+          {([["APA", p.apa], ["AMA", p.ama]] as const).map(([name, text]) => <div key={name}><div className="mb-1 flex items-center justify-between gap-3"><p className="text-sm font-bold">{name}</p><CopyButton label={`Copy ${name}`} text={text} /></div><p className="text-sm break-words text-soft select-all">{text}</p></div>)}
+          <div className="border-t border-rule pt-3"><p className="mb-2 text-sm font-bold">For a reference manager</p><div className="flex flex-wrap gap-2">
             <a className="btn px-3" href={`${path}/cite?as=bib`} download><Download size={14} aria-hidden />.bib</a><a className="btn px-3" href={`${path}/cite?as=ris`} download><Download size={14} aria-hidden />.ris</a>
             <CopyButton label="Copy BibTeX" text={p.bibtex} /><CopyButton label="Copy RIS" text={p.ris} />
           </div></div>
@@ -156,7 +158,7 @@ export function ThemeToggle({ row }: { /** A line of the phone menu. */ row?: bo
 }
 
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
-type Choice = { href: string; label: string; note?: string };
+type Choice = Suggestion;
 const GROUPS = [["topics", "Topics"], ["people", "People"], ["places", "Institutions"], ["papers", "Papers"]] as const;
 
 /** Suggests as the reader types. The arrow keys move through the list, Enter opens the chosen one, and Enter with none chosen searches. */
@@ -198,7 +200,7 @@ export function SearchBox({ initial = "", autoFocus }: { initial?: string; autoF
       }} />
     <div id={`${id}-list`} role="listbox" aria-label="Suggestions" hidden={!shown} className="absolute inset-x-0 top-full z-40 mt-1.5 max-h-[70vh] overflow-y-auto rounded-2xl border border-rule bg-card py-2 text-sm shadow-lg shadow-ink/10">
       {shown && groups.map((g, i) => { const before = groups.slice(0, i).reduce((n, x) => n + x.items.length, 0); return <div key={g.title} role="group" aria-label={g.title}><p aria-hidden className="px-4 pt-2 pb-0.5 text-[0.8125rem] font-bold text-muted">{g.title}</p>
-        {g.items.map((c, n) => <div key={c.href} {...row(before + n)} onClick={() => go(c.href)}><span className="line-clamp-2 min-w-0"><Marked text={c.label} terms={mark} /></span>{c.note && <span className="shrink-0 text-muted">{c.note}</span>}</div>)}
+        {g.items.map((c, n) => <div key={c.href} {...row(before + n)} onClick={() => go(c.href)}><span className="min-w-0"><span className="line-clamp-2"><Marked text={c.label} terms={mark} /></span>{c.about && <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.8125rem] text-muted">{c.retracted && <strong className="rounded bg-warn px-1.5 text-paper">Retracted</strong>}{c.about}{c.alone && <span className="chip chip-warn py-0">No comparison group</span>}</span>}</span>{c.note && <span className="shrink-0 text-muted">{c.note}</span>}</div>)}
       </div>; })}
       {shown && <div {...row(flat.length)} onClick={() => go(all)}><span className="font-semibold text-royal">See all results for “{words}”</span></div>}
     </div>

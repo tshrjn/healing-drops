@@ -7,6 +7,7 @@ import { comment, deleteComment, editComment, hideComment, reportComment, voteCo
 import { BRAND } from "@/lib/brand";
 import { drafts } from "@/lib/drafts";
 import { initials, num, paperHref } from "@/lib/format";
+import { REASONS } from "@/lib/reports";
 import type { Thread, ThreadComment } from "@/lib/social";
 import { pending, signInHref } from "./client";
 import { openPanel, partsOf, showQuote, useQuoting, type Target } from "./quoting";
@@ -77,7 +78,7 @@ function Composer({ paperId, parentId, viewer, onDone, onPosted, autoFocus }: { 
 function Item({ c, showParent, paperId, viewer, inPdf, onPosted }: { c: ThreadComment; showParent: boolean; paperId: string; viewer: Viewer; inPdf: boolean; onPosted: (id?: string) => void }) {
   const [mode, setMode] = useState<"read" | "reply" | "edit" | "report" | "delete">("read");
   const [text, setText] = useState(c.body);
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(""), [detail, setDetail] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [voted, setVoted] = useState(c.voted);
   const [editable, setEditable] = useState(false);
@@ -120,7 +121,10 @@ function Item({ c, showParent, paperId, viewer, inPdf, onPosted }: { c: ThreadCo
         </div>}
         {message && <p role="status" className="mt-1 text-sm text-soft">{message}</p>}
         {mode === "delete" && <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">Delete this comment for good? <button type="button" className="btn border-warn text-warn" disabled={busy} onClick={() => run(() => deleteComment({ id: c.id }))}>Delete comment</button><button type="button" className="btn" onClick={() => setMode("read")}>Keep it</button></p>}
-        {mode === "report" && <form className="mt-2 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); run(() => reportComment({ id: c.id, reason }), "Reported. A moderator will look at it."); }}><input aria-label="What is wrong with this comment?" placeholder="What is wrong with it?" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} className="field max-w-sm flex-1" /><button className="btn" disabled={busy}>Send report</button></form>}
+        {mode === "report" && <form className="mt-2 flex max-w-xl flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); run(() => reportComment({ id: c.id, reason: [reason, detail.trim()].filter(Boolean).join(": ") }), "Reported. A moderator will look at it."); }}>
+          <select required aria-label="What is wrong with this comment?" value={reason} onChange={(e) => setReason(e.target.value)} className="field min-w-52 flex-1"><option value="">What is wrong with it?</option>{REASONS.map((r) => <option key={r}>{r}</option>)}</select>
+          <input aria-label="More detail, if it helps" placeholder="More detail, if it helps" maxLength={400} value={detail} onChange={(e) => setDetail(e.target.value)} className="field min-w-52 flex-1" /><button className="btn" disabled={busy}>Send report</button>
+        </form>}
         {mode === "reply" && <div className="mt-3"><Composer paperId={paperId} parentId={c.id} viewer={viewer} autoFocus onDone={() => setMode("read")} onPosted={onPosted} /></div>}
       </div>
     </li>

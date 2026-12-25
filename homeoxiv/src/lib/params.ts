@@ -43,8 +43,8 @@ export function feedHref(path: string, state: FeedState, change: Partial<FeedSta
   return p.size ? `${path}?${p}` : path;
 }
 
-/** Lists people browse by date or citations leave out papers that only mention homeopathy, unless asked. Search, reader activity and one person's or place's papers show everything. */
-export const narrows = (f: FeedState, scope?: Partial<ListQuery>) => (f.sort === "new" || f.sort === "cited") && !f.q && !scope?.author && !scope?.institution;
+/** Search and lists by date or citations leave out papers that only mention homeopathy, unless asked. Reader activity and one person's or place's papers show everything. */
+export const narrows = (f: FeedState, scope?: Partial<ListQuery>) => (f.sort === "new" || f.sort === "cited" || f.sort === "relevance") && !scope?.author && !scope?.institution;
 
 export const toQuery = (f: FeedState): ListQuery => ({
   sort: f.sort === "following" ? "new" : f.sort, page: f.page, q: f.q, topic: f.topic, study: f.study, outcome: f.outcome, institution: f.institution, openAccess: f.oa || undefined, from: f.from, to: f.to,

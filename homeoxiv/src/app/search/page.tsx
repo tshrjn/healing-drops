@@ -7,7 +7,7 @@ import { PageHead, Publisher } from "@/components/page-head";
 import { catalog } from "@/lib/catalog";
 import { respell, terms, type Term } from "@/lib/find";
 import { authorHref, institutionHref, num, plural } from "@/lib/format";
-import { readFeed, type Search } from "@/lib/params";
+import { feedHref, listQuery, narrows, readFeed, type Search } from "@/lib/params";
 import { topicsFor } from "@/lib/suggest";
 import { TOPICS } from "@/lib/taxonomy";
 
@@ -25,11 +25,15 @@ const Topics = () => <ul className="mt-3 flex flex-wrap justify-center gap-2">{T
 export default async function SearchPage({ searchParams }: Props) {
   const state = readFeed(await searchParams, "relevance");
   if (!state.q) return <div className="mx-auto max-w-2xl py-4 text-center md:py-16"><div className="mb-8 md:hidden"><SearchBox /></div><h1 className="font-display text-2xl font-semibold">Search the catalogue</h1><p className="mt-2 text-soft">Type a condition, a remedy, an author, an institution or its initials, a DOI, or a PubMed or PMC number in the search box. You can also start from a topic.</p><Publisher className="mt-2" /><Topics /></div>;
-  const [people, places, { total }] = await Promise.all([catalog.authors({ q: state.q, limit: 6 }), catalog.institutions({ q: state.q, limit: 6 }), catalog.list({ sort: "relevance", q: state.q, pageSize: 1 })]);
-  const names = people.total + places.total, topics = topicsFor(state.q);
-  // Offered only when few papers were found and the other spelling finds more.
-  const spelled = total + names < 4 ? respell(state.q, await catalog.vocabulary()) : null;
-  const better = spelled && (await Promise.all([catalog.list({ sort: "relevance", q: spelled, pageSize: 1 }), catalog.authors({ q: spelled, limit: 1 }), catalog.institutions({ q: spelled, limit: 1 })])).reduce((n, r) => n + r.total, 0) > total + names ? spelled : null;
+  const listed = catalog.list(listQuery(state));
+  const [people, places, { total }] = await Promise.all([catalog.authors({ q: state.q, limit: 6 }), catalog.institutions({ q: state.q, limit: 6 }), listed]);
+  const names = people.total + places.total, topics = topicsFor(state.q), wide = !narrows(state) || state.mentions;
+  const filtered = !!(state.topic || state.study || state.outcome || state.institution || state.from || state.to || state.oa);
+  // Papers that only mention homeopathy are left out, so say so when nothing else was found.
+  const passing = !total && !wide && !filtered ? (await catalog.list({ ...listQuery({ ...state, mentions: true }), pageSize: 1 })).total : 0;
+  // Offered only when few papers were found, not because of a filter, and the other spelling finds more.
+  const spelled = !filtered && total + passing + names < 4 ? respell(state.q, await catalog.vocabulary()) : null;
+  const better = spelled && (await Promise.all([catalog.list({ sort: "relevance", q: spelled, pageSize: 1, about: !wide }), catalog.authors({ q: spelled, limit: 1 }), catalog.institutions({ q: spelled, limit: 1 })])).reduce((n, r) => n + r.total, 0) > total + names ? spelled : null;
   const mark = terms(state.q);
   return <>
     <div className="pt-3 md:hidden"><SearchBox key={state.q} initial={state.q} /></div>
@@ -42,7 +46,7 @@ export default async function SearchPage({ searchParams }: Props) {
     </div>}
     <div className="relative lg:grid lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-10">
       <div className="lg:order-2 lg:pt-3"><Filters path="/search" state={state} fallback="relevance" /></div>
-      <Feed path="/search" state={state} fallback="relevance" empty={<><p>No papers mention {/\s/.test(state.q) && "every word of "}“{state.q}”{names > 0 && `, but ${plural(names, "name")} above ${names === 1 ? "matches" : "match"}`}.</p><p className="mt-1">Try fewer words, or the Latin name of a remedy. You can also start from a topic.</p><Topics /></>} />
+      <Feed path="/search" state={state} fallback="relevance" listed={listed} empty={passing ? <p>No paper about homeopathy has {/\s/.test(state.q) ? "every word of" : "the word"} “{state.q}”. {plural(passing, "paper")} that only {passing === 1 ? "mentions" : "mention"} homeopathy {passing === 1 ? "does" : "do"}. <Link className="link" href={feedHref("/search", state, { mentions: true }, "relevance")}>Show {passing === 1 ? "it" : "them"}</Link>.</p> : <><p>No papers mention {/\s/.test(state.q) && "every word of "}“{state.q}”{names > 0 && `, but ${plural(names, "name")} above ${names === 1 ? "matches" : "match"}`}.</p><p className="mt-1">Try fewer words, or the Latin name of a remedy. You can also start from a topic.</p><Topics /></>} />
     </div>
   </>;
 }

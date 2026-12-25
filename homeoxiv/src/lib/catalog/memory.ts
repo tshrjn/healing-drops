@@ -4,7 +4,7 @@ import { directory, idsOf, nameSearch, placeSearch, resolveAuthors } from "../pe
 import { withheld } from "../store";
 import { resultOf, TOPIC_BY_ID } from "../taxonomy";
 import type { Paper } from "../types";
-import { PAGE_SIZE, type Catalog, type Facets, type ListQuery } from "./types";
+import { PAGE_SIZE, POPULAR, type Catalog, type Facets, type ListQuery } from "./types";
 
 /** Shows why a paper was found: its abstract from the part that matched, or that part beside an AI summary that does not have the words. */
 export function explain(card: Card, abstract: Paper["abstract"], q: string): Card {
@@ -50,11 +50,12 @@ export function memoryCatalog(input: Paper[]): Catalog {
   /** The papers that pass every filter but one. */
   const pick = (q: ListQuery, but?: keyof ListQuery) => {
     if (q.sort === "starred" || q.sort === "trending" || q.follows) return []; // these need accounts, which need a database
-    const on = (k: keyof ListQuery) => k !== but && q[k];
+    const on = (k: keyof ListQuery) => k !== but && q[k], number = identifier(q.q ?? "");
     return papers.filter((p) => {
       if (on("topic") && !p.topics.includes(q.topic!)) return false;
       if (on("study") && p.studyType !== q.study) return false;
-      if (on("about") && !p.aboutHomeopathy) return false;
+      if (on("about") && !p.aboutHomeopathy && !(number && found(p, number))) return false;
+      if (p.isRetracted && POPULAR.includes(q.sort)) return false;
       if (on("author") && !p.authors.some((a) => a.id === q.author)) return false;
       if (on("institution") && !p.institutions.some((i) => i.id === q.institution)) return false;
       if (on("outcome") && resultOf(p) !== q.outcome) return false;
@@ -90,7 +91,7 @@ export function memoryCatalog(input: Paper[]): Catalog {
     get: async (id) => byId.get(id) ?? null,
     cards: async (ids) => ids.flatMap((id) => { const p = byId.get(id); return p ? [card(p)] : []; }),
     related: async (p, n) => papers
-      .map((o) => ({ o, s: o.id === p.id ? 0 : o.topics.filter((t) => p.topics.includes(t)).length * 2 + o.authors.filter((a) => p.authors.some((b) => b.id === a.id)).length * 3 + (o.studyType === p.studyType ? 0.5 : 0) }))
+      .map((o) => ({ o, s: o.id === p.id || o.isRetracted ? 0 : o.topics.filter((t) => p.topics.includes(t)).length * 2 + o.authors.filter((a) => p.authors.some((b) => b.id === a.id)).length * 3 + (o.studyType === p.studyType ? 0.5 : 0) }))
       .filter((x) => x.s >= 2).sort((a, b) => Number(b.o.aboutHomeopathy) - Number(a.o.aboutHomeopathy) || b.s - a.s || b.o.publishedAt.localeCompare(a.o.publishedAt)).slice(0, n).map((x) => card(x.o)),
     author: async (id) => dir.authors.get(id) ?? null,
     institution: async (id) => dir.institutions.get(id) ?? null,
@@ -100,6 +101,10 @@ export function memoryCatalog(input: Paper[]): Catalog {
     institutions: async (o) => page([...dir.institutions.values()]
       .filter((i) => (!o.q?.trim() || begins(placeSearch(i), o.q)) && (!o.ids || o.ids.includes(i.id)) && (!o.country || i.country === o.country))
       .sort((a, b) => (o.sort === "name" ? 0 : b.paperCount - a.paperCount) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)), o),
+    authorsAt: async (id, limit) => {
+      const n = tally(papers.flatMap((p) => p.authors.filter((a) => a.institutionIds.includes(id)).map((a) => a.id)));
+      return Object.entries(n).map(([x, k]) => ({ id: x, name: dir.authors.get(x)!.name, n: k })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)).slice(0, limit);
+    },
     countries: async () => Object.entries(tally([...dir.institutions.values()].flatMap((i) => i.country ?? []))).map(([name, n]) => ({ name, n })).sort((a, b) => a.name.localeCompare(b.name)),
     partners: async (kind, id, limit) => {
       const of = (p: Paper) => (kind === "author" ? p.authors : p.institutions).map((x) => x.id);

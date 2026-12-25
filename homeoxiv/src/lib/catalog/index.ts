@@ -31,7 +31,7 @@ function kept(c: Catalog, on: Db): Catalog {
   return {
     ...c,
     list: keep("list", c.list, live), facets: keep("facets", c.facets, live), get: keep("get", c.get), related: keep("related", c.related, undefined, (p, n) => [p.id, n]),
-    author: keep("author", c.author), institution: keep("institution", c.institution), partners: keep("partners", c.partners),
+    author: keep("author", c.author), institution: keep("institution", c.institution), partners: keep("partners", c.partners), authorsAt: keep("authorsAt", c.authorsAt),
     authors: keep("authors", c.authors, (o) => o.q || o.ids), institutions: keep("institutions", c.institutions, (o) => o.q || o.ids),
     stats: keep("stats", c.stats), vocabulary: keep("vocabulary", c.vocabulary), ids: keep("ids", c.ids),
   };

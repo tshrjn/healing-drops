@@ -6,17 +6,19 @@ import { CHAT_DAILY_LIMIT, chatEnabled } from "@/lib/env";
 import { param } from "@/lib/format";
 import { hasFullText, openArticle } from "@/lib/ingest/pmc-oa";
 import { fromThisSite, readBody } from "@/lib/origin";
+import { canUseFullText } from "@/lib/summary";
 import { takeChatTurn } from "@/lib/social";
+import type { Paper } from "@/lib/types";
 import { getViewer } from "@/lib/viewer";
 
 export const maxDuration = 60;
 const say = (status: number, error: string) => Response.json({ error }, { status });
 
 /** The article itself is cached for a day. If it cannot be read, the abstract is used and the model is told so. */
-async function fullText(pmcid: string | null): Promise<string | null> {
-  if (!pmcid) return null;
+async function fullText(p: Paper): Promise<string | null> {
+  if (!p.pmcid || !canUseFullText(p)) return null; // the same licences as for the summaries
   try {
-    const found = await openArticle(pmcid, async (url) => { const r = await fetch(url, { next: { revalidate: 86_400 }, signal: AbortSignal.timeout(8000) }); return r.ok ? r.text() : null; });
+    const found = await openArticle(p.pmcid, async (url) => { const r = await fetch(url, { next: { revalidate: 86_400 }, signal: AbortSignal.timeout(8000) }); return r.ok ? r.text() : null; });
     return found && hasFullText(found.jats) ? found.jats.body : null;
   } catch { return null; }
 }
@@ -31,9 +33,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!input.success) return say(400, "Questions can be up to 1,000 characters.");
   const p = await catalog.get(param((await params).id));
   if (!p) return say(404, "That paper is not in the catalogue.");
+  if (p.isRetracted) return say(409, "This paper has been retracted, so questions about it are not answered here.");
   if ((await takeChatTurn(db, me.id, CHAT_DAILY_LIMIT)) === null) return say(429, `You have asked ${CHAT_DAILY_LIMIT} questions today. The limit resets at midnight UTC.`);
 
-  const stream = new Anthropic().messages.stream(askRequest(p, await fullText(p.pmcid), input.data));
+  const stream = new Anthropic().messages.stream(askRequest(p, await fullText(p), input.data));
   req.signal.addEventListener("abort", () => stream.abort());
   const out = new TextEncoder();
   return new Response(new ReadableStream({

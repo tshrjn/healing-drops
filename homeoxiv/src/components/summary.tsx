@@ -8,11 +8,8 @@ const Rows = ({ rows }: { rows: [string, React.ReactNode][] }) => <dl className=
 
 const Facts = ({ paper: p }: { paper: Paper }) => <Rows rows={facts(p).map((f) => [f.label, <>{f.text ? <span className="font-semibold">{f.text}</span> : <span className="text-muted">{silent(p)}</span>}{f.note && <span className="block text-sm text-muted">{f.note}</span>}</>])} />;
 
-function Statement({ text, none }: { text: string | null; none: string }) {
-  if (!text) return <span className="text-muted">{none}</span>;
-  if (text.length < 170) return text;
-  return <details className="group"><summary className="list-none"><span className="line-clamp-2 group-open:line-clamp-none">{text}</span><span className="link text-sm group-open:hidden">Show all</span></summary></details>;
-}
+/** Never shortened: who paid is often at the end. */
+const Statement = ({ text, none }: { text: string | null; none: string }) => text ?? <span className="text-muted">{none}</span>;
 
 /** In the authors' own words, so it stands apart from what the AI wrote. */
 const Declared = ({ paper: p }: { paper: Paper }) => <Rows rows={[

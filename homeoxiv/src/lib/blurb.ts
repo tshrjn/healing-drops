@@ -1,5 +1,6 @@
 import { BRAND } from "./brand";
 import { enrolsNobody } from "./summary";
+import { noComparison } from "./taxonomy";
 import type { Paper, StudyType } from "./types";
 
 export type Blurb = { label: "AI summary" | "From the abstract" | null; text: string };
@@ -37,7 +38,7 @@ export function partialSample(p: Paper): string | null {
 export function description(p: Paper): string {
   const b = blurb(p);
   if (!b) return BRAND.description;
-  if (b.label !== "From the abstract") return b.label ? `${b.label}: ${b.text}` : `Retracted. ${b.text}`;
-  const text = b.text.length > 180 ? `${b.text.slice(0, 177).replace(/\s+\S*$/, "")}...` : b.text;
-  return `${b.label}: ${text}`;
+  if (!b.label) return `Retracted. ${b.text}`;
+  const text = b.label === "From the abstract" && b.text.length > 180 ? `${b.text.slice(0, 177).replace(/\s+\S*$/, "")}...` : b.text;
+  return `${noComparison(p) ? "No comparison group. " : ""}${b.label}: ${text} Not medical advice.`;
 }

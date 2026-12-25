@@ -2,6 +2,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db";
 import { cardOf } from "./card";
 import { acronym } from "./find";
+import { matches } from "./follows";
 import { directory, idsOf, nameSearch, placeSearch, renamedAuthors, renamedPlaces, resolveAuthors, searchable, type Stored } from "./people";
 import { resultOf, TOPIC_BY_ID } from "./taxonomy";
 import type { Paper } from "./types";
@@ -103,8 +104,7 @@ export async function loadCatalogue(db: Db, input: Paper[], { allowRemovals = fa
     // Not on the first load, and not for old papers that have only just been indexed.
     if (existing.size && added.length) await tx.execute(sql`
       insert into notifications (user_id, kind, paper_id)
-      select distinct f.user_id, 'paper', p.id from papers p join follows f
-        on (f.kind = 'author' and f.target_id = any(p.author_ids)) or (f.kind = 'institution' and f.target_id = any(p.institution_ids)) or (f.kind = 'topic' and f.target_id = any(p.topics))
+      select distinct f.user_id, 'paper', p.id from papers p join follows f on ${matches(sql`p`)}
       where p.id = any(${sql.param(added)}::text[]) and p.published_at > current_date - 90`);
     await tx.execute(sql`insert into catalogue_loads default values`); // tells the site that what it has cached is out of date
     return { added: added.length, total: list.length, hidden: leaving, joined: joined.length };
