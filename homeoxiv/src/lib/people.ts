@@ -160,11 +160,23 @@ function joinBlock(list: Rec[]): Group[] {
   return groups;
 }
 
-/** Others whose name fits, or is one letter apart at the same institution, but whom nothing else links, so a reader can judge. */
-export const maybeSame = (a: AuthorEntry, among: AuthorEntry[]): AuthorEntry[] => {
-  const key = nameKey(a);
-  return among.filter((x) => { const k = nameKey(x); return x.id !== a.id && (compatible(key, k) ? !(x.orcid && a.orcid) || (k.full && spelled(k) === spelled(key)) : !(x.orcid && a.orcid) && x.institutionIds.some((i) => a.institutionIds.includes(i)) && nearly(key, k)); });
-};
+/** As many people who wrote with both make a name one letter apart worth showing where no institution does. */
+const SHARED = 4;
+/** Those whose name is one letter apart. Two people with an ORCID each are two people. */
+export const oneApart = (a: AuthorEntry, among: AuthorEntry[]) => { const key = nameKey(a); return among.filter((x) => { const k = nameKey(x); return x.id !== a.id && !(x.orcid && a.orcid) && !compatible(key, k) && nearly(key, k); }); };
+const together = (a: AuthorEntry, x: AuthorEntry) => x.institutionIds.some((i) => a.institutionIds.includes(i));
+/**
+ * Others whose name fits, or is one letter apart with an institution or several co-authors in common, but whom nothing else links, so a
+ * reader can judge. `wroteWith` gives the ids of all who wrote with someone, and is asked only where it decides. Nobody is joined for this.
+ */
+export async function maybeSame(a: AuthorEntry, among: AuthorEntry[], wroteWith: (id: string) => Promise<string[]>): Promise<AuthorEntry[]> {
+  const key = nameKey(a), near = oneApart(a, among), unsure = near.filter((x) => !together(a, x)), out = new Set(near.filter((x) => together(a, x)));
+  if (unsure.length) {
+    const [own, ...theirs] = await Promise.all([a, ...unsure].map(async (x) => new Set(await wroteWith(x.id))));
+    unsure.forEach((x, i) => { if ([...theirs[i]].filter((id) => own.has(id)).length >= SHARED) out.add(x); });
+  }
+  return among.filter((x) => { const k = nameKey(x); return out.has(x) || (x.id !== a.id && compatible(key, k) && (!(x.orcid && a.orcid) || (k.full && spelled(k) === spelled(key)))); });
+}
 
 /** What is read back of a stored paper to see which ids have changed. */
 export type Stored = Pick<Paper, "id" | "publishedAt" | "authors" | "institutions">;

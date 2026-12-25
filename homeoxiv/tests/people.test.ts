@@ -68,10 +68,10 @@ describe("different spellings of one name", () => {
     const branch = "Regional Research Institute (H), India";
     expect(new Set(resolveAuthors([paper("1", 2020, ["R K Sample", null, branch]), paper("2", 2021, ["Raj K Sample", null, branch])]).map((p) => p.authors[0].id)).size).toBe(2);
   });
-  it("lists who else could be the same person", () => {
+  it("lists who else could be the same person", async () => {
     const all = [...directory(resolveAuthors([paper("1", 2020, ["Corina Güthlin", null, "Alpha University"]), paper("2", 2021, ["C Guethlin", null, "Beta University"]), paper("3", 2022, ["Carl Güthlin", null, "Gamma University"])])).authors.values()];
-    expect(maybeSame(all[0], all).map((a) => a.name)).toEqual(["C Guethlin"]);
-    expect(maybeSame(all[1], all).map((a) => a.name)).toEqual(["Corina Güthlin", "Carl Güthlin"]);
+    const nobody = async () => []; expect((await maybeSame(all[0], all, nobody)).map((a) => a.name)).toEqual(["C Guethlin"]);
+    expect((await maybeSame(all[1], all, nobody)).map((a) => a.name)).toEqual(["Corina Güthlin", "Carl Güthlin"]);
     expect(nameSearch("Corina Güthlin")).toBe(" corina guthlin"); // each word starts after a space
     expect(nameSearch("C Guethlin")).toBe(" c guethlin c guthlin");
   });
@@ -85,11 +85,17 @@ describe("names one letter apart", () => {
   it("are not two people whose names only look alike, and never rest on an initial", () => {
     for (const [a, b] of [["Rajesh Shah", "Rajesh Sahu"], ["Umesh Kumar", "Udesh Kumar"], ["Marina Xavier da Cunha", "Maria de Lourdes da Cunha"], ["S Shaw", "Subhranil Saha"], ["M Egger", "Marianne Heger"], ["Eva Jansen", "Eva Hansen"], ["Subhash K Sample", "Subash P Sample"], ["Rajan Sample", "Rajan Sample"]]) expect(near(a, b), `${a}, ${b}`).toBe(false);
   });
-  it("are pointed out at one institution only, are never two people with an ORCID each, and are never joined", () => {
+  it("are pointed out at one institution or with four co-authors in common, are never two people with an ORCID each, and are never joined", async () => {
     const at = "Alpha University", two = (p: string, q: string, x: string | null = null, y: string | null = null) => [...directory(resolveAuthors([paper("1", 2020, ["Subhash Kaushik", x, p]), paper("2", 2021, ["Subash Kaushik", y, q])])).authors.values()];
     const all = two(at, at); expect(all).toHaveLength(2);
-    expect([maybeSame(all[0], all), maybeSame(all[1], all)].map((l) => l.map((a) => a.name))).toEqual([["Subash Kaushik"], ["Subhash Kaushik"]]);
-    for (const others of [two(at, "Beta University"), two(at, at, O, O2)]) { expect(others).toHaveLength(2); expect(maybeSame(others[0], others)).toEqual([]); }
+    let asked = 0; const withFour = async () => { asked++; return ["w", "x", "y", "z"]; };
+    for (const [i, name] of ["Subash Kaushik", "Subhash Kaushik"].entries()) expect((await maybeSame(all[i], all, withFour)).map((a) => a.name)).toEqual([name]);
+    expect(asked).toBe(0); // the institution has settled it
+    const apart = two(at, "Beta University"), ids = apart.map((a) => a.id); expect(apart).toHaveLength(2);
+    expect((await maybeSame(apart[0], apart, withFour)).map((a) => a.id)).toEqual([ids[1]]); expect(asked).toBe(2);
+    // Three in common are too few, and so are four on each side of whom three are the same.
+    expect(await maybeSame(apart[0], apart, async (id) => ["x", "y", "z", id])).toEqual([]);
+    const known = two(at, at, O, O2); expect(known).toHaveLength(2); expect(await maybeSame(known[0], known, withFour)).toEqual([]);
   });
 });
 

@@ -112,17 +112,18 @@ describe("one institution, one page", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("calls a company a remedy company only with the words of its name or of a paper here", () => {
+  it("calls a company a remedy company only with the words of its name, of a paper here, of its own website or of a public register", () => {
     const papers = new Map(readPapers("data/papers.ndjson").map((p) => [p.id, p])), places = new Set(joinInstitutions([...papers.values()]).flatMap((p) => p.institutions.map((i) => i.id)));
     for (const { id, name } of MAKERS) {
       if (id) expect(places.has(id), id).toBe(true);
       // An address with this name leads to the page that carries the mark.
       expect(REMEDY_COMPANIES[parseAffiliation(`${name}, Lyon, France`)!.id]?.name, name).toBe(name);
     }
-    for (const { name, id, why, says, paper, inText, site } of MAKERS) {
+    for (const { name, id, why, says, paper, inText, site, register } of MAKERS) {
       expect(why).not.toMatch(/\b(biased|vested|unreliable|profit|unfortunately)\b/i);
       // Words of the company itself stand on its own pages, which the page of the company links to.
       if (site) { expect([new URL(site).protocol, paper, says], name).toEqual(["https:", undefined, undefined]); continue; }
+      if (register) { expect([new URL(register).hostname, paper, says], name).toEqual(["www.geneesmiddeleninformatiebank.nl", undefined, undefined]); continue; }
       if (!paper) { expect(id, name).toMatch(/homeopath/); continue; }
       const p = papers.get(paper)!, text = `.cache/fulltext/${paper}.txt`;
       // Words of a full text are checked where the text is at hand. It is not kept in the repository.
@@ -145,6 +146,8 @@ describe("one institution, one page", () => {
     // Their addresses had been lost. The first paper declares "no competing interests".
     expect(of("22510227")).toBe("Boiron is the address that an author gave. This is a company that makes homeopathic medicines.");
     expect(of("39529320")).toBe("SIGO Homeopatia is the address that an author gave. This is a company that makes homeopathic products for animals.");
+    // The paper itself speaks of another organisation, of which we say nothing.
+    expect(of("17335565")).toBe("VSM Geneesmiddelen is the address that an author gave. This is a company that sells homeopathic medicines."); expect(MAKERS.map((m) => m.name).join()).not.toMatch(/HomInt/);
     for (const id of ["34177397", "34336416"]) expect(of(id), id).toBe("Homeopathic Educational Services is the address that an author gave. This is a company that sells homeopathic medicines.");
     for (const [id, printed] of Object.entries(ADDRESSES)) for (const [name, place] of Object.entries(printed)) expect(papers.get(id)!.authors.find((a) => a.name === name)?.institutionIds, `${id} ${name}`).toContain(parseAffiliation(place)!.id);
     expect(["21241504", "19370613", "42843797"].map((id) => /^(?:Heel|Weleda) is /.test(of(id)!))).toEqual([true, true, true]);
@@ -178,7 +181,7 @@ describe("one institution, one page", () => {
     expect(of("33763723")).toMatch(/Boiron, Weleda, and Rocal-Lehning are named in what an author declares \(personal fees, grants\)\.$/);
     expect(remedyMakers(papers.get("34634834")!)).toBe("Alpen Pharma is named in what an author declares (personal fees). This is a company that sells homeopathic medicines.");
     // Another funder than the company, with no tie to it, stays without a mark.
-    for (const id of ["17335565", "42539590", "38430230"]) expect(remedyMakers(papers.get(id)!), id).toBeNull();
+    for (const id of ["42539590", "38430230"]) expect(remedyMakers(papers.get(id)!), id).toBeNull();
   });
   it("finds no tie where the record denies one, or speaks of somebody or something else", () => {
     const of = (conflicts: string) => remedyMakers({ funding: null, conflicts, institutions: [] });

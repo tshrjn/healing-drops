@@ -3,7 +3,7 @@
 First version: https://github.com/tshrjn/healing-drops/pull/19, merged on 25 December 2026. Fixes after that come in pull requests of their own.
 Preview: https://homeoxiv-git-claude-adoring-ptolemy-yi27rp-ironlabs-ai.vercel.app
 
-The site is built and runs on the full catalogue: 1,508 real papers from 1980 to 2026, of which 1,385 are about homeopathy and 123 only mention it. They come from 1,106 institutions and 4,295 authors. 1,243 have an AI summary, and two more wait for a new one, because theirs did not say that another report of the same trial was retracted. The first versions had a problem: 40 of the 174 written from full papers were read against the papers, and 13 had something important wrong. All were then written again and checked by a second AI model, statement by statement. Later readings led to 79 more being written again, and all 79 passed the check. Another 14 were written again with the funding and conflicts on record.
+The site is built and runs on the full catalogue: 1,508 real papers from 1980 to 2026, of which 1,385 are about homeopathy and 123 only mention it. They come from 1,107 institutions and 4,294 authors. 1,243 have an AI summary, and two more wait for a new one, because theirs did not say that another report of the same trial was retracted. The first versions had a problem: 40 of the 174 written from full papers were read against the papers, and 13 had something important wrong. All were then written again and checked by a second AI model, statement by statement. Later readings led to 79 more being written again, and all 79 passed the check. Another 14 were written again with the funding and conflicts on record.
 
 ## Done
 
@@ -20,7 +20,7 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 - Search over papers, people, institutions and topics, in the funding, the conflicts and the summary as well, with suggestions while typing, recent searches, exact words, OR, and “linde 1997” for a paper by its author and year. A question that fewer than ten papers match in full also shows the closest ones, under a heading of their own. Pages for each author, institution and topic, and lists of all people and institutions
 - Accounts by email, stars, follows, threaded comments on a chosen passage, drafts that survive sign-in, notifications, reports, daily limits and moderation
 - Reported comments stay in the queue as they were written, and a moderator can suspend an account, which then holds for its email address
-- A line by the summary, and a mark on the card, when a maker of homeopathic medicines paid for the work, gave the medicine, employs an author, or is named in what an author declares (85 papers). It is also in shared text, the page description, the share image and the feed
+- A line by the summary, and a mark on the card, when a maker of homeopathic medicines paid for the work, gave the medicine, employs an author, or is named in what an author declares (86 papers). It is also in shared text, the page description, the share image and the feed
 - Names that could pass for the doctor, the site or its staff are refused, and only accounts named in the settings carry a staff label
 - Retracted papers show no summary, figure or PDF, take no stars, and are kept out of the popular lists and related papers. A paper on a trial whose other report was retracted says so and takes no stars either
 - “Not medical advice” and the clinic's name on every page that shows research
@@ -80,7 +80,7 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 | Same name, one journal | Two papers in one journal by the same name are joined only when they name no institution and no other author. That rule now joins 29 papers of 10 people, all read by hand, where it joined 55 before, some of them wrongly |
 | Layout | 4 cards at 1440x900, a full card on the first phone screen, no sideways scroll at 320px on 18 pages. On 60 papers on a phone, the first words of the summary, or of the abstract, stand 658px from the top at the median |
 | Drawings | Worked out for all 1,427 papers without a figure. None is empty. 503 show a number of people or studies, 133 say that the work was done in animals, plants or cells, and 59 show the compared groups |
-| Name search | Without an index it takes under 1 ms for 4,295 authors and 1,106 institutions on a local Postgres, so none was added |
+| Name search | Without an index it takes under 1 ms for 4,294 authors and 1,107 institutions on a local Postgres, so none was added |
 | No settings | A clean clone builds and runs read-only |
 
 ## Not checked yet
@@ -89,7 +89,7 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 - Most of the 1,071 summaries written from abstracts, by anyone but the checker
 - Questions about a paper against the live model
 - Google sign-in, which is switched off
-- The reference lists from Europe PMC, and its page of citing papers. Neither address has been tried, because the service cannot be reached from here
+- The reference lists from Europe PMC for the papers without a full text here. Its answer for one paper has the expected form and its count of citing papers works, but the full run comes with the first weekly check, and nobody has opened its page of citing papers in a browser yet
 - The weekly check on GitHub itself. Its first run by the clock is on Monday 28 December 2026
 
 ## Missing

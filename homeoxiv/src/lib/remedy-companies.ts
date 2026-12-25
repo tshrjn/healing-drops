@@ -2,12 +2,13 @@ import { slug } from "./text";
 import type { Paper } from "./types";
 
 /**
- * Companies that make or sell homeopathic medicines, or medicines made in a like way. Listed only where the name itself, a paper here or the
- * company's own website says so. `says` is quoted from `paper` as printed. `site` is the page of the company that shows it.
+ * Companies that make or sell homeopathic medicines, or medicines made in a like way. Listed only where the name itself, a paper here, the
+ * company's own website or a public register of medicines says so. `says` is quoted from `paper` as printed. `site` is the page of the company
+ * that shows it, and `register` an entry in the register.
  */
 type Maker = {
   /** As a reader sees it. */ name: string; /** How statements on funding and conflicts write it. */ named: RegExp; /** Its page here, when authors gave it as their address. */ id?: string;
-  /** The kind of medicines, when a paper calls them something other than homeopathic. */ kind?: string; /** What it is, where "makes medicines" would say more, or something else, than the paper does. */ is?: string; why: string; says?: string; paper?: string; site?: string; /** The words are in the full text of the paper, and not in its record. */ inText?: true;
+  /** The kind of medicines, when a paper calls them something other than homeopathic. */ kind?: string; /** What it is, where "makes medicines" would say more, or something else, than the paper does. */ is?: string; why: string; says?: string; paper?: string; site?: string; register?: string; /** The words are in the full text of the paper, and not in its record. */ inText?: true;
 };
 export const MAKERS: Maker[] = [
   { name: "Heel", named: /\bHeel\b/, id: "biologische-heilmittel-heel-gmbh", why: "A paper here calls it", says: "a manufacturer of Homeopathic Preparations", paper: "42865583" },
@@ -34,6 +35,7 @@ export const MAKERS: Maker[] = [
   { name: "Spenglersan", named: /\bSpenglersan GmbH\b/, id: "spenglersan-gmbh", why: "Its own website offers the homeopathic medicines that it makes.", site: "https://spenglersan.de/entoxine/" },
   { name: "Rocal-Lehning", named: /\bRoch?al-Lehning\b|\b[Ll]aboratoires? Lehning\b/, why: "Its own website says that it makes homeopathic medicines.", site: "https://www.lehning.com/page/homeopathie-phytotherapie" },
   { name: "Alpen Pharma", named: /\bAlpen Pharma\b/, is: "a company that sells homeopathic medicines", why: "Its own website offers homeopathic medicines.", site: "https://alpenpharma.bg/en/products/single-remedy" },
+  { name: "VSM Geneesmiddelen", named: /\bVSM Geneesmiddelen\b/, is: "a company that sells homeopathic medicines", why: "The Dutch database of medicines names it as the licence holder of homeopathic medicines.", register: "https://www.geneesmiddeleninformatiebank.nl/nl/rvg80022" },
   { name: "SIGO Homeopatia", named: /\bSIGO Homeopat(?:ia|hy)\b/i, is: "a company that makes homeopathic products for animals", why: "Its own website says that it makes homeopathic products for animals.", site: "https://sigohomeopatia.com.br/quem-somos" },
 ];
 const pageOf = (m: Maker) => m.id ?? slug(m.name);

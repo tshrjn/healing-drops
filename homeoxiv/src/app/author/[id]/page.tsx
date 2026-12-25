@@ -28,7 +28,7 @@ export default async function AuthorPage({ params, searchParams }: Props) {
   const key = nameKey(a), surname = key.block.split(" ")[0]; // folded, as names are stored for search
   const [{ items }, same, alike, partners] = await Promise.all([catalog.institutions({ ids: a.institutionIds, limit: 100 }), catalog.authors({ q: surname, limit: 500 }), key.full ? catalog.authors({ q: key.given[0], limit: 500 }) : null, catalog.partners("author", a.id, 10)]);
   const places = a.institutionIds.flatMap((id) => items.find((i) => i.id === id) ?? []); // the address on most of their papers first
-  const others = maybeSame(a, [...new Map([...same.items, ...(alike?.items ?? [])].map((x) => [x.id, x])).values()]), list = { path: authorHref(a.id), state: readFeed(await searchParams, "new"), fallback: "new", scope: { author: a.id } } as const;
+  const others = await maybeSame(a, [...new Map([...same.items, ...(alike?.items ?? [])].map((x) => [x.id, x])).values()], async (id) => (await catalog.partners("author", id, 1000)).map((x) => x.id)), list = { path: authorHref(a.id), state: readFeed(await searchParams, "new"), fallback: "new", scope: { author: a.id } } as const;
   return <>
     <PageHead title={a.name} mark={<Initials id={a.id} name={a.name} className="size-14 text-xl" />} action={<Follow kind="author" id={a.id} name={a.name} />}>
       {places.length > 0 && <div className="mb-0.5 sm:hidden"><FirstOf low about="affiliations" more={places.length - 1} first={<Link href={institutionHref(places[0].id)} className="name py-5">{places[0].name}</Link>}>{at(places)}</FirstOf></div>}

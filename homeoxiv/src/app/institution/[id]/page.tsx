@@ -27,7 +27,7 @@ export default async function InstitutionPage({ params, searchParams }: Props) {
     <PageHead title={i.name} mark={<span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-lg bg-royal font-display text-xl font-semibold text-paper">{initials(i.name)}</span>} action={<Follow kind="institution" id={i.id} name={i.name} />}>
       {i.country && <p>{i.country}</p>}
       <Holdings kind="institution" id={i.id} papers={i.paperCount} list={list} what="with an author who gave this address" />
-      {company && <p className="mt-1 text-sm"><span className="chip mr-1.5">Remedy company</span>{company.why}{company.says && <> “<Link className="link" href={paperHref(company.paper!)}>{company.says}</Link>”.</>}{company.site && <> <a className="link" href={company.site} rel="noreferrer">See its website</a></>}</p>}
+      {company && <p className="mt-1 text-sm"><span className="chip mr-1.5">Remedy company</span>{company.why}{company.says && <> “<Link className="link" href={paperHref(company.paper!)}>{company.says}</Link>”.</>}{company.site && <> <a className="link" href={company.site} rel="noreferrer">See its website</a></>}{company.register && <> <a className="link" href={company.register} rel="noreferrer">See an entry</a></>}</p>}
       <Publisher brief className="mt-1" />
     </PageHead>
     <WithRail filters={<Filters {...list} />} feed={<Feed {...list} />} last={partners.length > 0 && <Partners title="Works with" items={partners} href={institutionHref} papers={(id) => shown({ partner: id })} />}>
