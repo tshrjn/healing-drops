@@ -1,6 +1,6 @@
 /**
  * Writes AI summaries into the catalogue. One model writes, a stronger one checks every statement against the paper, and a
- * summary that still fails after one rewrite is left out. What the checker said about each paper goes to data/summary-checks.json.
+ * summary that still fails after one rewrite is left out, or the earlier one is kept if the paper has one that stands. What the checker said about each paper goes to data/summary-checks.json.
  *
  *   npm run summarize -- --dry-run                 count what would be done, call nothing
  *   npm run summarize -- --limit 20                try a few first
@@ -13,7 +13,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { CHECK_MODEL, CHECK_VERSION, summarise, type Objection } from "../src/lib/factcheck";
+import { CHECK_MODEL, CHECK_VERSION, stillStands, summarise, type Objection } from "../src/lib/factcheck";
 import { fullTextHash, readPapers, sourceHash, writePapers } from "../src/lib/store";
 import { canSummarize, canUseFullText, PROMPT_VERSION, SUMMARY_MODEL } from "../src/lib/summary";
 import type { Paper } from "../src/lib/types";
@@ -24,7 +24,7 @@ const { values: args } = parseArgs({ options: {
   file: { type: "string", default: "data/papers.ndjson" }, log: { type: "string", default: "data/summary-checks.json" },
   writer: { type: "string", default: SUMMARY_MODEL }, checker: { type: "string", default: CHECK_MODEL }, command: { type: "string" }, parallel: { type: "string", default: "4" },
 } });
-type Entry = { result: "passed" | "passed after a rewrite" | "left out"; writer: string; checker: string; promptVersion: number; checkVersion: number; sourceHash: string; fullTextHash: string | null; at: string; /** Objections to the first version, then to the second. */ rounds: Objection[][] };
+type Entry = { result: "passed" | "passed after a rewrite" | "left out" | "earlier one kept"; writer: string; checker: string; promptVersion: number; checkVersion: number; sourceHash: string; fullTextHash: string | null; at: string; /** Objections to the first version, then to the second. */ rounds: Objection[][] };
 
 const papers = readPapers(args.file);
 const log: Record<string, Entry> = existsSync(args.log) ? JSON.parse(readFileSync(args.log, "utf8")) : {};
@@ -33,7 +33,7 @@ const fullText = (p: Paper) => (canUseFullText(p) && existsSync(`.cache/fulltext
 /** Done already: it has a checked summary of this source, or these models have tried and it was left out. */
 function settled(p: Paper): boolean {
   const s = p.summary, now = fullTextHash(fullText(p));
-  if (s?.check && s.promptVersion === PROMPT_VERSION && s.check.version === CHECK_VERSION && (!now || s.fullTextHash === now)) return true;
+  if (stillStands(s) && (!now || s!.fullTextHash === now)) return true;
   const e = log[p.id];
   return e?.result === "left out" && e.writer === args.writer && e.checker === args.checker && e.promptVersion === PROMPT_VERSION && e.checkVersion === CHECK_VERSION && e.sourceHash === sourceHash(p) && e.fullTextHash === now;
 }
@@ -51,9 +51,11 @@ await run(todo.map((p) => async (ask) => {
   const text = fullText(p);
   try {
     const { summary, rounds } = await summarise(p, text, ask, { writer: args.writer, checker: args.checker });
-    p.summary = summary;
+    // A redo that fails must not take away a summary that was checked and still stands.
+    const kept = !summary && stillStands(p.summary) && p.summary!.sourceHash === sourceHash(p);
+    if (!kept) p.summary = summary;
     if (text) p.fullTextHash = fullTextHash(text);
-    const result = !summary ? "left out" : summary.check!.rewritten ? "passed after a rewrite" : "passed";
+    const result = kept ? "earlier one kept" : !summary ? "left out" : summary.check!.rewritten ? "passed after a rewrite" : "passed";
     log[p.id] = { result, writer: args.writer, checker: args.checker, promptVersion: PROMPT_VERSION, checkVersion: CHECK_VERSION, sourceHash: sourceHash(p), fullTextHash: fullTextHash(text), at: new Date().toISOString(), rounds };
     count[result] = (count[result] ?? 0) + 1;
   } catch (e) { problems.push(`${p.id}: ${(e as Error).message.split("\n")[0]}`); }

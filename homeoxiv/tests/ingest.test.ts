@@ -342,6 +342,7 @@ describe("summary rules", () => {
     blinding: "Double-blind", control: "Placebo", primaryOutcome: "Pain score", question: "Q", methods: "M", findings: "F", limitations: ["Small sample."], reportedResult: "favours-homeopathy",
   };
   it("accepts a good reply", () => expect(checkSummary(good)).toMatchObject(good));
+  it("an empty answer is not talk about our copy", () => expect(checkSummary({ ...good, question: "" }).question).toBe(""));
   it("turns written-out blanks into real ones, and keeps real text", () => {
     expect(checkSummary({ ...good, primaryOutcome: "Null", blinding: "Not stated", control: "None stated." })).toMatchObject({ primaryOutcome: null, blinding: null, control: null });
     expect(checkSummary({ ...good, primaryOutcome: "Not stated; sleep scores were measured" }).primaryOutcome).toBe("Not stated; sleep scores were measured");
@@ -353,10 +354,18 @@ describe("summary rules", () => {
     ["a difference from placebo called a placebo effect", { tldr: "Meta-analysis; the authors report a placebo effect of g = 0.18." }],
     ["the word null in front of text", { primaryOutcome: "Null. The source does not name a primary outcome, which was looked for in the whole of the text." }],
   ])("refuses %s", (_, change) => expect(() => checkSummary({ ...good, ...change })).toThrow());
+  it("refuses talk about our copy of the paper in any field, and names all of it", () => {
+    expect(() => checkSummary({ ...good, sampleSize: "60 adults; group sizes not stated in the text provided", limitations: ["Small sample.", "The source text refers to a table that is not included."] })).toThrow(/"the text provided", "source text"/);
+    for (const words of ["The supplied text omits the results table.", "The source does not say who paid for the study.", "Doses are not stated in the source.", "The text given does not state funding."]) expect(() => checkSummary({ ...good, limitations: [words] })).toThrow("the text you were given");
+  });
+  it.each(["The abstract does not state how patients were allocated.", "The abstract gives 86 patients, while the full text says 84.", "The authors did not look for the source of infection.", "Most data come from the source trial, which was open label.", "Parents recalled little of the text given to them.", "Only 12 of 30 articles had their full text available."])("accepts: %s", (words) => {
+    expect(checkSummary({ ...good, limitations: [words] }).limitations).toEqual([words]);
+  });
   it("reviews, laboratory work and study plans show no number of people, and trials that fell short of their plan do", () => {
     const s = { ...fixturePapers.find((p) => p.summary)!.summary!, participants: 100 }, n = (type: Parameters<typeof countsPeople>[1], sampleSize: string) => countsPeople({ ...s, sampleSize }, type).participants;
     expect([n("systematic-review", "100 participants in 3 trials"), n("laboratory", "100 people gave blood"), n("protocol", "100 planned participants")]).toEqual([null, null, null]);
     expect([n("rct", "100 enrolled (140 planned)"), n("other", "100 participants")]).toEqual([100, 100]);
+    expect([n("other", "100 people from an earlier trial; the model simulates a hypothetical population"), n("other", "100 pharmacists, each visited by simulated patients")]).toEqual([null, 100]);
   });
   it("uses full text only under a licence that allows it", () => {
     const paper = normalizeRecord(record)!;

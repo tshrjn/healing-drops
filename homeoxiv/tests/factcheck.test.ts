@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { check, CHECK_VERSION, occurs, parseReply, readCheck, statementsOf, summarise, type Ask, type Question, type Request } from "../src/lib/factcheck";
+import { check, CHECK_VERSION, occurs, parseReply, readCheck, statementsOf, stillStands, summarise, type Ask, type Question, type Request } from "../src/lib/factcheck";
 import { mayShow, sourceHash } from "../src/lib/store";
 import { PROMPT_VERSION, SummarySchema, type Draft } from "../src/lib/summary";
 import type { Summary } from "../src/lib/types";
@@ -38,6 +38,14 @@ describe("reading a check", () => {
     expect(list.filter((s) => s.field === "Findings").map((s) => s.text)).toEqual(["Scores were 1.4 vs. 2.8 points.", "Exemplo et al. report no harm."]);
     expect(list.map((s) => s.n)).toEqual(list.map((_, i) => i + 1));
     for (const words of [draft.tldr, draft.question, draft.methods, draft.limitations[0], "60 adults", "Placebo"]) expect(list.map((s) => s.text).join(" ")).toContain(words);
+  });
+  it("puts the result label to the checker as a comparison with placebo, or with something else where there was none", () => {
+    const label = (reportedResult: Draft["reportedResult"]) => statementsOf({ ...draft, reportedResult }).find((s) => s.field === "Result label")!.text;
+    for (const r of ["favours-homeopathy", "no-difference", "mixed", "favours-comparator"] as const) expect(label(r)).toMatch(/placebo.*if there was no placebo/);
+    expect(label("unclear")).toContain("too little evidence to tell");
+    expect(label("not-applicable")).toContain("a review that gives no result for homeopathy");
+    expect(label("not-applicable")).not.toContain("pooled"); // a review can reach an answer without pooling, and a null one must not lose its label
+    expect(new Set(SummarySchema.shape.reportedResult.options.map(label)).size).toBe(6);
   });
   it("finds nothing wrong with a sound one", () => expect(readCheck(reply(draft), text, draft)).toEqual({ objections: [], faults: [] }));
   it("throws the check out when a passage is made up, an entry is missing, or nothing backs a statement up", () => {
@@ -95,6 +103,9 @@ describe("writing with a check", () => {
     expect(again.asked[1].user).toContain("seventy adults were randomised");
     await expect(check(text, draft, script(bad, bad).ask)).rejects.toThrow("not in the source");
     await expect(summarise(paper, null, script("no", "no").ask, models)).rejects.toThrow("no JSON");
+    const ours = script(JSON.stringify({ ...draft, limitations: ["The supplied text has no tables."] }), w, reply(draft));
+    expect((await summarise(paper, text, ours.ask, models)).summary?.limitations).toEqual(draft.limitations);
+    expect(ours.asked[1].user).toContain('instead of the paper: "supplied text"');
   });
 });
 
@@ -104,6 +115,10 @@ describe("which summaries are shown", () => {
     ["checked, full paper", { promptVersion: 5, basis: "full-text", check: checked }, true], ["not checked, full paper", { promptVersion: 4, basis: "full-text" }, false],
     ["not checked, abstract, from before", { promptVersion: 4 }, true], ["not checked, abstract, new", { promptVersion: 5 }, false],
   ])("%s", (_, change, shown) => expect(mayShow({ ...s, check: undefined, ...change })).toBe(shown));
+  it("a changed prompt or question leaves the checked summaries alone, back to the version that was read by hand", () => {
+    const at = (promptVersion: number, version?: number) => stillStands({ ...s, promptVersion, check: version === undefined ? undefined : { ...checked, version } });
+    expect([at(PROMPT_VERSION, CHECK_VERSION), at(6, 2), at(6, 1), at(5, 2), at(PROMPT_VERSION), stillStands(null)]).toEqual([true, true, false, false, false, false]);
+  });
 });
 
 it("the answer key holds 40 readable summaries and says what is wrong with each", () => {
