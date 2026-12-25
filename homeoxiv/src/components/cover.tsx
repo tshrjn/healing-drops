@@ -1,9 +1,9 @@
 import type { StudyType } from "@/lib/types";
 
-/** Colours come from the Healing Drops palette: background and drawing for a light page, then for a dark one. Green is only for randomised trials that were double-blind and against placebo, and pink only for a retracted paper. */
+/** Colours come from the Healing Drops palette: background and drawing for a light page, then for a dark one. None is green, which would look like approval, and pink is only for a retracted paper. */
 const TINT: Record<StudyType | "retracted", [string, string, string, string]> = {
-  "systematic-review": ["#dfe8f6", "#193e8a", "#1b2b52", "#9db8f5"], rct: ["#dcefe0", "#13773a", "#17382f", "#74cf93"], "clinical-trial": ["#d9ecf3", "#0f6785", "#143647", "#74c4e0"],
-  observational: ["#fbecd0", "#a56a12", "#3b2f1c", "#e6b45c"], "case-report": ["#e6eae9", "#4f6468", "#22303a", "#a3b8bf"], retracted: ["#fde3dc", "#c04733", "#432722", "#f59c88"], laboratory: ["#e9e4f3", "#5d4a94", "#2c2749", "#b9a8ee"],
+  "systematic-review": ["#dfe8f6", "#193e8a", "#1b2b52", "#9db8f5"], rct: ["#e9e1f7", "#6a35b0", "#2f2450", "#c3a5f7"], "clinical-trial": ["#d9ecf3", "#0f6785", "#143647", "#74c4e0"],
+  observational: ["#fbecd0", "#a56a12", "#3b2f1c", "#e6b45c"], "case-report": ["#e6eae9", "#4f6468", "#22303a", "#a3b8bf"], retracted: ["#fde3dc", "#c04733", "#432722", "#f59c88"], laboratory: ["#eeedd4", "#666a1e", "#33341d", "#cdd07c"],
   review: ["#efe9dc", "#6b5a3c", "#312d28", "#cdb98f"], protocol: ["#f1e3d6", "#855028", "#382a1f", "#ddb08a"], commentary: ["#f3e3ea", "#8a4163", "#3a2431", "#e29dbd"], other: ["#e6eae9", "#4f6468", "#22303a", "#a3b8bf"],
 };
 export const studyColours = (type: StudyType | "retracted", plain?: boolean) => { const [bg, fg, dbg, dfg] = TINT[plain && type !== "retracted" ? "other" : type]; return { "--bg": bg, "--fg": fg, "--dbg": dbg, "--dfg": dfg } as React.CSSProperties; };

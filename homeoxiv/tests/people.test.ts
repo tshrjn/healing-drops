@@ -114,3 +114,9 @@ describe("the people joined by hand", () => {
     expect(page("x1")).not.toBe(page(first.papers[0]));
   });
 });
+
+it("puts an author's institutions in the order of their own papers there, not of the size of the place", () => {
+  const big = Array.from({ length: 4 }, (_, i) => paper(`b${i}`, 2010 + i, [`Other Person${i}`, null, "Beta University"]));
+  const { authors } = directory([...big, paper("1", 2020, ["Sam Lee", O, "Alpha University"]), paper("2", 2021, ["Sam Lee", O, "Alpha University"]), paper("3", 2024, ["Sam Lee", O, "Beta University"])]);
+  expect(authors.get(O)!.institutionIds).toEqual(["alpha-university", "beta-university"]);
+});

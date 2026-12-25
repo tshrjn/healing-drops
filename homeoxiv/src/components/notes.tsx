@@ -152,7 +152,7 @@ export function ReadingTools({ paperId, notes: listed, signedIn }: { paperId: st
       : n && (view.edit ? <div className="w-[min(20rem,calc(100vw-2rem))] p-1.5"><Editor note={n.note} label="Your note on this passage" changed={(on) => { dirty.current = on; }} save={async (note) => { const r = await editNote({ id: n.id, note }); if (r.ok) { noteSaved({ ...n, note: note.trim() }); router.refresh(); } return r; }} close={close} /></div>
         : <>
           {view.fresh && <p role="status" className="px-2 pt-1 pb-0.5 text-sm">Highlighted. Only you can see it.</p>}
-          {n.note && <p tabIndex={0} className="max-h-60 overflow-y-auto px-2 pt-1 pb-1.5 text-[0.9375rem] break-words whitespace-pre-wrap">{n.note}</p>}
+          {n.note && <p tabIndex={0} className="max-h-60 overflow-y-auto px-2 pt-1 pb-1.5 text-base break-words whitespace-pre-wrap">{n.note}</p>}
           <div className="flex flex-wrap items-center"><button type="button" className="quiet" autoFocus={view.fresh} onClick={() => setView({ ...view, edit: true })}><Pencil size={14} aria-hidden />{n.note ? "Edit note" : "Add a note"}</button><Remove n={n} done={() => { close(); router.refresh(); }} />{!view.fresh && n.quote && n.anchor && <button type="button" className="quiet" onClick={() => comment({ anchor: n.anchor!, quote: n.quote!, page: n.page })}><MessageSquareQuote size={14} aria-hidden />Comment</button>}</div>
         </>)}
   </div>;
@@ -166,7 +166,7 @@ function Item({ n, to, inPdf, linked }: { n: Note; to?: string; inPdf?: boolean;
   const [edit, setEdit] = useState(false), router = useRouter();
   const jump = () => {
     if (n.anchor === "pdf") return inPdf ? dispatchEvent(new CustomEvent("pdf:goto", { detail: { page: n.page, quote: n.quote, nth: n.nth } })) : router.push(`${paperHref(n.paperId)}/pdf?note=${n.id}`);
-    if (n.anchor === "summary") openPanel("summary");
+    if (n.anchor) openPanel(n.anchor);
     const parts = partsOf(n.anchor!);
     if (!parts.length) return router.push(`${paperHref(n.paperId)}#note-${n.id}`);
     if (!showQuote(parts, n.quote!, n.nth)) parts[0].scrollIntoView({ block: "center" });

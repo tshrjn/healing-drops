@@ -56,6 +56,13 @@ describe("Star and Follow", async () => {
     mount(<FollowButton key="f" kind="author" id="a" name="Ana" initial={false} signedIn />); await press(/Follow Ana/);
     await sees(() => [pressed(), box.textContent], ["true", "Following"]);
   });
+  it("keep a line in the list after Unfollow, so that a wrong press can be taken back", async () => {
+    const { FollowedList } = await import("../src/components/client"), ana = { kind: "author" as const, id: "a", name: "Ana", href: "/author/a" }, skin = { kind: "topic" as const, id: "skin", name: "Skin", href: "/topic/skin" };
+    mount(<FollowedList items={[ana, skin]} />); await press(/Ana/); await answer(1, { ok: true });
+    mount(<FollowedList items={[skin]} />); // what the server sends once it is saved
+    await sees(() => [...box.querySelectorAll("li a")].map((a) => a.textContent), ["Ana", "Skin"]);
+    await press(/Ana/); await sees(() => asked.map((a) => a.input), [{ kind: "author", id: "a", on: false }, { kind: "author", id: "a", on: true }]);
+  });
   it("show a star that was asked for before signing in as soon as the reader is back", async () => {
     pending.put("star:1"); mount(star);
     await sees(() => [pressed(), asked.map((a) => a.input)], ["true", [{ id: "1", on: true }]]);

@@ -148,7 +148,21 @@ function contract(name: string, make: () => Promise<Catalog>) {
       expect(await c.years("author", "x")).toEqual({});
     });
     it("counts the retracted papers of a person and of a place", async () => {
-      expect([await c.retracted("author", "0000-0000-0000-0001"), await c.retracted("institution", "beta-hospital"), await c.retracted("author", "x")]).toEqual([0, 0, 0]);
+      expect((await Promise.all([c.counts("author", "0000-0000-0000-0001"), c.counts("institution", "beta-hospital"), c.counts("author", "x")])).map((x) => x.retracted)).toEqual([0, 0, 0]);
+    });
+    it("counts the citations and the kinds of study of a person and of a place, as their lists have them", async () => {
+      const all = await c.counts("author", "0000-0000-0000-0001"), place = await c.counts("institution", "beta-hospital");
+      expect([all.citations, place.citations]).toEqual([5, 205]); // not the 50 of a paper that only mentions homeopathy
+      for (const [got, scope] of [[all, { author: "0000-0000-0000-0001" }], [place, { institution: "beta-hospital" }]] as const) {
+        expect(Object.keys(got.study).length).toBeGreaterThan(1);
+        for (const [k, n] of Object.entries(got.study)) expect((await c.list({ sort: "new", page: 1, pageSize: 20, ...scope, study: [k as "rct"] })).total, k).toBe(n);
+      }
+      expect(await c.counts("author", "x")).toEqual({ retracted: 0, citations: 0, study: {} });
+    });
+    it("lists the people of one institution", async () => {
+      expect((await c.authors({ institution: "beta-hospital", limit: 9 })).items.map((a) => a.name).sort()).toEqual(["Ana Exemplo", "Bo Sample", "Cy Muster"]);
+      expect((await c.authors({ institution: "beta-hospital", q: "cy", limit: 9 })).total).toBe(1);
+      expect((await c.authors({ institution: "nowhere", limit: 9 })).total).toBe(0);
     });
     it("shows the closest papers only when asked, by how much the words they have say", async () => {
       const q = "does homeopathy work for asthma in dentists";
@@ -234,7 +248,7 @@ const planned = [...fixturePapers.map((p) => (p.id === "9002" ? { ...p, isRetrac
 async function plansLast(c: Catalog) {
   expect((await c.list({ sort: "relevance", q: "stability dilution" })).items.map((p) => p.id)).toEqual(["9006", "9007", "9008"]);
   expect((await c.list({ sort: "relevance", q: "stability of dilution in unicorns", any: true })).items.map((p) => p.id).filter((id) => id !== "9005")).toEqual(["9006", "9007", "9008"]);
-  expect([await c.retracted("author", "0000-0000-0000-0001"), await c.retracted("institution", "alpha-university"), await c.retracted("institution", "beta-hospital")]).toEqual([1, 1, 0]);
+  expect((await Promise.all([c.counts("author", "0000-0000-0000-0001"), c.counts("institution", "alpha-university"), c.counts("institution", "beta-hospital")])).map((x) => x.retracted)).toEqual([1, 1, 0]);
 }
 it("ranks a plan of a study after studies that fit as well, and counts retractions, from the seed file", () => plansLast(memoryCatalog(planned)));
 

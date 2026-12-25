@@ -131,7 +131,10 @@ export function memoryCatalog(input: Paper[]): Catalog {
     },
     countries: async () => Object.entries(tally([...dir.institutions.values()].flatMap((i) => i.country ?? []))).map(([name, n]) => ({ name, n })).sort((a, b) => a.name.localeCompare(b.name)),
     years: async (kind, id) => tally(papers.filter((p) => (kind === "author" ? p.authors : p.institutions).some((x) => x.id === id)).map((p) => p.publishedAt.slice(0, 4))),
-    retracted: async (kind, id) => papers.filter((p) => p.isRetracted && (kind === "author" ? p.authors : p.institutions).some((x) => x.id === id)).length,
+    counts: async (kind, id) => {
+      const mine = papers.filter((p) => (kind === "author" ? p.authors : p.institutions).some((x) => x.id === id));
+      return { retracted: mine.filter((p) => p.isRetracted).length, citations: mine.reduce((n, p) => n + (p.aboutHomeopathy && !underRetraction(p) ? p.citedBy : 0), 0), study: tally(mine.map((p) => p.studyType)) };
+    },
     partners: async (kind, id, limit) => {
       const of = (p: Paper) => (kind === "author" ? p.authors : p.institutions).map((x) => x.id);
       const shared = tally(papers.filter((p) => of(p).includes(id)).flatMap((p) => of(p).filter((x) => x !== id)));

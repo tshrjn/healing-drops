@@ -135,7 +135,7 @@ function Options({ title, note, items, several, chips }: { title: string; note?:
 }
 
 /** Each count is what the list beside it would hold with that choice, and the other filters as they are. */
-export async function Filters({ path, state, fallback, scope, listed }: Omit<Props, "empty">) {
+export async function Filters({ path, state, fallback, scope, listed, note }: Omit<Props, "empty"> & { note?: string }) {
   const query = listQuery(state, scope, await followed(state));
   const [facets, { total }, discussed, place] = await Promise.all([catalog.facets(query), listed ?? found(state, scope), accountsOpen ? catalog.discussed(query) : 0, state.institution && !scope?.institution ? catalog.institution(state.institution) : null]);
   const href = (c: Partial<FeedState>) => feedHref(path, state, c, fallback), narrow = narrows(state, scope);
@@ -147,9 +147,12 @@ export async function Filters({ path, state, fallback, scope, listed }: Omit<Pro
   const topics = (group: string) => TOPICS.filter((t) => t.group === group).sort((a, b) => (facets.topic[b.id] ?? 0) - (facets.topic[a.id] ?? 0)).flatMap((t) => pick("topic", t.id, t.name, facets.topic[t.id]));
   const now = new Date().getUTCFullYear();
   const set = filtersOn(state) + (narrow && state.mentions ? 1 : 0);
-  // Nothing to choose from. On a phone the row stays, because the sort button stands in it.
-  if (!set && !Object.keys(facets.study).length) return <div className="h-11 lg:hidden" />;
+  if (!set && !Object.keys(facets.study).length) {
+    // Nothing to choose from in a list that depends on readers, so the choices are those of the newest papers. On a phone the row stays in any case, because the sort button stands in it.
+    return state.sort === "new" || state.q ? <div className="h-11 lg:hidden" /> : <Filters path={path} state={{ ...state, sort: "new", page: 1 }} fallback={fallback} scope={scope} note="This list has no papers yet. A choice here opens the newest ones." />;
+  }
   const body = <div className="flex flex-col gap-6">
+    {note && <p className="text-sm text-muted max-lg:order-first">{note}</p>}
     <Options several title="Study type" items={(Object.keys(STUDY_TYPES) as StudyType[]).flatMap((k) => pick("study", k, STUDY_TYPES[k].label, facets.study[k]))} />
     <form action={path} className="max-lg:order-3">
       <Rest href={href({ from: undefined, to: undefined })} />
@@ -157,7 +160,7 @@ export async function Filters({ path, state, fallback, scope, listed }: Omit<Pro
         <input name="from" aria-label="From year" inputMode="numeric" pattern="(18|19|20)[0-9]{2}" title="A year, such as 2015" placeholder="1980" defaultValue={state.from} className="field px-2 py-1.5" /><span>to</span>
         <input name="to" aria-label="To year" inputMode="numeric" pattern="(18|19|20)[0-9]{2}" title="A year, such as 2015" placeholder={String(now)} defaultValue={state.to} className="field px-2 py-1.5" /><button className="btn shrink-0 px-3">Apply</button>
       </div>
-      <p className="mt-1 -mx-1 flex text-[0.8125rem]">{[1, 5, 10].map((n) => <Link key={n} href={href({ from: now - n, to: undefined })} scroll={false} aria-current={state.from === now - n && !state.to ? "true" : undefined} className="flex-1 rounded-md px-1 py-1 font-medium whitespace-nowrap text-soft hover:bg-sunk hover:text-ink aria-[current]:bg-green-soft aria-[current]:font-semibold aria-[current]:text-green pointer-coarse:py-3">Since {now - n}</Link>)}</p></fieldset>
+      <p className="mt-1 -mx-1 flex text-note">{[1, 5, 10].map((n) => <Link key={n} href={href({ from: now - n, to: undefined })} scroll={false} aria-current={state.from === now - n && !state.to ? "true" : undefined} className="flex-1 rounded-md px-1 py-1 font-medium whitespace-nowrap text-soft hover:bg-sunk hover:text-ink aria-[current]:bg-green-soft aria-[current]:font-semibold aria-[current]:text-green pointer-coarse:py-3">Since {now - n}</Link>)}</p></fieldset>
     </form>
     {!scope?.institution && (facets.institution.length > 0 || state.institution) && <div className="max-lg:order-3"><PlaceField here={facets.institution} chosen={state.institution && (place?.name ?? "Unknown institution")} to={href({ institution: "PLACE" })} clear={href({ institution: undefined })} /></div>}
     <Options title="Outcome reported by the authors" note="Randomised trials and systematic reviews only. Not whether the treatment works." items={(Object.keys(OUTCOMES) as Outcome[]).flatMap((k) => (facets.outcome[k] || state.outcome === k ? [{ key: k, label: OUTCOMES[k].short, count: facets.outcome[k] ?? 0, on: state.outcome === k, href: href({ outcome: state.outcome === k ? undefined : k }) }] : []))} />

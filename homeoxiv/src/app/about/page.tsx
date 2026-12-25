@@ -11,7 +11,7 @@ import { TRENDING } from "@/lib/catalog/types";
 
 export const metadata: Metadata = { title: "How this site works", description: `Where the papers on ${BRAND.name} come from, how summaries are written, and what the numbers mean.`, alternates: { canonical: "/about" } };
 
-const Part = ({ id, title, children }: { id: string; title: string; children: React.ReactNode }) => <section aria-labelledby={id} className="border-t border-rule py-6"><h2 id={id} className="font-display text-2xl font-semibold">{title}</h2><div className="mt-2 space-y-3 font-read text-[1.0625rem] leading-relaxed">{children}</div></section>;
+const Part = ({ id, title, children }: { id: string; title: string; children: React.ReactNode }) => <section aria-labelledby={id} className="border-t border-rule py-6"><h2 id={id} className="font-display text-2xl font-semibold">{title}</h2><div className="mt-2 space-y-3 font-read text-lg leading-relaxed">{children}</div></section>;
 
 export default async function About() {
   const stats = await catalog.stats();

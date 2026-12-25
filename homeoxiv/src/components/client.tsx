@@ -74,19 +74,27 @@ export const Problem = ({ text, bar }: { text: string | null; bar?: boolean }) =
 
 export function StarButton({ id, count, initial, signedIn, big }: { id: string; count: number; initial: boolean; signedIn: boolean; big?: boolean }) {
   const t = useToggle(`star:${id}`, initial, signedIn, (on) => star({ id, on }));
-  const n = count + (t.on ? 1 : 0) - (initial ? 1 : 0);
+  const n = count + (t.on ? 1 : 0) - (initial ? 1 : 0), [pressed, setPressed] = useState(false);
   return <>
-    <button type="button" onClick={t.toggle} aria-pressed={t.on} data-star className={big ? `btn ${t.on ? "btn-on" : ""}` : `quiet ${t.on ? "text-green" : ""}`}>
-      <Star size={16} aria-hidden fill={t.on ? "currentColor" : "none"} /><span className={big || n > 0 ? "" : "sr-only"}><span className={big ? "" : "sr-only"}>{t.on ? "Starred" : "Star"}</span>{n > 0 && <> <span className="tabular-nums">{n}</span><span className="sr-only"> {n === 1 ? "reader has" : "readers have"} starred this</span></>}</span>
+    <button type="button" onClick={() => { setPressed(true); t.toggle(); }} aria-pressed={t.on} title={big ? undefined : t.on ? "Remove the star" : "Star"} data-star className={big ? `btn ${t.on ? "btn-on" : ""}` : `quiet ${t.on ? "text-green" : ""}`}>
+      <Star key={String(t.on)} size={16} aria-hidden className={pressed && t.on ? "pop" : undefined} fill={t.on ? "currentColor" : "none"} /><span className={big || n > 0 ? "" : "sr-only"}><span className={big ? "" : "sr-only"}>{t.on ? "Starred" : "Star"}</span>{n > 0 && <> <span className="tabular-nums">{n}</span><span className="sr-only"> {n === 1 ? "reader has" : "readers have"} starred this</span></>}</span>
     </button><Problem text={t.error} bar={big} /><SignInFirst t={t} to="star this paper" className={big ? "above-bar" : `${BUBBLE} bottom-full left-0`} />
   </>;
 }
 
-export function FollowButton({ kind, id, initial, name, signedIn, quiet }: { kind: "author" | "institution" | "topic"; id: string; initial: boolean; name: string; signedIn: boolean; /** For lists, where many stand together. */ quiet?: boolean }) {
+export function FollowButton({ kind, id, initial, name, signedIn, quiet, plain }: { kind: "author" | "institution" | "topic"; id: string; initial: boolean; name: string; signedIn: boolean; /** For lists, where many stand together. */ quiet?: boolean; /** Only a word, for the list of what one follows. */ plain?: boolean }) {
   const t = useToggle(`follow:${kind}:${id}`, initial, signedIn, (on) => follow({ kind, id, on }));
   return <span className="relative inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-    <button type="button" onClick={t.toggle} aria-pressed={t.on} aria-label={`${t.on ? "Unfollow" : "Follow"} ${name}`} className={`btn btn-follow ${t.on ? "btn-on" : quiet ? "" : "btn-main"} ${quiet ? "min-h-8 px-3 py-1 text-[0.8125rem]" : ""}`}>{t.on && <Check size={15} aria-hidden />}{t.on ? "Following" : "Follow"}</button><Problem text={t.error} /><SignInFirst t={t} to={`follow this ${kind}`} className={`${BUBBLE} top-full right-0 mt-1`} />
+    {plain ? <button type="button" onClick={t.toggle} aria-label={`${t.on ? "Unfollow" : "Follow"} ${name}`} className="quiet text-sm">{t.on ? "Unfollow" : "Follow"}</button> : <button type="button" onClick={t.toggle} aria-pressed={t.on} aria-label={`${t.on ? "Unfollow" : "Follow"} ${name}`} className={`btn btn-follow ${t.on ? "btn-on" : quiet ? "" : "btn-main"} ${quiet ? "min-h-8 px-3 py-1 text-note" : ""}`}>{t.on && <Check size={15} aria-hidden />}{t.on ? "Following" : "Follow"}</button>}<Problem text={t.error} /><SignInFirst t={t} to={`follow this ${kind}`} className={`${BUBBLE} top-full right-0 mt-1`} />
   </span>;
+}
+
+type Followed = { kind: "author" | "institution" | "topic"; id: string; name: string; href: string };
+/** What the reader follows, each with a way to stop. A line stays until the page is left, so that a wrong press can be taken back. */
+export function FollowedList({ items }: { items: Followed[] }) {
+  const [seen, setSeen] = useState(items), added = items.filter((i) => !seen.some((s) => s.href === i.href));
+  if (added.length) setSeen([...seen, ...added]);
+  return <ul className="-mx-2">{seen.map((f) => <li key={f.href} className="flex items-center justify-between gap-1 rounded-md hover:bg-sunk"><Link href={f.href} className="flex min-h-7.5 min-w-0 flex-1 items-center px-2 py-1 text-sm text-soft hover:text-ink pointer-coarse:min-h-11">{f.name}</Link><FollowButton plain kind={f.kind} id={f.id} name={f.name} initial signedIn /></li>)}</ul>;
 }
 
 /** Opens where there is room, above or below its button, and never past the side of the screen. It closes when something in it is chosen. */
@@ -110,7 +118,7 @@ export function Menu({ label, children }: { label: React.ReactNode; children: Re
     box.style.left = `${Math.min(0, room - left)}px`;
     box.scrollIntoView({ block: "nearest" });
   };
-  return <details ref={ref} className="relative" onToggle={place}><summary className="btn list-none">{label}<ChevronDown size={15} aria-hidden /></summary><div ref={panel} className="absolute left-0 z-20 mt-2 w-56 rounded-xl border border-rule bg-card p-1.5 shadow-lg shadow-ink/10 data-[up=true]:bottom-full data-[up=true]:mt-0 data-[up=true]:mb-2">{children}</div></details>;
+  return <details ref={ref} className="relative" onToggle={place}><summary className="btn list-none">{label}<ChevronDown size={15} aria-hidden /></summary><div ref={panel} className="menu absolute left-0 z-20 mt-2 w-56 rounded-xl border border-rule bg-card p-1.5 shadow-lg shadow-ink/10 data-[up=true]:bottom-full data-[up=true]:mt-0 data-[up=true]:mb-2">{children}</div></details>;
 }
 
 export function switchTheme() {
@@ -154,6 +162,6 @@ export function Landing() {
 }
 
 export function BellLink({ unread }: { unread: number }) {
-  return <Link href="/notifications" className="quiet relative px-2.5" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}><Bell size={18} aria-hidden />{unread > 0 && <span className="absolute top-0 right-0 grid min-w-4.5 place-items-center rounded-full bg-green px-1 text-[0.6875rem] leading-4.5 font-bold text-on-green">{unread > 99 ? "99+" : unread}</span>}</Link>;
+  return <Link href="/notifications" className="quiet relative px-2.5" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}><Bell size={18} aria-hidden />{unread > 0 && <span className="absolute top-0 right-0 grid min-w-4.5 place-items-center rounded-full bg-green px-1 text-xs leading-4.5 font-bold text-on-green">{unread > 99 ? "99+" : unread}</span>}</Link>;
 }
 

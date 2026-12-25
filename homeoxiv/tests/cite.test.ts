@@ -21,8 +21,12 @@ describe("citations", () => {
   it("carry a warning in every form", () => {
     const q = { ...ok, retractedTrial: { number: "NCT09999991", report: "9005" } };
     for (const [style, text] of Object.entries(citations(q))) expect(text, style).toContain("Another report of this trial (NCT09999991) was retracted.");
-    for (const [style, text] of Object.entries(citations(p))) expect(text, style).toContain("[Retracted]");
+    for (const [style, text] of Object.entries(citations(p))) expect(style === "markdown" ? text.replaceAll("\\", "") : text, style).toContain("[Retracted]");
     for (const [style, text] of Object.entries(citations(ok))) expect(text, style).not.toMatch(/retracted/i);
+  });
+  it("make a Markdown link that a bracket in the title or the address cannot break", () => {
+    const { markdown } = citations({ ...ok, title: "Dilution [part 1] of *Arnica*", doi: "10.1/a(b)c" });
+    expect(markdown).toBe("[Dilution \\[part 1\\] of \\*Arnica\\*](https://doi.org/10.1/a%28b%29c). Exemplo AM. Fixture Journal, 2022.");
   });
   it("are formatted in the other styles", () => {
     expect(ama(p)).toBe("Exemplo AM. [Retracted] Retracted: warts and 100% dilution. Fixture Journal. 2022;3(2):1-9. https://doi.org/10.1/a_b");

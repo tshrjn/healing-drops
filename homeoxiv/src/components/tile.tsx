@@ -45,10 +45,10 @@ function Crowd({ groups, sheets, rows }: { groups: number[]; sheets: boolean; /*
  */
 export function StudyTile({ paper: p }: { paper: Card }) {
   const t = tileOf(p), { each } = t.groups ? share(t.groups) : { each: 1 }, sheets = !p.participants;
-  return <div role="group" aria-label={`${studyLabel(p.studyType, p.alone)} at a glance`} className="tint tile flex w-full gap-1.5 overflow-hidden rounded-lg border p-2 text-xs leading-[1.2] max-sm:items-center max-sm:gap-3 max-sm:px-3 max-sm:text-[0.8125rem] max-sm:leading-[1.35] sm:aspect-4/3 sm:flex-col" style={studyColours(p.isRetracted ? "retracted" : p.studyType, isPlain(p))}>
+  return <div role="group" aria-label={`${studyLabel(p.studyType, p.alone)} at a glance`} className="tint tile flex w-full gap-1.5 overflow-hidden rounded-lg border p-2 text-xs leading-[1.2] max-sm:items-center max-sm:gap-3 max-sm:px-3 max-sm:text-note max-sm:leading-[1.35] sm:aspect-4/3 sm:flex-col" style={studyColours(p.isRetracted ? "retracted" : p.studyType, isPlain(p))}>
     {t.groups && !(p.participants && p.participants <= 2) ? <Crowd groups={t.groups} sheets={sheets} rows={1 + t.lines.length + Number(!!t.result)} /> : <Marks paper={p} />}
     <div className="min-w-0 text-ink max-sm:flex max-sm:flex-1 max-sm:flex-wrap max-sm:gap-x-3">
-      {t.count && <p className="flex flex-wrap items-baseline justify-between gap-x-2"><span><strong className="text-sm leading-none font-bold tabular-nums">{t.count[0]}</strong> {t.count[1]}</span>{each > 1 && <span className="tabular-nums">1 {sheets ? "sheet" : "dot"} = {num(each)}</span>}</p>}
+      {t.count && <p className="flex flex-wrap items-baseline justify-between gap-x-2"><span><strong className="mr-0.5 text-sm leading-none font-bold tabular-nums">{t.count[0]}</strong> {t.count[1]}</span>{each > 1 && <span className="tabular-nums">1 {sheets ? "sheet" : "dot"} = {num(each)}</span>}</p>}
       {t.kind && <p className="font-bold">{t.kind}</p>}
       {t.lines.map((l, i) => <p key={l} className={i === 0 && t.warn ? "font-semibold text-warn" : ""}>{l.replaceAll("-", "\u2011")}</p>)}
       {t.result && <p>Authors<span className="sr-only"> report</span>: <strong className="font-bold">{t.result}</strong></p>}

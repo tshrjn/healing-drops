@@ -8,7 +8,7 @@ import { headers } from "next/headers";
 import { Suspense } from "react";
 import { accountsOpen } from "@/auth/config";
 import { AccountButton } from "@/auth/ui";
-import { NavMenu, SignInLink } from "@/components/account";
+import { MainNav, NavMenu, SignInLink } from "@/components/account";
 import { BellLink, Landing, ThemeToggle } from "@/components/client";
 import { Palette, Shortcuts } from "@/components/palette";
 import { Progress } from "@/components/progress";
@@ -34,7 +34,7 @@ const THEME = `try{var t=localStorage.getItem("theme")}catch(e){}document.docume
 
 function Wordmark() {
   const [head] = BRAND.name.split(BRAND.accent);
-  return <Link href="/" className="flex shrink-0 items-center gap-2 py-1.5 font-display text-[1.3125rem] max-[22.5rem]:gap-1 max-[22.5rem]:text-lg font-semibold tracking-tight" aria-label={`${BRAND.name} home`}>
+  return <Link href="/" className="flex shrink-0 items-center gap-2 py-1.5 font-display text-xl max-[22.5rem]:gap-1 max-[22.5rem]:text-lg font-semibold tracking-tight" aria-label={`${BRAND.name} home`}>
     {/* eslint-disable-next-line @next/next/no-img-element */}
     <img src="/logo-mark.svg" alt="" width={28} height={28} className="size-7 dark:brightness-[1.7]" /><span>{head}<span className="text-green">{BRAND.accent}</span></span>
   </Link>;
@@ -57,7 +57,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
           <div className="mx-auto flex h-14 max-w-7xl items-center gap-x-2 px-4 sm:px-6 md:gap-x-6">
             <Wordmark />
             <div className="hidden max-w-xl flex-1 md:block"><Suspense fallback={<SearchBox />}><HeaderSearch /></Suspense></div>
-            <nav aria-label="Main" className="hidden items-center gap-1 lg:ml-auto lg:flex">{links.map((l) => <Link key={l.href} href={l.href} className="quiet">{l.label}</Link>)}</nav>
+            <MainNav links={links} />
             <div className="ml-auto flex items-center gap-0.5 lg:ml-0">
               <Suspense><PhoneSearch /></Suspense>
               <span className="max-sm:hidden"><ThemeToggle /></span>

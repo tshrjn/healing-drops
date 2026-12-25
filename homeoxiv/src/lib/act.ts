@@ -21,6 +21,7 @@ export const reportComment = send<Id & { reason: string }>("report-comment");
 export const hideComment = send<Id & { hidden: boolean }>("hide-comment");
 export const dismissReports = send<Id>("dismiss-reports");
 export const suspend = send<Id & { on: boolean }>("suspend");
-export const markRead = send<Record<string, never>>("mark-read");
+/** One notification, or all of them. */
+export const markRead = send<Partial<Id>>("mark-read");
 export const rename = send<{ name: string }>("rename");
 export const eraseMe = send<Record<string, never>>("erase-me");

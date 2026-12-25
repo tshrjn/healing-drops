@@ -34,7 +34,7 @@ const RANDOM_GROUPS = /\b(?:were|was) randomi[sz]ed (?:in)?to (?:two|three|four|
 
 /** Subjects that are not people. Plants are here too, because they are sorted the same way. */
 const ANIMAL = "(?:pig(?:let)?s?|swine|sows?|mice|mouse|murine|rats?|rodents?|hamsters?|rabbits?|dogs?|canines?|cats?|felines?|cows?|cattle|bovines?|calf|calves|heifers?|buffalo(?:es)?|sheep|ewes?|lambs?|goats?|horses?|equines?|chicks?|chickens?|broilers?|hens?|poultry|quails?|birds?|fish|tilapia|zebrafish|livestock|animals?|beagles?|penguins?|scallops?|shrimps?|artemia|snappers?|larvae|tadpoles?|frogs?|axolotls?|snakes?|pythons?|tortoises?|turtles?|lizards?|reptiles?|parrots?|ferrets?|camels?|donkeys?|monkeys?|elephants?|dolphins?|bees?|daphnia|duckweed|lemna|cress|seedlings?)";
-const PERSON = "(?:patients?|participants?|volunteers?|subjects?|people|persons?|humans?|women|men|children|infants?|adolescents?|adults?|girls|boys|students?|farmers?|veterinarians?)";
+export const PERSON = "(?:patients?|participants?|volunteers?|subjects?|people|persons?|humans?|women|men|children|infants?|adolescents?|adults?|girls|boys|students?|farmers?|veterinarians?)";
 /** Animals named in a title about people. */
 const NOT_ANIMAL = /\b(swine|bird|avian) (flu|influenza)\b|\bchicken ?pox\b|\bcat[- ]scratch\b|\bcow['’]?s?[- ]milk\b|\b(snake|bee)[- ]?(venoms?|bites?|poison\w*|stings?)\b|\bmonkey ?pox\b|\b(dog|cat|animal|horse|fish) (allerg\w*|dander|bites?|oil)\b/g;
 const DONE_TO = "(?:received|underwent|(?:were|was) (?:\\w+ ){0,2}?(?:divided|allocated|allotted|assigned|randomi[sz]ed|distributed|enrolled|recruited|included|selected|treated|fed|given|administered|housed|infected|inoculated|immuni[sz]ed|injected|supplemented|challenged|sacrificed|euthani[sz]ed|used))";

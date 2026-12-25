@@ -1,12 +1,14 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, UserPlus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "@/components/link";
 import { notFound, redirect } from "next/navigation";
-import { Record, Row, Authors } from "@/components/details";
+import { Abstract } from "@/components/abstract";
+import { Record, Row, Authors, Topics } from "@/components/details";
 import { Discussion } from "@/components/discussion";
+import { Figures } from "@/components/figures";
 import { FollowSheet } from "@/components/follow";
 import { Publisher } from "@/components/page-head";
-import { Panels, ToDetails } from "@/components/panels";
+import { Panels, ToDetails, ToFollow } from "@/components/panels";
 import { PaperActions } from "@/components/paper-actions";
 import { PaperLine } from "@/components/paper-card";
 import { PdfReader } from "@/components/pdf-reader";
@@ -18,6 +20,7 @@ import { db } from "@/db";
 import { catalog } from "@/lib/catalog";
 import { citeKey } from "@/lib/cite";
 import { accountsOpen } from "@/auth/config";
+import { figuresOf } from "@/lib/figures";
 import { authorHref, institutionHref, paperHref, param } from "@/lib/format";
 import { NO_THREAD, threadAt } from "@/lib/params";
 import { notesOn } from "@/lib/notes";
@@ -57,21 +60,23 @@ export default async function PdfPage({ params, searchParams }: Props) {
   const query = await searchParams, at = threadAt(query);
   const [discussion, marks, activity, notes, related, { mine }] = await Promise.all([db ? thread(db, p.id, me?.id ?? null, at) : NO_THREAD, db ? pdfMarks(db, p.id) : [], activityOf(db, me?.id, [p.id]), db && me ? notesOn(db, me.id, p) : [], catalog.related(p, 5), followState()]);
   const note = notes.find((n) => n.id === query.note), from = discussion.items.find((c) => c.id === at.focus && c.anchor === "pdf") ?? (note?.anchor === "pdf" ? note : undefined);
+  const figures = figuresOf(p), follow = p.authors.length + p.institutions.length > 0;
   const details = <div className="space-y-6">
-    <div className="space-y-3"><h2 className="font-display text-lg leading-snug font-semibold">{p.title}</h2><FollowSheet authors={p.authors.map(({ id, name }) => ({ id, name }))} places={p.institutions.map(({ id, name }) => ({ id, name }))} mine={mine} signedIn={!!me} /></div>
+    <div className="space-y-3"><h2 className="font-display text-lg leading-snug font-semibold">{p.title}</h2>{follow && <ToFollow className="btn btn-follow lg:hidden"><UserPlus size={15} aria-hidden />Follow authors and institutions</ToFollow>}</div>
     <Record paper={p}>
       {p.authors.length > 0 && <Row name={p.authors.length > 1 ? "Authors" : "Author"}><span className="pointer-coarse:leading-11"><Authors paper={p} first={10} /></span></Row>}
       <Row name="File"><a className="link" href={p.pdfUrl}>Open the file</a> or <a className="link" href={src} download={name}>download it</a></Row>
     </Record>
+    {p.topics.length > 0 && <section aria-labelledby="topics-title"><h2 id="topics-title" className="rail-title">Topics</h2><Topics paper={p} /></section>}
     {related.length > 0 && <section aria-labelledby="related-title"><h2 id="related-title" className="font-display text-lg font-semibold">Related papers</h2><ul>{related.map((r) => <PaperLine key={r.id} paper={r} />)}</ul></section>}
   </div>;
   return (
     <QuotingProvider>
       <div data-paper-page={p.id}>
-      <Head paper={p}><PaperActions paper={p} activity={activity.get(p.id) ?? NO_ACTIVITY} signedIn={!!me} /></Head>
+      <Head paper={p}><FollowSheet className="max-lg:hidden" authors={p.authors.map(({ id, name }) => ({ id, name }))} places={p.institutions.map(({ id, name }) => ({ id, name }))} mine={mine} signedIn={!!me} /><PaperActions bibtex="max-xl:hidden" paper={p} activity={activity.get(p.id) ?? NO_ACTIVITY} signedIn={!!me} /></Head>
       <Panels start={note ? "notes" : at.focus || at.page > 1 ? "discussion" : "summary"} front={from ? "pdf" : note ? "notes" : at.focus || at.page > 1 ? "discussion" : "pdf"} count={discussion.count} noteCount={notes.length}
         pdf={<PdfReader paperId={p.id} src={src} file={p.pdfUrl} name={name} start={from ? { page: from.page, quote: from.quote, nth: "nth" in from ? from.nth : 0 } : null} marks={marks} notes={notes} />}
-        summary={<SummaryBlock paper={p} />} notes={me ? <Notes paperId={p.id} notes={notes} inPdf /> : null} details={details}
+        summary={<SummaryBlock paper={p} />} abstract={<Abstract paper={p} small />} figures={figures.length > 0 && <Figures items={figures} canComment={accountsOpen} beside />} notes={me ? <Notes paperId={p.id} notes={notes} inPdf /> : null} details={details}
         discussion={<Discussion paperId={p.id} thread={discussion} viewer={{ open: accountsOpen, signedIn: !!me, isAdmin: !!me?.isAdmin, suspended: me?.suspended }} inPdf />} />
       </div>
       {accountsOpen && <ReadingTools paperId={p.id} notes={notes} signedIn={!!me} />}

@@ -15,7 +15,7 @@ export function QuotingProvider({ children }: { children: React.ReactNode }) {
 }
 
 /** On the PDF page, brings the named part to the front. On a wide screen the PDF is always there. */
-export type PanelName = "pdf" | "summary" | "discussion" | "notes" | "details";
+export type PanelName = "pdf" | "summary" | "abstract" | "figure" | "discussion" | "notes" | "details";
 export const openPanel = (name: PanelName) => dispatchEvent(new CustomEvent("panel:open", { detail: name }));
 
 export function startComment() {

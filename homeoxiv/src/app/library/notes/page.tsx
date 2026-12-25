@@ -3,13 +3,14 @@ import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { accountsOpen } from "@/auth/config";
 import { Closed } from "@/components/closed";
-import { LibraryPages, LibraryTabs } from "@/components/library";
+import { LibraryTabs } from "@/components/library";
 import { LibraryNotes } from "@/components/notes";
 import { PageHead, Publisher } from "@/components/page-head";
+import { Pager } from "@/components/people";
 import { db } from "@/db";
 import { num, paperHref, signInPath } from "@/lib/format";
 import { notedPapers } from "@/lib/notes";
-import { readFeed, type Search } from "@/lib/params";
+import { pageHref, readFeed, type Search } from "@/lib/params";
 import { getViewer } from "@/lib/viewer";
 
 export const metadata: Metadata = { title: "Highlights and notes", robots: { index: false } };
@@ -25,12 +26,12 @@ export default async function LibraryNotesPage({ searchParams }: { searchParams:
     <LibraryTabs now="/library/notes" />
     <div className="max-w-3xl">
       {items.map((p) => <article key={p.id} className="border-b border-rule py-5 last:border-0">
-        <h2 className="font-display text-[1.1875rem] leading-snug font-semibold">{p.listed ? <Link href={paperHref(p.id)} className="hover:text-green">{p.title}</Link> : p.title}</h2>
+        <h2 className="font-display text-lg leading-snug font-semibold">{p.listed ? <Link href={paperHref(p.id)} className="hover:text-green">{p.title}</Link> : p.title}</h2>
         <p className="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-muted"><span>{p.journal}, {p.year}</span>{p.isRetracted && <strong className="rounded bg-warn px-1.5 py-0.5 text-paper">Retracted</strong>}{!p.listed && <span>This paper is no longer in the catalogue. Your notes stay here until you delete them.</span>}</p>
         <LibraryNotes notes={p.notes} linked={p.listed} />
       </article>)}
       {!items.length && <p className="py-14 text-center text-soft">{total ? <>There is no page {num(page)}. <Link className="link" href="/library/notes">Go to the first page</Link>.</> : <>Nothing here yet. Select a passage on a paper&rsquo;s page or in its PDF and choose Highlight.</>}</p>}
-      <LibraryPages path="/library/notes" page={page} pages={Math.ceil(total / SIZE)} />
+      <Pager page={page} pages={Math.ceil(total / SIZE)} to={(page) => pageHref("/library/notes", { page })} />
     </div>
   </>;
 }

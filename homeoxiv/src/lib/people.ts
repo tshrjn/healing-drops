@@ -207,7 +207,7 @@ export function renamedPlaces(before: Stored[], after: Paper[]): Map<string, str
 export function directory(papers: Paper[]) {
   const authors = new Map<string, AuthorEntry>();
   const institutions = new Map<string, InstitutionEntry>();
-  const names = new Map<string, Map<string, number>>(), about = new Map<string, Map<string, number>>();
+  const names = new Map<string, Map<string, number>>(), about = new Map<string, Map<string, number>>(), from = new Map<string, Map<string, { n: number; last: string }>>();
   const since = papers.reduce((m, p) => (p.publishedAt > m ? p.publishedAt : m), "").replace(/^\d{4}/, (y) => String(Number(y) - 2));
   for (const p of papers) {
     for (const a of p.authors) {
@@ -218,7 +218,8 @@ export function directory(papers: Paper[]) {
       if (p.aboutHomeopathy && p.publishedAt > since) e.recentCount++;
       const t = about.get(a.id) ?? about.set(a.id, new Map()).get(a.id)!;
       for (const x of p.topics) t.set(x, (t.get(x) ?? 0) + 1);
-      for (const i of a.institutionIds) if (!e.institutionIds.includes(i)) e.institutionIds.push(i);
+      const places = from.get(a.id) ?? from.set(a.id, new Map()).get(a.id)!;
+      for (const i of new Set(a.institutionIds)) { const x = places.get(i) ?? { n: 0, last: "" }; places.set(i, { n: x.n + 1, last: x.last > p.publishedAt ? x.last : p.publishedAt }); }
     }
     for (const i of p.institutions) {
       const e = institutions.get(i.id) ?? institutions.set(i.id, { ...i, paperCount: 0 }).get(i.id)!;
@@ -227,6 +228,8 @@ export function directory(papers: Paper[]) {
     }
   }
   for (const [id, t] of about) authors.get(id)!.topics = [...t].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).slice(0, 3).map(([x]) => x);
+  // The address on most of their papers comes first, and of two with as many the later one.
+  for (const [id, places] of from) authors.get(id)!.institutionIds = [...places].sort(([a, x], [b, y]) => y.n - x.n || y.last.localeCompare(x.last) || a.localeCompare(b)).map(([i]) => i);
   // Shown under the name most papers print, or the fullest of them, but not under initials when a first name is known.
   const full = (name: string) => Number(nameKey({ name }).full);
   for (const [id, printed] of names) authors.get(id)!.name = [...printed].sort((x, y) => full(y[0]) - full(x[0]) || y[1] - x[1] || y[0].length - x[0].length)[0][0];

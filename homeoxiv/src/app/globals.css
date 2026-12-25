@@ -19,6 +19,16 @@
   --color-paper: var(--paper); --color-card: var(--card); --color-sunk: var(--sunk); --color-ink: var(--ink); --color-soft: var(--soft); --color-muted: var(--muted);
   --color-rule: var(--rule); --color-rule-strong: var(--rule-strong); --color-control: var(--control); --color-green: var(--green); --color-green-soft: var(--green-soft); --color-royal: var(--royal);
   --color-warn: var(--warn); --color-warn-soft: var(--warn-soft); --color-on-green: var(--on-green); --color-bar: var(--bar); --color-mark: var(--mark);
+  /* Every size of letters on the site. Nothing else is used, which a test checks. */
+  --text-*: initial;
+  --text-xs: 0.75rem; --text-xs--line-height: 1.35;
+  --text-note: 0.8125rem;
+  --text-sm: 0.875rem; --text-sm--line-height: calc(1.25 / 0.875);
+  --text-base: 1rem; --text-base--line-height: 1.5;
+  --text-lg: 1.125rem; --text-lg--line-height: calc(1.75 / 1.125);
+  --text-xl: 1.25rem; --text-xl--line-height: 1.4;
+  --text-2xl: 1.5rem; --text-2xl--line-height: 1.3;
+  --text-3xl: 2rem; --text-3xl--line-height: 1.2;
   --font-display: "Fraunces Variable", Georgia, serif;
   --font-read: "Newsreader Variable", Georgia, serif;
   --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
@@ -31,27 +41,30 @@
   html:has(.reader-bar) { scroll-padding-top: calc(var(--head) + 3.25rem); }
   @media (width < 64rem) { html:has(.reader-bar) { scroll-padding-top: calc(var(--head) + 6rem); } }
   /* What stays at the top of the screen is in sight, although the space above says that nothing up there is. Without this, each Tab key in one of these rows scrolls the page. */
-  :is(body > header, .reader-bar, .section-bar, #beside-pdf > [role="tablist"]) :is(a, button) { scroll-margin-block: -10rem 10rem; }
+  :is(body > header, .reader-bar, .section-bar, .panel-bar) :is(a, button) { scroll-margin-block: -10rem 10rem; }
   /* A box that one types in is brought into view at every letter, by another rule. */
   html:has(:is(body > header, .reader-bar) input:focus) { scroll-padding-top: 0 !important; }
   /* The PDF alone, for as long as the reader wants. */
   html[data-full] { --head: 0rem; }
-  html[data-full] :is(body > header, body > footer, [data-paper-head]) { display: none; }
+  html[data-full] :is(body > header, body > footer) { display: none; }
+  /* Its sheets still open from the keyboard, and one inside a box that is not laid out would hold the page without being seen. */
+  html[data-full] [data-paper-head] { position: absolute; visibility: hidden; }
+  html[data-full] [data-paper-head] dialog[open] { visibility: visible; }
   @media (width < 64rem) {
     /* Both have a place and a display of their own, which would otherwise win over this layer. */
-    html[data-full] #beside-pdf > [role="tablist"] { display: none !important; }
+    html[data-full] .panel-bar { display: none !important; }
     html[data-full] .reader-bar { top: 0 !important; }
   }
   /* While the reader of a PDF scrolls down on a phone, the header and the buttons at the bottom make room. */
   @media (width < 48rem) {
     /* No "html:has(.reader-bar)" before these. The browser would then look at the whole page again for every word of the PDF. */
     body > header, .actions { transition: translate 180ms ease-out; }
-    #beside-pdf > [role="tablist"], .reader-bar { transition: top 180ms ease-out; }
+    .panel-bar, .reader-bar { transition: top 180ms ease-out; }
     html[data-reading] { --head: 0rem; }
     html[data-reading] body > header { translate: 0 -100%; }
     html[data-reading] .actions { translate: 0 100%; }
   }
-  body { font-size: 0.9375rem; line-height: 1.55; word-spacing: 0.07em; }
+  body { font-size: 1rem; line-height: 1.55; word-spacing: 0.07em; }
   h1, h2, h3 { text-wrap: balance; }
   a, button, input, select, textarea, summary { outline-offset: 2px; }
   :focus-visible { outline: 2px solid var(--green); border-radius: 4px; }
@@ -68,7 +81,7 @@
   /* The drawing of a study is paler than its mark elsewhere, because it is much larger. */
   .tile { background: color-mix(in oklab, var(--bg) 55%, var(--card)); border-color: color-mix(in oklab, var(--fg) 22%, transparent); }
   [data-theme="dark"] .tile { background: color-mix(in oklab, var(--dbg) 60%, var(--card)); border-color: color-mix(in oklab, var(--dfg) 24%, transparent); }
-  .section-bar, .rail { scrollbar-width: none; }
+  .rail { scrollbar-width: none; }
   .rail { --l: 0px; --r: 0px; mask-image: linear-gradient(to right, transparent, #000 var(--l), #000 calc(100% - var(--r)), transparent); }
   .rail[data-more*="l"] { --l: 2.5rem; }
   .rail[data-more*="r"] { --r: 3.5rem; }
@@ -86,7 +99,7 @@
     .actions { @apply fixed inset-x-0 bottom-0 z-20 flex flex-nowrap gap-0 border-t border-rule bg-paper px-1 pt-1; padding-bottom: calc(0.25rem + env(safe-area-inset-bottom)); }
     .actions > * { flex: 1 1 auto; }
     .actions > .above-bar { @apply absolute inset-x-0 bottom-full border-t border-rule bg-paper px-4 py-3; }
-    .actions > .btn { @apply min-h-12 font-semibold text-ink w-full flex-col gap-0.5 rounded-lg border-transparent bg-transparent px-0 py-1 text-[0.8125rem] leading-tight whitespace-nowrap; }
+    .actions > .btn { @apply min-h-12 font-semibold text-ink w-full flex-col gap-0.5 rounded-lg border-transparent bg-transparent px-0 py-1 text-note leading-tight whitespace-nowrap; }
     body:has(.actions) { padding-bottom: 4rem; }
   }
   /* Only the main action and Follow are pills. */
@@ -103,6 +116,9 @@
   .name { @apply underline-offset-3 hover:text-green hover:underline pointer-coarse:underline pointer-coarse:decoration-control; }
   /* In a row of a flex box: room for a finger that takes none from the lines below. */
   .finger { @apply pointer-coarse:relative pointer-coarse:z-[1] pointer-coarse:-mt-1 pointer-coarse:-mb-5 pointer-coarse:pt-1 pointer-coarse:pb-5; }
+  /* Where the keys j and k are. A finger or a mouse leaves no such mark. */
+  :is([data-paper]:has(h2 a:focus-visible), [data-row]:has(:focus-visible)) { position: relative; z-index: 1; }
+  :is([data-paper]:has(h2 a:focus-visible), [data-row]:has(:focus-visible))::before { content: ""; position: absolute; inset: 1px -0.75rem; z-index: -1; border-left: 3px solid var(--green); border-radius: 0.375rem; background: var(--sunk); }
   .rail-title { @apply mb-2 text-sm font-bold text-ink; }
 }
 @keyframes progress { from { transform: scaleX(0.05); } 30% { transform: scaleX(0.6); } to { transform: scaleX(0.92); } }
@@ -110,7 +126,16 @@
 @media (pointer: coarse) { .btn, .quiet { min-height: 2.75rem; min-width: 2.75rem; } .field, input[type="search"], [role="menuitem"] { min-height: 2.75rem; } }
 /* The smallest phones: logo, sign in and menu stay on one line. */
 @media (width < 22.5rem) { :is(header, .reader-bar) .quiet { min-width: 2.25rem; padding-inline: 0.375rem; } header .btn { padding-inline: 0.75rem; } }
-@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; } }
+/* What opens comes in within a fifth of a second. Closing takes no time. */
+@keyframes rise { from { opacity: 0; translate: 0 0.75rem; } }
+@keyframes drop { from { opacity: 0; translate: 0 -0.375rem; } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes pop { 45% { scale: 1.35; } }
+dialog[open] { animation: rise 180ms ease-out; }
+dialog[open]::backdrop { animation: fade 180ms ease-out; }
+details[open] > .menu { animation: drop 150ms ease-out; }
+.pop { animation: pop 200ms ease-out; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after, ::backdrop { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; } }
 
 /* PDF text layer (positions are set by pdf.js) */
 .textLayer { position: absolute; inset: 0; overflow: clip; line-height: 1; text-align: initial; transform-origin: 0 0; z-index: 1; }
@@ -124,6 +149,9 @@
 /* Grey lines on the white page, drawn until the real one covers them. */
 .pdf-wait { background-image: repeating-linear-gradient(#ece8df 0 0.7rem, transparent 0.7rem 1.75rem); background-size: 80% 76%; background-position: center 45%; background-repeat: no-repeat; animation: wait 1.4s ease-in-out infinite alternate; }
 @keyframes wait { to { background-color: #f6f3ec; } }
+/* On a dark page the wait is dark too. The paper itself stays as it was printed. */
+[data-theme="dark"] .pdf-wait { background-color: var(--card); background-image: repeating-linear-gradient(var(--rule) 0 0.7rem, transparent 0.7rem 1.75rem); animation-name: wait-dark; }
+@keyframes wait-dark { to { background-color: var(--sunk); } }
 ::highlight(mine) { background-color: var(--mine); }
 ::highlight(mine-note) { text-decoration: underline 2px var(--mine-line); }
 ::highlight(quote) { background-color: var(--mark); color: var(--ink); }

@@ -2,6 +2,7 @@ import { BRAND } from "./brand";
 import { vancouver } from "./cite";
 import { paperHref } from "./format";
 import { remedyMakers } from "./remedy-companies";
+import { peopleIn } from "./sample";
 import { caveatOf, designWords, noComparison } from "./taxonomy";
 import type { Paper } from "./types";
 
@@ -24,7 +25,7 @@ const numbers = (s: string) => (s.match(NUMBER) ?? []).map((n) => { const w = n.
 
 /** When the total is not known, the part of the sample that is, unless the summary says it already. */
 export function partialSample(p: Paper): string | null {
-  const s = p.summary, text = s?.participants == null ? s?.sampleSize : null;
+  const s = p.summary, text = peopleIn(p) ? null : s?.sampleSize;
   if (!s || !text || p.isRetracted || /^not (stated|applicable|given)/i.test(text)) return null;
   const said = numbers(s.tldr), found = numbers(text);
   return found.length && !found.some((n) => said.includes(n)) ? text : null;

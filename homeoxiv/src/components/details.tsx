@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import Link from "@/components/link";
 import { authorHref, day, doiHref, institutionHref, num } from "@/lib/format";
 import { REMEDY_COMPANIES } from "@/lib/remedy-companies";
+import { TOPIC_BY_ID } from "@/lib/taxonomy";
 import type { Paper } from "@/lib/types";
 import { More } from "./more";
 
@@ -19,7 +20,7 @@ export function Authors({ paper: p, first, bare }: P & { first: number; /** With
 }
 
 /** Beside an address of a company that makes homeopathic medicines, the same wherever the address is shown. */
-export const CompanyChip = ({ id }: { id: string }) => REMEDY_COMPANIES[id] && <span className="chip ml-1.5 align-baseline text-[0.8125rem] leading-normal">Remedy company</span>;
+export const CompanyChip = ({ id }: { id: string }) => REMEDY_COMPANIES[id] && <span className="chip ml-1.5 align-baseline text-note leading-normal">Remedy company</span>;
 
 /** One institution, with its number when there are several. */
 export function Place({ paper: p, n }: P & { n: number }) {
@@ -28,6 +29,8 @@ export function Place({ paper: p, n }: P & { n: number }) {
 }
 
 export const Places = ({ paper: p }: P) => <ul>{p.institutions.map((i, n) => <li key={i.id} className="pointer-coarse:leading-11"><Place paper={p} n={n} /></li>)}</ul>;
+
+export const Topics = ({ paper: p }: P) => <ul className="flex flex-wrap gap-2">{p.topics.map((t) => TOPIC_BY_ID.get(t) && <li key={t}><Link href={`/topic/${t}`} className="btn">{TOPIC_BY_ID.get(t)!.name}</Link></li>)}</ul>;
 
 /** The record of a paper: where and when it came out, and its numbers. */
 export function Record({ paper: p, children }: P & { /** Rows that come first. */ children?: React.ReactNode }) {

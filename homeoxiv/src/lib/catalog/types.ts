@@ -56,8 +56,8 @@ export interface Catalog {
   countries(): Promise<{ name: string; n: number }[]>;
   /** How many papers of this person or place each year has. Years without one are left out. */
   years(kind: "author" | "institution", id: string): Promise<Record<string, number>>;
-  /** How many papers of this person or place are retracted. */
-  retracted(kind: "author" | "institution", id: string): Promise<number>;
+  /** Of the papers of this person or place: how many are retracted, how many there are of each kind of study, and the citations of those on homeopathy that no retraction touches. */
+  counts(kind: "author" | "institution", id: string): Promise<{ retracted: number; citations: number; study: Record<string, number> }>;
   /** Who, or which institutions, share the most papers with this one. */
   partners(kind: "author" | "institution", id: string, limit: number): Promise<{ id: string; name: string; shared: number }[]>;
   stats(): Promise<Stats>;

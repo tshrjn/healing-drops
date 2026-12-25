@@ -10,6 +10,7 @@ import { TOPIC_BY_ID } from "@/lib/taxonomy";
 import type { Term } from "@/lib/find";
 import { getViewer } from "@/lib/viewer";
 import { FollowButton } from "./client";
+import { COUNTED } from "./page-head";
 import { Marked } from "./marked";
 
 /** First and last name. */
@@ -37,11 +38,11 @@ export async function followState() {
 }
 
 /** What an order by citations counts. */
-export const CITED = "Ordered by the citations of their papers on homeopathy here, as counted by Europe PMC. Retracted papers and other reports of a retracted trial are left out. Papers are cited to criticise as well as to support.";
+export const CITED = `Ordered by citations, as counted by Europe PMC. ${COUNTED}`;
 const cited = (n: number | undefined) => n !== undefined && <>{plural(n, "citation")}, </>;
 
-export const PlaceRows = ({ places, following, signedIn, terms, className = "" }: { places: InstitutionEntry[]; following: string[]; signedIn: boolean; terms?: Term[]; className?: string }) => <ul className={className}>{places.map((i) => <li key={i.id} className="flex items-center gap-3 border-t border-rule py-2.5">
-  <div className="min-w-0 flex-1"><Link href={institutionHref(i.id)} className="name -my-1 inline-block py-1 font-semibold pointer-coarse:-mt-3 pointer-coarse:-mb-4 pointer-coarse:pt-3 pointer-coarse:pb-4"><Marked text={i.name} terms={terms} /></Link><p className="text-[0.8125rem] text-muted">{i.country && !i.name.includes(i.country) && `${i.country}, `}{cited(i.citations)}{plural(i.paperCount, "paper")}<CompanyChip id={i.id} /></p></div>
+export const PlaceRows = ({ places, following, signedIn, terms, className = "" }: { places: InstitutionEntry[]; following: string[]; signedIn: boolean; terms?: Term[]; className?: string }) => <ul className={className}>{places.map((i) => <li key={i.id} data-row className="flex items-center gap-3 border-t border-rule py-2.5">
+  <div className="min-w-0 flex-1"><Link href={institutionHref(i.id)} className="name -my-1 inline-block py-1 font-semibold pointer-coarse:-mt-3 pointer-coarse:-mb-4 pointer-coarse:pt-3 pointer-coarse:pb-4"><Marked text={i.name} terms={terms} /></Link><p className="text-note text-muted">{i.country && !i.name.includes(i.country) && `${i.country}, `}{cited(i.citations)}{plural(i.paperCount, "paper")}<CompanyChip id={i.id} /></p></div>
   <FollowButton quiet kind="institution" id={i.id} name={i.name} initial={following.includes(i.id)} signedIn={signedIn} />
 </li>)}</ul>;
 
@@ -55,12 +56,12 @@ export const Pager = ({ page, pages, to }: { page: number; pages: number; to: (p
 export async function PersonRows({ people, note, terms, className = "" }: { people: AuthorEntry[]; className?: string; note?: (a: AuthorEntry) => React.ReactNode; terms?: Term[] }) {
   const [{ mine, signedIn }, places] = await Promise.all([followState(), catalog.institutions({ ids: [...new Set(people.flatMap((a) => a.institutionIds.slice(0, 1)))], limit: 200 })]);
   const place = new Map(places.items.map((i) => [i.id, i.name]));
-  return <ul className={className}>{people.map((a) => <li key={a.id} className="flex items-center gap-3 border-t border-rule py-2.5">
+  return <ul className={className}>{people.map((a) => <li key={a.id} data-row className="flex items-center gap-3 border-t border-rule py-2.5">
     <Initials name={a.name} />
     <div className="min-w-0 flex-1">
       <Link href={authorHref(a.id)} className="name -my-1 inline-block py-1 font-semibold pointer-coarse:-mt-5 pointer-coarse:pt-5"><Marked text={a.name} terms={terms} /></Link>
       {place.has(a.institutionIds[0]) && <p className="text-sm text-soft"><Link href={institutionHref(a.institutionIds[0])} className="name inline-block max-w-full truncate py-0.5 align-bottom pointer-coarse:relative pointer-coarse:-mb-4.5 pointer-coarse:pb-5">{place.get(a.institutionIds[0])}</Link></p>}
-      <p className="text-[0.8125rem] text-muted">{note?.(a) ?? <>{cited(a.citations)}{plural(a.paperCount, "paper")}{a.topics.length > 0 && <span className="max-sm:hidden">, mostly on {a.topics.slice(0, 2).map((t) => TOPIC_BY_ID.get(t)?.name).filter(Boolean).join(" and ")}</span>}</>}</p>
+      <p className="text-note text-muted">{note?.(a) ?? <>{cited(a.citations)}{plural(a.paperCount, "paper")}{a.topics.length > 0 && <span className="max-sm:hidden">, mostly on {a.topics.slice(0, 2).map((t) => TOPIC_BY_ID.get(t)?.name).filter(Boolean).join(" and ")}</span>}</>}</p>
     </div>
     <FollowButton quiet kind="author" id={a.id} name={a.name} initial={mine.author.includes(a.id)} signedIn={signedIn} />
   </li>)}</ul>;

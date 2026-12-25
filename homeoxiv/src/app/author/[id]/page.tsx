@@ -3,7 +3,7 @@ import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { Feed, Filters } from "@/components/feed";
 import { More } from "@/components/more";
-import { Follow, PageHead, Publisher, Retracted } from "@/components/page-head";
+import { Follow, Holdings, PageHead, Publisher } from "@/components/page-head";
 import { Initials, Partners, WithRail } from "@/components/people";
 import { PerYear } from "@/components/per-year";
 import { catalog } from "@/lib/catalog";
@@ -26,12 +26,14 @@ export default async function AuthorPage({ params, searchParams }: Props) {
   const a = await catalog.author(param((await params).id));
   if (!a) notFound();
   const surname = nameKey(a).block.split(" ")[0]; // folded, as names are stored for search
-  const [{ items: places }, same, partners, retracted] = await Promise.all([catalog.institutions({ ids: a.institutionIds, limit: 100 }), catalog.authors({ q: surname, limit: 500 }), catalog.partners("author", a.id, 10), catalog.retracted("author", a.id)]);
+  const [{ items }, same, partners] = await Promise.all([catalog.institutions({ ids: a.institutionIds, limit: 100 }), catalog.authors({ q: surname, limit: 500 }), catalog.partners("author", a.id, 10)]);
+  const places = a.institutionIds.flatMap((id) => items.find((i) => i.id === id) ?? []); // the address on most of their papers first
   const others = maybeSame(a, same.items), list = { path: authorHref(a.id), state: readFeed(await searchParams, "new"), fallback: "new", scope: { author: a.id } } as const;
   return <>
     <PageHead title={a.name} mark={<Initials name={a.name} className="size-14 text-xl" />} action={<Follow kind="author" id={a.id} name={a.name} />}>
       <div className="mb-1.5">{at(places.slice(0, FIRST))}{places.length > FIRST && <More lines label={`+${num(places.length - FIRST)}`} about="affiliations">{at(places.slice(FIRST))}</More>}</div>
-      <p className="text-sm text-muted">{plural(a.paperCount, "paper")} here{retracted > 0 && <>, <Retracted n={retracted} /></>}{a.orcid && <>. ORCID <a className="link pointer-coarse:relative pointer-coarse:py-3" href={`https://orcid.org/${a.orcid}`}>{a.orcid}</a></>}. {places.length > 0 && "Affiliations are as printed on the papers, and may be out of date."}</p>
+      <Holdings kind="author" id={a.id} papers={a.paperCount} path={list.path} />
+      <p className="mt-1 text-sm text-muted">{a.orcid && <>ORCID <a className="link pointer-coarse:relative pointer-coarse:py-3" href={`https://orcid.org/${a.orcid}`}>{a.orcid}</a>. </>}{places.length > 0 && "Affiliations are as printed on the papers, and may be out of date."}</p>
       <p className="mt-1 text-sm text-muted">{a.orcid ? "We grouped these papers by ORCID and name." : a.paperCount > 1 ? "We grouped these papers by matching the name, plus a shared institution, co-authors or journal. The match has not been confirmed." : "This page is based on a name match alone."} The author did not make this page and has not joined this site by being listed.</p>
       <Publisher className="mt-1" />
     </PageHead>

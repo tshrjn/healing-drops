@@ -393,8 +393,8 @@ export function PdfReader({ paperId, src, file, name, start, marks = NONE, notes
       if (e.altKey || !wrap.current?.offsetParent || document.querySelector("dialog[open]")) return;
       // The browser's own search sees only the pages that are drawn. A second Ctrl F still opens it.
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && !e.shiftKey && document.activeElement?.id !== "pdf-find") { e.preventDefault(); return find(); }
-      if (e.ctrlKey || e.metaKey || typing(e.target) || (e.target as Element).closest?.("[role=tab]")) return;
-      const act = { ArrowRight: () => turn(1), ArrowLeft: () => turn(-1), j: () => turn(1), k: () => turn(-1), "+": () => resize((z) => z + ZOOM.step), "=": () => resize((z) => z + ZOOM.step), "-": () => resize((z) => z - ZOOM.step), "0": () => resize(() => 1), "9": fitPage, f: () => (full ? leave(place()) : enter()) }[e.key];
+      if (e.ctrlKey || e.metaKey || typing(e.target) || (e.key.startsWith("Arrow") && (e.target as Element).closest?.("[role=tab]"))) return;
+      const act = { ArrowRight: () => turn(1), ArrowLeft: () => turn(-1), j: () => turn(1), k: () => turn(-1), "+": () => resize((z) => z + ZOOM.step), "=": () => resize((z) => z + ZOOM.step), "-": () => resize((z) => z - ZOOM.step), "0": () => resize(() => 1), "9": fitPage, f: () => (full ? leave(place()) : enter()), o: () => outline.length && (contents ? closeContents() : setContents(true)), h: () => matchMedia("(width >= 64rem)").matches && fold(!folded) }[e.key];
       if (act && !(e.shiftKey && e.key.startsWith("Arrow"))) { e.preventDefault(); act(); }
     };
     document.addEventListener("keydown", key);
@@ -407,7 +407,7 @@ export function PdfReader({ paperId, src, file, name, start, marks = NONE, notes
       <div className="reader-bar sticky top-[calc(var(--head)+2.75rem)] z-10 mb-2 border-b border-rule bg-paper py-1 text-sm text-muted lg:top-(--head)">
         <div className={`flex min-h-8 items-center justify-between gap-x-1 ${finding ? "max-sm:hidden" : ""}`}>
           {doc ? <div className="flex items-center gap-0.5">
-            {outline.length > 0 && <button id="pdf-outline" type="button" className="quiet -ml-2 px-1.5 sm:mr-1" aria-label="Contents" aria-expanded={contents} aria-controls="pdf-contents" onClick={() => (contents ? closeContents() : setContents(true))}><List size={17} aria-hidden /><span className="max-md:hidden">Contents</span></button>}
+            {outline.length > 0 && <button id="pdf-outline" type="button" className="quiet -ml-2 px-1.5 sm:mr-1" aria-label="Contents" title="Contents (o)" aria-expanded={contents} aria-controls="pdf-contents" onClick={() => (contents ? closeContents() : setContents(true))}><List size={17} aria-hidden /><span className="max-md:hidden">Contents</span></button>}
             <button type="button" className={`quiet px-1.5 max-sm:hidden ${outline.length ? "" : "-ml-2"}`} aria-label="Previous page" disabled={page <= 1} onClick={() => turn(-1)}><ChevronUp size={18} aria-hidden /></button>
             <button type="button" className="quiet mr-1.5 px-1.5 max-sm:hidden" aria-label="Next page" disabled={page >= pages} onClick={() => turn(1)}><ChevronDown size={18} aria-hidden /></button>
             <PageBox page={page} pages={pages} go={(n) => goto({ page: n, quote: null })} />
@@ -420,7 +420,7 @@ export function PdfReader({ paperId, src, file, name, start, marks = NONE, notes
             <button type="button" className="quiet px-1.5 max-sm:hidden" aria-label="Fit a whole page" title="Fit a whole page" disabled={zoomed === "page"} onClick={fitPage}><MoveVertical size={16} aria-hidden /></button>
             <button type="button" className="quiet px-1.5 max-sm:-mr-2" aria-label={full ? "Leave full screen" : "Full screen"} title={full ? "Leave full screen" : "Full screen"} onClick={() => (full ? leave(place()) : enter())}>{full ? <Minimize size={16} aria-hidden /> : <Maximize size={16} aria-hidden />}</button>
             <a className="quiet px-1.5 max-lg:-mr-2 max-sm:hidden" href={src} download={name} aria-label="Download the PDF" title="Download the PDF"><Download size={16} aria-hidden /></a>
-            <button type="button" className="quiet -mr-2 px-1.5 max-lg:hidden" aria-label={folded ? "Show the summary and discussion" : "Hide the summary and discussion"} title={folded ? "Show the summary and discussion" : "Hide the summary and discussion"} aria-expanded={!folded} aria-controls="beside-pdf" onClick={() => fold(!folded)}><PanelRight size={16} aria-hidden /></button>
+            <button type="button" className="quiet -mr-2 px-1.5 max-lg:hidden" aria-label={folded ? "Show the summary and discussion" : "Hide the summary and discussion"} title={folded ? "Show the summary and discussion (h)" : "Hide the summary and discussion (h)"} aria-expanded={!folded} aria-controls="beside-pdf" onClick={() => fold(!folded)}><PanelRight size={16} aria-hidden /></button>
           </div>
         </div>
         {finding && doc && <Finder doc={doc} page={page} show={show} close={closeFind} />}

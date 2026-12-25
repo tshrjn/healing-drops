@@ -103,7 +103,7 @@ function Item({ c: listed, showParent, paperId, viewer, inPdf, onPosted }: { c: 
   const jump = () => {
     if (c.anchor === "pdf" && !inPdf) return router.push(`${paperHref(paperId)}/pdf?comment=${c.id}`);
     if (c.anchor === "pdf") return dispatchEvent(new CustomEvent("pdf:goto", { detail: { page: c.page, quote: c.quote } }));
-    if (c.anchor === "summary") openPanel("summary");
+    if (c.anchor) openPanel(c.anchor);
     const parts = partsOf(c.anchor!);
     if (!parts.length) return router.push(paperHref(paperId));
     if (!showQuote(parts, c.quote ?? "")) parts[0].scrollIntoView({ block: "center" });
@@ -116,7 +116,7 @@ function Item({ c: listed, showParent, paperId, viewer, inPdf, onPosted }: { c: 
       <div className="rounded-lg">
         {c.replyTo !== undefined && <p className={showParent ? "mb-1 text-sm text-muted" : "sr-only"}>Reply to {c.replyTo ?? "a removed comment"}</p>}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
-          {c.author ? <><span aria-hidden className="grid size-7 place-items-center rounded-full bg-green-soft text-[0.6875rem] font-bold text-green">{initials(c.author.name)}</span><Link href={`/u/${c.author.handle}`} className="min-w-0 font-semibold break-words hover:underline">{c.author.name}</Link><span className="min-w-0 text-muted break-all">@{c.author.handle}</span>{c.author.namesake && <span className="chip text-[0.8125rem]">{NAMESAKE}</span>}{c.author.staff && <span className="chip text-[0.8125rem]">{BRAND.name} staff</span>}</> : <span className="text-muted italic">{c.removed === "deleted" ? "Deleted" : c.removed ? "Hidden" : "Former member"}</span>}
+          {c.author ? <><span aria-hidden className="grid size-7 place-items-center rounded-full bg-green-soft text-xs font-bold text-green">{initials(c.author.name)}</span><Link href={`/u/${c.author.handle}`} className="min-w-0 font-semibold break-words hover:underline">{c.author.name}</Link><span className="min-w-0 text-muted break-all">@{c.author.handle}</span>{c.author.namesake && <span className="chip text-note">{NAMESAKE}</span>}{c.author.staff && <span className="chip text-note">{BRAND.name} staff</span>}</> : <span className="text-muted italic">{c.removed === "deleted" ? "Deleted" : c.removed ? "Hidden" : "Former member"}</span>}
           <span className="text-muted"><Ago iso={c.createdAt} />{c.editedAt && ", edited"}</span>
         </div>
         {c.quote && c.anchor && <button type="button" onClick={jump} className="mt-2 block w-full rounded-lg bg-sunk px-3 py-2 text-left text-sm hover:bg-green-soft"><span className="font-semibold">{source(c)}</span><span className="line-clamp-2 font-read text-base text-soft">{c.quote}</span></button>}

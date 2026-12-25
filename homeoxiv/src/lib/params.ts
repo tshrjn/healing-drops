@@ -1,7 +1,7 @@
 import type { Follows, ListQuery, PeopleQuery, PlaceQuery, Sort } from "./catalog/types";
 import { FILTERS, SWITCHES } from "./filters";
 import { OUTCOMES, STUDY_TYPES, TOPIC_BY_ID, type Outcome } from "./taxonomy";
-import type { Thread, ThreadOrder } from "./social";
+import type { LibrarySort, Thread, ThreadOrder } from "./social";
 import type { StudyType } from "./types";
 
 export type Search = Record<string, string | string[] | undefined>;
@@ -71,21 +71,25 @@ export function exportHref(state: FeedState, as: "bib" | "ris", scope?: Partial<
 /** How many filters are on. */
 export const filtersOn = (f: FeedState) => [...(f.topic ?? []), ...(f.study ?? []), f.outcome, f.institution, f.from ?? f.to, f.oa, f.pdf, f.discussed, f.figures, f.full].filter(Boolean).length;
 
-export type PeopleState = { q?: string; topic?: string; sort: NonNullable<PeopleQuery["sort"]>; page: number };
+export type PeopleState = { q?: string; topic?: string; /** Only who gave this address. */ institution?: string; sort: NonNullable<PeopleQuery["sort"]>; page: number };
 export function readPeople(s: Search): PeopleState {
-  const { q, topic, page } = readFeed(s, "new"), sort = one(s.sort);
-  return { q, topic: topic?.[0], page, sort: sort === "recent" || sort === "cited" || sort === "name" ? sort : "papers" };
+  const { q, topic, institution, page } = readFeed(s, "new"), sort = one(s.sort);
+  return { q, topic: topic?.[0], institution, page, sort: sort === "recent" || sort === "cited" || sort === "name" ? sort : "papers" };
 }
 export type PlacesState = { q?: string; country?: string; sort: NonNullable<PlaceQuery["sort"]>; page: number };
 export function readPlaces(s: Search): PlacesState {
   const { q, page } = readFeed(s, "new"), sort = one(s.sort);
   return { q, page, country: one(s.country)?.slice(0, 60) || undefined, sort: sort === "cited" || sort === "name" ? sort : "papers" };
 }
-/** The address of a page of people or institutions, with its filters. */
-export function pageHref(path: string, { page, sort, ...filters }: { page: number; sort: string } & Record<string, string | number | undefined>): string {
+export function readLibrary(s: Search): { q?: string; sort: LibrarySort; page: number } {
+  const { q, page } = readFeed(s, "new"), sort = one(s.sort);
+  return { q, page, sort: sort === "new" || sort === "cited" || sort === "title" ? sort : "starred" };
+}
+/** The address of a page of people, institutions or starred papers, with its filters. Without the order that the page has by itself. */
+export function pageHref(path: string, { page, sort, ...filters }: { page: number; sort?: string } & Record<string, string | number | undefined>): string {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(filters)) if (v) p.set(k, String(v));
-  if (sort !== "papers") p.set("sort", sort);
+  if (sort && sort !== "papers" && sort !== "starred") p.set("sort", sort);
   if (page > 1) p.set("page", String(page));
   return p.size ? `${path}?${p}` : path;
 }

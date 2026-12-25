@@ -14,6 +14,13 @@ export function SignInLink() {
   return <Link href="/sign-in" className="btn btn-main ml-1" onClick={(e) => { if (e.metaKey || e.ctrlKey || location.pathname.startsWith("/sign-")) return; e.preventDefault(); router.push(signInHref()); }}>Sign in</Link>;
 }
 
+/** Marks the page itself, and the part of the site that a page such as the notes in the library belongs to. */
+const current = (path: string, href: string) => (path === href ? "page" : href !== "/" && path.startsWith(`${href}/`) ? "true" : undefined);
+export function MainNav({ links }: { links: { href: string; label: string }[] }) {
+  const path = usePathname();
+  return <nav aria-label="Main" className="hidden items-center gap-1 lg:ml-auto lg:flex">{links.map((l) => <Link key={l.href} href={l.href} aria-current={current(path, l.href)} className="quiet aria-[current]:bg-sunk aria-[current]:font-semibold aria-[current]:text-ink">{l.label}</Link>)}</nav>;
+}
+
 /** The small-screen menu. It also holds the links the wide header leaves out. */
 export function NavMenu({ links }: { links: { href: string; label: string }[] }) {
   const ref = useRef<HTMLDetailsElement>(null);
@@ -29,8 +36,15 @@ export function NavMenu({ links }: { links: { href: string; label: string }[] })
     return () => { document.removeEventListener("click", close); document.removeEventListener("keydown", close); };
   }, []);
   return <details ref={ref} className="relative lg:hidden"><summary className="quiet list-none px-2.5" aria-label="Menu"><MenuIcon size={19} aria-hidden /></summary>
-    <nav aria-label="Menu" className="absolute right-0 z-40 mt-2 w-52 rounded-xl border border-rule bg-card p-1.5 shadow-lg shadow-ink/10">{links.map((l) => <Link key={l.href} href={l.href} aria-current={path === l.href ? "page" : undefined} className="flex min-h-11 items-center rounded-md px-3 font-medium hover:bg-sunk aria-[current]:text-green">{l.label}</Link>)}<ThemeToggle row /></nav>
+    <nav aria-label="Menu" className="menu absolute right-0 z-40 mt-2 w-52 rounded-xl border border-rule bg-card p-1.5 shadow-lg shadow-ink/10">{links.map((l) => <Link key={l.href} href={l.href} aria-current={current(path, l.href)} className="flex min-h-11 items-center rounded-md px-3 font-medium hover:bg-sunk aria-[current]:text-green">{l.label}</Link>)}<ThemeToggle row /></nav>
   </details>;
+}
+
+/** Leads to what a notification is about, and marks it as read, also when it is opened in a new tab. */
+export function Notice({ id, unread, href, className, children }: { id: string; unread: boolean; href: string; className: string; children: React.ReactNode }) {
+  const router = useRouter();
+  const read = () => { if (unread) markRead({ id }).then((r) => { if (r.ok) router.refresh(); }, () => {}); };
+  return <Link href={href} className={className} onClick={read} onAuxClick={(e) => { if (e.button === 1) read(); }}>{children}</Link>;
 }
 
 export function MarkRead() {

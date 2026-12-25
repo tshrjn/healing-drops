@@ -8,7 +8,7 @@ import { CommentOnFigure } from "./quoting";
 /* eslint-disable @next/next/no-img-element */
 
 /** The figures that the licence lets us show. Any of them opens larger, with the full caption and credit, and the arrow keys go to the next. */
-export function Figures({ items, canComment }: { items: Figure[]; canComment: boolean }) {
+export function Figures({ items, canComment, beside }: { items: Figure[]; canComment: boolean; /** In the narrow column beside a PDF. */ beside?: boolean }) {
   const box = useRef<HTMLDialogElement>(null), [at, setAt] = useState<number | null>(null);
   const name = (n: number) => items[n].label ?? (items.length > 1 ? `Figure ${n + 1} of ${items.length} shown here` : "Figure"), alt = (n: number) => `${name(n)} from the paper${items[n].caption ? ", described in its caption" : ""}`;
   const credit = (f: Figure) => <span className="text-muted">{f.attribution}. {f.license}.</span>;
@@ -22,8 +22,8 @@ export function Figures({ items, canComment }: { items: Figure[]; canComment: bo
       <figcaption className="mt-2 max-w-[70ch] text-sm text-soft">{first.label && <strong className="text-ink">{first.label}. </strong>}{first.caption} {credit(first)}</figcaption>
       {canComment && <CommentOnFigure caption={first.caption.slice(0, 200)} />}
     </figure>
-    {items.length > 1 && <ul aria-label="More figures" className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4">{items.slice(1).map((f, i) => <li key={f.url}>
-      <a {...opens(i + 1)} className="group block cursor-zoom-in text-[0.8125rem] text-soft"><img src={f.url} alt={alt(i + 1)} loading="lazy" className="aspect-4/3 w-full rounded-md border border-rule bg-white object-contain p-1 group-hover:border-control" /><span className="mt-1.5 line-clamp-2">{f.label && <strong className="text-ink">{f.label}. </strong>}{f.caption}</span></a>
+    {items.length > 1 && <ul aria-label="More figures" className={`mt-4 grid grid-cols-2 gap-x-4 gap-y-4 ${beside ? "" : "sm:grid-cols-4"}`}>{items.slice(1).map((f, i) => <li key={f.url}>
+      <a {...opens(i + 1)} className="group block cursor-zoom-in text-note text-soft"><img src={f.url} alt={alt(i + 1)} loading="lazy" className="aspect-4/3 w-full rounded-md border border-rule bg-white object-contain p-1 group-hover:border-control" /><span className="mt-1.5 line-clamp-2">{f.label && <strong className="text-ink">{f.label}. </strong>}{f.caption}</span></a>
     </li>)}</ul>}
     <dialog ref={box} aria-label={at === null ? "Figure" : name(at)} onClose={() => setAt(null)} onClick={(e) => { if (e.target === box.current) box.current.close(); }}
       onKeyDown={(e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); step(e.key === "ArrowRight" ? 1 : -1); } }} className="m-auto max-h-[96dvh] w-[min(76rem,96vw)] max-w-none rounded-2xl border border-rule bg-card text-ink outline-none backdrop:bg-black/70">

@@ -31,7 +31,7 @@ export function LongText({ text, className = "" }: { text: string; className?: s
 }
 
 /** A row that can be wider than the screen. It fades at the side where there is more. */
-export function Rail({ children, className = "", inner }: { children: React.ReactNode; className?: string; inner?: React.Ref<HTMLDivElement> }) {
+export function Rail({ children, className = "", inner, ...rest }: { inner?: React.Ref<HTMLDivElement> } & React.ComponentProps<"div">) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current!, read = () => { el.dataset.more = `${el.scrollLeft > 4 ? "l" : ""}${el.scrollWidth - el.clientWidth - el.scrollLeft > 4 ? "r" : ""}`; };
@@ -40,5 +40,5 @@ export function Rail({ children, className = "", inner }: { children: React.Reac
     size.observe(el); el.addEventListener("scroll", read, { passive: true });
     return () => { size.disconnect(); el.removeEventListener("scroll", read); };
   }, [inner]);
-  return <div ref={ref} className={`rail flex overflow-x-auto ${className}`}>{children}</div>;
+  return <div {...rest} ref={ref} className={`rail flex overflow-x-auto ${className}`}>{children}</div>;
 }

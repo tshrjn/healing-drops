@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
 import { siteAddress } from "../src/lib/brand";
@@ -125,6 +125,19 @@ describe("the address of an export", () => {
 });
 
 describe("the style sheet", () => {
+  it("uses only the sizes of letters that the stylesheet names", () => {
+    const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".tsx") && !f.includes("share-image") && !f.includes("opengraph-image"));
+    const odd = files.flatMap((f) => [...readFileSync(`src/${f}`, "utf8").matchAll(/text-\[[^\]]*\d(?:rem|px|em|vw)[^\]]*\]/g)].map((m) => `${f} ${m[0]}`));
+    expect([files.length > 40, odd]).toEqual([true, []]);
+    const css = readFileSync("src/app/globals.css", "utf8");
+    expect(css).not.toMatch(/text-\[[\d.]+rem\]/);
+    expect([...css.matchAll(/--text-[a-z0-9]+: [\d.]+rem/g)].length).toBeLessThanOrEqual(8);
+  });
+  it("moves nothing for longer than a fifth of a second when something opens, and nothing at all for who asked for that", () => {
+    const css = readFileSync("src/app/globals.css", "utf8"), times = [...css.matchAll(/animation: (?:rise|drop|fade|pop) (\d+)ms/g)].map((m) => Number(m[1]));
+    expect(times.length).toBeGreaterThan(3); for (const t of times) expect(t >= 150 && t <= 200, `${t} ms`).toBe(true);
+    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{ \*, ::before, ::after, ::backdrop \{ transition-duration: 0\.01ms !important; animation-duration: 0\.01ms !important/);
+  });
   it("has no rule that makes the browser look at the whole page for every word of a PDF", () => {
     const css = readFileSync("src/app/globals.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     // Such a rule asks what is on the page and then styles something else on it: "html:has(.a) .b". On a phone it took ten seconds.

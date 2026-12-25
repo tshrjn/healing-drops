@@ -77,11 +77,25 @@ describe.skipIf(!base)("community (postgres)", () => {
     await db.execute(sql`update users set created_at = now() - interval '2 days'`);
     expect((await cat.list({ sort: "starred" })).items.map((p) => p.id)).toEqual(["9002", "9003"]);
     await db.execute(sql`update users set created_at = now()`);
-    expect(await s.library(db, "ana", 1, 10)).toEqual({ ids: ["9003", "9002"], total: 2 });
+    expect(await s.library(db, "ana", 1, 10)).toEqual({ ids: ["9003", "9002"], total: 2, all: 2 });
     expect(Object.fromEntries(await s.activityOf(db, "bo", ["9002", "9003"]))).toEqual({ 9002: { stars: 2, comments: 0, starred: true }, 9003: { stars: 1, comments: 0, starred: false } });
     await s.setStar(db, "bo", "9002", false);
     expect(await starsOf("9002")).toBe(1);
     await expect(s.setStar(db, "ana", "nope", true)).rejects.toThrow(s.UserError);
+  });
+  it("searches and sorts what a reader starred, and only that", async () => {
+    await user("lib"); await db.execute(sql`insert into stars (user_id, paper_id, created_at) select 'lib', id, now() - (row_number() over (order by id)) * interval '1 minute' from papers where id in ('9002', '9003', '9004', '9005')`);
+    const ids = async (o?: Parameters<typeof s.library>[4]) => (await s.library(db, "lib", 1, 10, o)).ids;
+    expect(await ids()).toEqual(["9002", "9003", "9004", "9005"]);
+    expect(await ids({ sort: "new" })).toEqual(["9002", "9003", "9005", "9004"]);
+    expect(await ids({ sort: "cited" })).toEqual(["9004", "9002", "9003", "9005"]); // the retracted one last
+    const byTitle = await ids({ sort: "title" }); // the two on eczema stand as the language of the database puts them
+    expect([byTitle[0], byTitle.slice(1, 3).sort(), byTitle[3]]).toEqual(["9002", ["9003", "9004"], "9005"]);
+    expect(await s.library(db, "lib", 1, 10, { q: "eczema" })).toEqual({ ids: ["9003", "9004"], total: 2, all: 4 });
+    expect(await s.library(db, "lib", 2, 1, { q: "eczema", sort: "new" })).toEqual({ ids: ["9004"], total: 2, all: 4 });
+    expect(await s.library(db, "lib", 1, 10, { q: "stability" })).toEqual({ ids: [], total: 0, all: 4 }); // 9006 fits, but has no star
+    expect(await ids({ q: "  " })).toHaveLength(4);
+    await s.eraseUser(db, "lib");
   });
   it("gives a retracted paper no new stars, keeps the ones it had, and lists it nowhere for them", async () => {
     await expect(s.setStar(db, "ana", "9005", true)).rejects.toMatchObject({ status: 409 });
@@ -187,7 +201,7 @@ describe.skipIf(!base)("community (postgres)", () => {
     const t = (await s.thread(db, "9003", "ana")).items;
     expect(t[0]).toMatchObject({ body: "Hello", anchor: "abstract", quote: "Invented abstract number 9003", quoteChecked: true, page: null, mine: true, depth: 0 });
     expect(t[1]).toMatchObject({ depth: 1, replyTo: "ana", mine: false });
-    await s.markAllRead(db, "ana");
+    await s.markRead(db, "ana");
     expect(await s.unreadCount(db, "ana")).toBe(0);
     await expect(s.addComment(db, "bo", { paperId: "9002", parentId: top, body: "wrong paper" })).rejects.toThrow(s.UserError);
     await expect(s.addComment(db, "bo", { paperId: "9002", body: "   " })).rejects.toThrow(s.UserError);

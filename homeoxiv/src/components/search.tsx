@@ -41,9 +41,9 @@ export function useGo() {
 }
 
 export const OPTION = "flex min-h-9 cursor-pointer items-baseline justify-between gap-3 px-4 py-1.5 aria-selected:bg-sunk pointer-coarse:min-h-11 pointer-coarse:items-center";
-export const GroupName = ({ children }: { children: React.ReactNode }) => <p aria-hidden className="px-4 pt-2 pb-0.5 text-[0.8125rem] font-bold text-muted">{children}</p>;
-export const Suggested = ({ item: c, mark }: { item: Suggestion; mark: Term[] }) => <><span className="min-w-0"><span className="line-clamp-2"><Marked text={c.label} terms={mark} /></span>{c.about && <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.8125rem] text-muted">{c.retracted && <strong className="rounded bg-warn px-1.5 text-paper">Retracted</strong>}{c.about}{c.alone && <span className="chip chip-warn py-0">No comparison group</span>}{c.trial && <span className="chip chip-warn py-0">A report of this trial was retracted</span>}</span>}</span>{c.note && <span className="shrink-0 text-muted">{c.note}</span>}</>;
-export const Kbd = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => <kbd className={`rounded border border-rule-strong bg-sunk px-1.5 py-0.5 font-sans text-[0.8125rem] font-semibold whitespace-nowrap text-soft ${className}`}>{children}</kbd>;
+export const GroupName = ({ children }: { children: React.ReactNode }) => <p aria-hidden className="px-4 pt-2 pb-0.5 text-note font-bold text-muted">{children}</p>;
+export const Suggested = ({ item: c, mark }: { item: Suggestion; mark: Term[] }) => <><span className="min-w-0"><span className="line-clamp-2"><Marked text={c.label} terms={mark} /></span>{c.about && <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-note text-muted">{c.retracted && <strong className="rounded bg-warn px-1.5 text-paper">Retracted</strong>}{c.about}{c.alone && <span className="chip chip-warn py-0">No comparison group</span>}{c.trial && <span className="chip chip-warn py-0">A report of this trial was retracted</span>}</span>}</span>{c.note && <span className="shrink-0 text-muted">{c.note}</span>}</>;
+export const Kbd = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => <kbd className={`rounded border border-rule-strong bg-sunk px-1.5 py-0.5 font-sans text-note font-semibold whitespace-nowrap text-soft ${className}`}>{children}</kbd>;
 
 const never = () => () => {};
 /** The name of the key for shortcuts, which is another one on a Mac. */
@@ -87,7 +87,7 @@ export function SearchBox({ initial = "", autoFocus, hint, keep = "" }: { initia
       </div>; })}
       {shown && !fresh && <div {...row(flat.length)} onClick={() => go(all)}><span className="font-semibold text-royal">See all results for “{words}”{keep && ", with the filters that are on"}</span></div>}
     </div>
-    {shown && fresh && <div className="flex items-start justify-between gap-3 border-t border-rule px-4 py-2 text-[0.8125rem] text-muted" onMouseDown={(e) => e.preventDefault()}>
+    {shown && fresh && <div className="flex items-start justify-between gap-3 border-t border-rule px-4 py-2 text-note text-muted" onMouseDown={(e) => e.preventDefault()}>
       <p><Kbd>“double blind”</Kbd> finds the exact words, <Kbd>flu OR cold</Kbd> either word, and <Kbd>asthma -children</Kbd> leaves a word out.</p>
       {before.length > 0 && <button type="button" className="link shrink-0 pointer-coarse:py-2" onClick={() => { recent.clear(); setPast([]); }}>Clear recent</button>}
     </div>}</div>

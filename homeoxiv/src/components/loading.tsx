@@ -18,5 +18,5 @@ export const PaperLoading = () => <Frame label="Loading the paper">
 
 export const PdfLoading = () => <Frame label="Loading the PDF">
   <div className="space-y-3 py-3"><Bar className="h-6 w-3/4" /><Bar className="h-4 w-1/2" /></div>
-  <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-8"><div className="aspect-[210/297] w-full rounded bg-card shadow-sm shadow-ink/20" /><div className="hidden space-y-3 lg:block">{Array.from({ length: 8 }, (_, i) => <Bar key={i} className="h-4 w-full" />)}</div></div>
+  <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_25rem]"><div className="aspect-[210/297] w-full rounded bg-card shadow-sm shadow-ink/20" /><div className="hidden space-y-3 lg:block">{Array.from({ length: 8 }, (_, i) => <Bar key={i} className="h-4 w-full" />)}</div></div>
 </Frame>;

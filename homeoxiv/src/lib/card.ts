@@ -1,13 +1,14 @@
 import { blurb, partialSample, type Blurb } from "./blurb";
 import { groupsIn, subjectIn, type Subject } from "./drawing";
 import { num } from "./format";
+import { peopleIn } from "./sample";
 import { againstOf, CAVEATS, caveatOf, noComparison, OUTCOMES, pooled, resultOf, studyLabel, TOPIC_BY_ID, underRetraction, type Against, type Caveat, type Outcome } from "./taxonomy";
 import type { Paper } from "./types";
 
 /** What a list shows of a paper, and nothing else. It is worked out when the catalogue is loaded, so a list never reads whole papers. */
 export type Card = Pick<Paper, "id" | "pmid" | "doi" | "title" | "journal" | "publishedAt" | "studyType" | "aboutHomeopathy" | "isPreprint" | "isRetracted" | "citedBy"> & {
   authors: { id: string; name: string }[]; authorCount: number; places: { id: string; name: string }[]; placeCount: number;
-  figure: string | null; hasPdf: boolean; participants: number | null; /** What is known of the sample when the total is not. */ sample?: string; /** No comparison group. */ alone: boolean; /** What sets a randomised trial apart from a double-blind one against placebo. */ caveat?: Caveat; /** What the authors report, for studies that can show it. */ result?: Outcome; blurb: Blurb | null;
+  figure: string | null; hasPdf: boolean; participants: number | null; /** They are only those whose results were analysed. */ analysed?: true; /** What is known of the sample when the total is not. */ sample?: string; /** No comparison group. */ alone: boolean; /** What sets a randomised trial apart from a double-blind one against placebo. */ caveat?: Caveat; /** What the authors report, for studies that can show it. */ result?: Outcome; blurb: Blurb | null;
   /** What it was compared with. */ against?: Against; /** How many studies a systematic review took in. */ pooled?: { n: number; of: string };
   /** The summary was made from the full paper. */ fullText?: true;
   /** The sizes of the compared groups, when they are on record and add up to everybody. */ groups?: number[]; /** What laboratory work was done in, when that is on record. */ subject?: Subject;
@@ -21,12 +22,12 @@ export const cardOf = (p: Paper): Card => ({
   id: p.id, pmid: p.pmid, doi: p.doi, title: p.title, journal: p.journal, publishedAt: p.publishedAt, studyType: p.studyType, aboutHomeopathy: p.aboutHomeopathy,
   isPreprint: p.isPreprint, isRetracted: p.isRetracted, citedBy: p.citedBy,
   authors: p.authors.slice(0, 3).map(({ id, name }) => ({ id, name })), authorCount: p.authors.length, places: p.institutions.slice(0, 1).map(({ id, name }) => ({ id, name })), placeCount: p.institutions.length,
-  figure: p.isRetracted ? null : p.figure?.url ?? null, hasPdf: !!p.pdfUrl, participants: p.isRetracted ? null : p.summary?.participants ?? null, sample: partialSample(p) ?? undefined, alone: noComparison(p), caveat: caveatOf(p) ?? undefined, result: resultOf(p) ?? undefined, against: againstOf(p) ?? undefined, pooled: pooled(p) ?? undefined, groups: groupsOf(p) ?? undefined, fullText: (!p.isRetracted && p.summary?.basis === "full-text") || undefined, subject: (p.studyType === "laboratory" && !p.isRetracted && subjectIn(p.summary?.studyDesign, p.title)) || undefined, blurb: short(blurb(p)), retractedTrial: p.retractedTrial ? true : undefined,
+  figure: p.isRetracted ? null : p.figure?.url ?? null, hasPdf: !!p.pdfUrl, participants: peopleIn(p)?.n ?? null, analysed: peopleIn(p)?.analysed || undefined, sample: partialSample(p) ?? undefined, alone: noComparison(p), caveat: caveatOf(p) ?? undefined, result: resultOf(p) ?? undefined, against: againstOf(p) ?? undefined, pooled: pooled(p) ?? undefined, groups: groupsOf(p) ?? undefined, fullText: (!p.isRetracted && p.summary?.basis === "full-text") || undefined, subject: (p.studyType === "laboratory" && !p.isRetracted && subjectIn(p.summary?.studyDesign, p.title)) || undefined, blurb: short(blurb(p)), retractedTrial: p.retractedTrial ? true : undefined,
   topics: p.topics.length ? p.topics : undefined,
 });
 
 /** Only of a study that compares people, so that men and women, or the towns of a survey, are not drawn as if they had been. */
-const groupsOf = (p: Paper) => (underRetraction(p) || noComparison(p) || !(p.studyType === "rct" || againstOf(p)) ? null : groupsIn(p.summary?.sampleSize, p.summary?.participants));
+const groupsOf = (p: Paper) => (underRetraction(p) || noComparison(p) || !(p.studyType === "rct" || againstOf(p)) ? null : groupsIn(p.summary?.sampleSize, peopleIn(p)?.n));
 
 /** An abstract is cut to what two or three lines can hold. An AI summary is never cut. */
 const short = (b: Blurb | null) => (b?.label === "From the abstract" && b.text.length > 420 ? { ...b, text: `${b.text.slice(0, 420).replace(/\s+\S*$/, "")}...` } : b);
@@ -37,7 +38,7 @@ const WHERE: Record<Subject, string> = { animals: "Study in animals", plants: "S
 export type Tile = { count: [string, string] | null; /** What it is, in words, when there is nothing to count. */ kind: string | null; lines: string[]; /** The first line is a warning. */ warn: boolean; result: string | null; /** The sizes of what was counted: one for everybody, or one for each compared group. */ groups: number[] | null };
 /** The words on the drawing of a study, and what it draws. Each is a fact we hold, and what we do not know is left out. */
 export function tileOf(p: Card): Tile {
-  const count: Tile["count"] = p.participants ? [num(p.participants), p.participants === 1 ? "person" : "people"] : p.pooled ? [num(p.pooled.n), p.pooled.of] : null;
+  const count: Tile["count"] = p.participants ? [num(p.participants), `${p.participants === 1 ? "person" : "people"}${p.analysed ? " analysed" : ""}`] : p.pooled ? [num(p.pooled.n), p.pooled.of] : null;
   const lines = p.isRetracted ? ["Withdrawn by the journal"] : p.retractedTrial ? ["Linked to a retraction"] : p.alone ? ["No comparison group"] : p.caveat ? [`${CAVEATS[p.caveat].label}${p.caveat !== "no-placebo" && p.against === "placebo" ? ", placebo" : ""}`]
     : [...(p.studyType === "systematic-review" && count ? [] : [PLAINLY[p.studyType] ?? []].flat()), ...(p.against ? [AGAINST[p.against]] : [])];
   const kind = count || p.isRetracted ? null : p.subject ? WHERE[p.subject] : p.studyType === "laboratory" ? "Laboratory study" : p.studyType === "other" ? "Other paper" : studyLabel(p.studyType, p.alone);

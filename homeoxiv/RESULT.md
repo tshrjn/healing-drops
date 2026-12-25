@@ -13,7 +13,8 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 - PDF reader where the licence allows it, with contents, search, page keys, fit width, whole page, full screen and download, the summary, discussion or details beside it, and marks where readers commented
 - All charts and diagrams of a paper that the licence lets us show, with a larger view
 - Cite and share from cards and papers, reference files for one paper, the papers of a list or the whole library, the summary as text with its reference, and RSS for the front page, topics, authors and institutions
-- Command box on Ctrl K or ⌘K, and a strip of papers per year on author and institution pages
+- Command box on Ctrl K or ⌘K, with the actions of the paper on screen and its authors, institutions and topics
+- Author and institution pages with years, citations, kinds of study and a strip of papers per year
 - Search over papers, people, institutions and topics, with suggestions while typing, recent searches, exact words, OR, and “linde 1997” for a paper by its author and year. A question that fewer than ten papers match in full also shows the closest ones, under a heading of their own. Pages for each author, institution and topic, and lists of all people and institutions
 - Accounts by email, stars, follows, threaded comments on a chosen passage, drafts that survive sign-in, notifications, reports, daily limits and moderation
 - Reported comments stay in the queue as they were written, and a moderator can suspend an account, which then holds for its email address
@@ -33,10 +34,12 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 
 | What | How |
 |---|---|
-| Rules, catalogue, community, sign-in | 541 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
+| Rules, catalogue, community, sign-in | 560 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
 | Sign-up, code, reset, star, comment, reply, report, hide, delete my data | 40 steps driven through Chromium against that stand-in, plus 34 for private highlights and notes, 11 for drafts and PDF marks, 27 for names, the phone header, the section bar and the citation sheet, 29 for the PDF page and 35 for its contents, views and panel, 44 for the safety rules, 32 for citing, sharing, filters, figures, commands and keys, and 27 for the institution field, year bars, copying, list files and links to comments |
 | Names, reports, suspension, order of comments | 21 more steps driven through Chromium with a writer, a reader and a moderator. Then 28 for a comment sent twice or after a lost answer, a very long comment, the first-day limit, a reader named like an author, a suspension that outlasts “Delete my data”, and 300 made-up addresses, which leave nothing in the cache |
 | Search and phone | 44 steps driven through Chromium at 1440px and 390px: author and year, the closest list, kept filters, recent searches, the filter sheet, the sign-in bubble, the PDF bars, double tap, full screen and affiliations. The same author and year searches run as tests on the real catalogue, in memory and in Postgres. The height that a finger can hit was measured for the links on seven pages |
+| PDF panel, commands, citations, library, headers | 62 steps driven through Chromium at 1440px and 390px, signed in and signed out: every tab beside the PDF, each new key, the sheets in full screen, the last citation form remembered, search and order in the library, an unfollow taken back, one notification read, the dark wait for a PDF, and no motion for a reader who asked for none |
+| Sizes of letters | Eight in use where there were sixteen. A test keeps others out |
 | The PDF on a phone | Two style rules made the browser look at the whole page again for each word of the PDF, 11 seconds of work in all. It is 0.6 now, and a test keeps such rules out. The Tab key in the bars at the top scrolled the page by 430px at a time, on every page. It no longer moves |
 | A database that drops connections | A small go-between dropped them on purpose. A lost read or a failed connection is tried once more, a write never is. With the database away, every page keeps its header and offers “Try again” |
 | Accounts on the real sign-in service | Names of the doctor and the clinic are refused. One email with a code at sign-up, and one at a sign-in that is not confirmed yet. The tenth wrong password blocks the address for 15 minutes. A star asked for before signing in is in the Library afterwards. After “Delete my data”, the old email and password are refused |
@@ -51,7 +54,7 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 | Loading the catalogue | From a database 200 ms away, a load takes 10 seconds when 236 institutions have moved and 6 when little has changed. The version before took minutes, one round trip for each page that moved. A reader who stars a changing paper meanwhile waited 2.2 seconds at most, and before for the whole load. Both versions leave the same data in every table |
 | Attack paths | Null bytes in addresses gave a server error on seven pages and now give “not found”. The content policy is on, and all 287 pages above run under it |
 | Long discussions | 2,000 replies in one chain load in under a second. Before, 900 crashed the browser tab |
-| Numbers of people | The number on every card was compared with the numbers in its summary. 32 counted people who were only recruited or enrolled, or belonged to another study, and were corrected by reading the summary's own account of who was randomised or analysed. A test now holds every paper to this |
+| Numbers of people | The number on every card was compared with the numbers in its summary. 32 counted people who were only recruited or enrolled, or belonged to another study, and were corrected by reading the summary's own account of who was randomised or analysed. A test now holds every paper to this. 50 papers give only the number analysed, or fewer than joined, and now say “analysed”. For 8 of these, the number stood only in the text |
 | Study types | The title of every paper labelled as a trial was read, and its text checked for plant and animal subjects. All 164 are studies in people. Retraction notices, plant and animal experiments no longer count as trials |
 | Institutions | All 1,286 names were read. Spellings, translations and old names of one place now share a page, which leaves 1,099. Bodies that only sound alike stay apart. 15 addresses that named two places were split later, and all but 7 of the 100 missing countries were filled in from the printed address or the name |
 | Authors | 113 names had more than one page, 259 pages in all. The papers behind them were compared by hand. 72 people were joined, each with a written reason, and 34 names keep two pages because nothing shows that they are one person |
@@ -59,7 +62,7 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 | Papers that leave | A paper that leaves the list is hidden everywhere and comes back with its stars and comments. A load that would hide many papers stops |
 | Database down | Every kind of page answers with a server error, so search engines do not index the message |
 | Same name, one journal | Two papers in one journal by the same name are joined only when they name no institution and no other author. That rule now joins 29 papers of 10 people, all read by hand, where it joined 55 before, some of them wrongly |
-| Layout | 4 cards at 1440x900, a full card on the first phone screen, no sideways scroll at 320px on 18 pages. On 60 papers on a phone, the first words of the summary, or of the abstract, stand 587px from the top at the median, where it was 668 before the names were put closer together |
+| Layout | 4 cards at 1440x900, a full card on the first phone screen, no sideways scroll at 320px on 18 pages. On 60 papers on a phone, the first words of the summary, or of the abstract, stand 635px from the top at the median |
 | Drawings | Worked out for all 1,427 papers without a figure. None is empty. 503 show a number of people or studies, 133 say that the work was done in animals, plants or cells, and 59 show the compared groups |
 | Name search | Without an index it takes under 1 ms for 4,295 authors and 1,101 institutions on a local Postgres, so none was added |
 | No settings | A clean clone builds and runs read-only |
@@ -79,7 +82,7 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 
 ## Next
 
-1. Load the catalogue again, so that search in the database finds papers by their year
+1. Load the catalogue again, so that cards say when a number is of those analysed, and institutions stand in the order of an author's own papers
 2. Work through review findings
 
 ## To decide

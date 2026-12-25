@@ -36,12 +36,20 @@ function wanted(q: string): SQL {
   // "migraine or homeop" asks for either.
   return head && head === before ? sql`(${whole} || (websearch_to_tsquery('english', ${head}) && ${open}))` : sql`(${whole} || ${open})`;
 }
+/** Papers with the words, with the number, or by the author and from the year that were typed. */
+export function matching(q: string) {
+  const query = wanted(q), number = identifier(q), ref = citation(q);
+  const byNumber = number ? like(papers.ids, /^(pmc)?\d+$/.test(number) ? `% ${number}%` : `%${escape(number)}%`) : undefined;
+  // Someone who types a surname and a year has one paper in mind.
+  const cited = ref ? and(gte(papers.publishedAt, `${ref.year}-01-01`), lte(papers.publishedAt, `${ref.year}-12-31`), ...ref.names.map((n) => sql`${papers.authorIds} && array(select ${authors.id} from ${authors} where ${authors.search} || ' ' like ${`% ${n} %`})`)) : undefined;
+  return { query, byNumber, cited, any: or(sql`${papers.search} @@ ${query}`, byNumber, cited)! };
+}
+/** Not retracted, and no other report of the same trial was. Papers loaded before that was known have no mark. */
+export const stands = sql`(not ${papers.isRetracted} and ${papers.card}->>'retractedTrial' is null)`;
 const lifted = (n: SQL) => sql`(${n} * case ${papers.studyType} ${sql.join(Object.entries(LIFT).map(([k, by]) => sql`when ${k} then ${by}::float`), sql` `)} else 1 end)`;
 
 export function postgresCatalog(db: Db): Catalog {
   const about = eq(papers.aboutHomeopathy, true), listed = eq(papers.listed, true), readable = sql`(${papers.card}->>'hasPdf')::boolean`, pictured = sql`${papers.card}->>'figure' is not null`, whole = sql`(${papers.card}->>'fullText')::boolean`;
-  /** Not retracted, and no other report of the same trial was. Papers loaded before that was known have no mark. */
-  const stands = sql`(not ${papers.isRetracted} and ${papers.card}->>'retractedTrial' is null)`;
   /** The page with this id, or the one it became part of. */
   const at = (kind: "paper" | "institution", col: typeof papers.id | typeof institutions.id, id: string) => or(eq(col, id), eq(col, sql`(select ${pageAliases.targetId} from ${pageAliases} where ${pageAliases.kind} = ${kind} and ${pageAliases.id} = ${id})`));
 
@@ -61,11 +69,7 @@ export function postgresCatalog(db: Db): Catalog {
   /** Each filter apart, so that the counts beside one filter can leave that one out. */
   const conditions = async (q: ListQuery) => {
     const near = q.q?.trim() && q.any ? await closeness(q) : null;
-    const query = q.q?.trim() ? wanted(q.q) : null, number = q.q ? identifier(q.q) : null;
-    const byNumber = number ? like(papers.ids, /^(pmc)?\d+$/.test(number) ? `% ${number}%` : `%${escape(number)}%`) : undefined;
-    // Someone who types a surname and a year has one paper in mind.
-    const ref = q.q ? citation(q.q) : null;
-    const cited = ref && and(gte(papers.publishedAt, `${ref.year}-01-01`), lte(papers.publishedAt, `${ref.year}-12-31`), ...ref.names.map((n) => sql`${papers.authorIds} && array(select ${authors.id} from ${authors} where ${authors.search} || ' ' like ${`% ${n} %`})`));
+    const { query, byNumber, cited, any } = q.q?.trim() ? matching(q.q) : { query: null };
     const follows = q.follows && [
       q.follows.author.length ? arrayOverlaps(papers.authorIds, q.follows.author) : undefined,
       q.follows.institution.length ? arrayOverlaps(papers.institutionIds, q.follows.institution) : undefined,
@@ -87,7 +91,7 @@ export function postgresCatalog(db: Db): Catalog {
       stands: q.sound || POPULAR.includes(q.sort) ? stands : undefined,
       sound: q.sound ? sql`(${papers.studyType} <> 'case-report' and coalesce((${papers.card}->>'alone')::boolean, false) = false)` : undefined,
       sort: q.sort === "starred" ? and(gt(papers.starCount, 0), sql`${starsThatCount} > 0`) : q.sort === "trending" ? sql`${papers.id} in (select paper_id from ${recent} r)` : undefined,
-      words: near ? sql`${near.sum} > 0 and ${near.sum} >= ${CLOSE} * (select max(${near.sum}) from ${papers} where ${and(listed, q.about ? about : undefined)})` : query ? or(sql`${papers.search} @@ ${query}`, byNumber, cited ?? undefined) : undefined,
+      words: near ? sql`${near.sum} > 0 and ${near.sum} >= ${CLOSE} * (select max(${near.sum}) from ${papers} where ${and(listed, q.about ? about : undefined)})` : any,
       follows: follows && (follows.length ? or(...follows) : sql`false`),
     };
     const where = (but?: keyof typeof parts) => and(listed, ...Object.entries(parts).filter(([k]) => k !== but).map(([, v]) => v))!;
@@ -176,7 +180,12 @@ export function postgresCatalog(db: Db): Catalog {
       const year = sql<string>`extract(year from ${papers.publishedAt})::text`;
       return Object.fromEntries((await db.select({ year, n: count() }).from(papers).where(and(listed, arrayContains(kind === "author" ? papers.authorIds : papers.institutionIds, [id]))).groupBy(sql`1`).orderBy(sql`1`)).map((r) => [r.year, r.n]));
     },
-    retracted: (kind, id) => db.$count(papers, and(listed, papers.isRetracted, arrayContains(kind === "author" ? papers.authorIds : papers.institutionIds, [id]))),
+    counts: async (kind, id) => {
+      const mine = and(listed, arrayContains(kind === "author" ? papers.authorIds : papers.institutionIds, [id]));
+      const rows = await db.select({ study: papers.studyType, n: count(), retracted: sql<number>`(count(*) filter (where ${papers.isRetracted}))::int`, citations: sql<number>`coalesce(sum(${papers.citedBy}) filter (where ${about} and ${stands}), 0)::int` }).from(papers).where(mine).groupBy(papers.studyType);
+      const sum = (k: "retracted" | "citations") => rows.reduce((n, r) => n + r[k], 0);
+      return { retracted: sum("retracted"), citations: sum("citations"), study: Object.fromEntries(rows.map((r) => [r.study, r.n])) };
+    },
     partners: async (kind, id, limit) => {
       const [col, table] = kind === "author" ? [papers.authorIds, authors] as const : [papers.institutionIds, institutions] as const;
       return (await db.execute<{ id: string; name: string; shared: number }>(sql`select t.id, t.name, count(*)::int as shared from ${papers}, unnest(${col}) x join ${table} t on t.id = x where ${listed} and ${arrayContains(col, [id])} and x <> ${id} group by t.id, t.name order by 3 desc, t.name limit ${limit}`)).rows;

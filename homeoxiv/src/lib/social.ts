@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db";
 import { actionUsage, chatUsage, comments, commentVotes, follows, notifications, papers, reports, stars, suspendedEmails, users } from "../db/schema";
+import { matching, stands } from "./catalog/postgres";
 import type { Follows } from "./catalog/types";
 import { matches } from "./follows";
 import { nameProblem, tidyName } from "./display-name";
@@ -146,13 +147,20 @@ export async function activityOf(db: Db | null, userId: string | null | undefine
   return new Map(counts.map(({ id, ...n }) => [id, { ...n, starred: starred.has(id) }]));
 }
 
-export async function library(db: Db, userId: string, page: number, size: number) {
-  const mine = and(eq(stars.userId, userId), eq(papers.listed, true)), on = eq(papers.id, stars.paperId);
-  const [rows, [{ n }]] = await Promise.all([
-    db.select({ id: stars.paperId }).from(stars).innerJoin(papers, on).where(mine).orderBy(desc(stars.createdAt), asc(stars.paperId)).limit(size).offset((page - 1) * size),
-    db.select({ n: count() }).from(stars).innerJoin(papers, on).where(mine),
+const LIBRARY = {
+  starred: [], new: [desc(papers.publishedAt)], title: [sql`regexp_replace(lower(${papers.data}->>'title'), '^[^[:alnum:]]+', '')`],
+  // A retracted paper stays in the library of who starred it, but its citations do not lift it.
+  cited: [desc(stands), desc(papers.citedBy)],
+} satisfies Record<string, SQL[]>;
+export type LibrarySort = keyof typeof LIBRARY;
+/** A reader's starred papers, the newest star first unless asked otherwise. `total` counts those that match the search, and `all` every one. */
+export async function library(db: Db, userId: string, page: number, size: number, { q, sort = "starred" }: { q?: string; sort?: LibrarySort } = {}) {
+  const mine = and(eq(stars.userId, userId), eq(papers.listed, true)), on = eq(papers.id, stars.paperId), found = q?.trim() ? matching(q).any : undefined;
+  const [rows, [n]] = await Promise.all([
+    db.select({ id: stars.paperId }).from(stars).innerJoin(papers, on).where(and(mine, found)).orderBy(...LIBRARY[sort], desc(stars.createdAt), asc(stars.paperId)).limit(size).offset((page - 1) * size),
+    db.select({ all: count(), total: found ? sql<number>`(count(*) filter (where ${found}))::int` : count() }).from(stars).innerJoin(papers, on).where(mine),
   ]);
-  return { ids: rows.map((r) => r.id), total: n };
+  return { ids: rows.map((r) => r.id), ...n };
 }
 
 export type { Anchor };
@@ -416,8 +424,9 @@ export async function inbox(db: Db, userId: string) {
     .where(and(eq(notifications.userId, userId), eq(papers.listed, true), inView)).orderBy(desc(notifications.createdAt)).limit(100);
 }
 
-export async function markAllRead(db: Db, userId: string) {
-  await db.update(notifications).set({ readAt: new Date() }).where(and(eq(notifications.userId, userId), isNull(notifications.readAt)));
+/** All of them, or the one that was opened. */
+export async function markRead(db: Db, userId: string, id?: string) {
+  await db.update(notifications).set({ readAt: new Date() }).where(and(eq(notifications.userId, userId), id ? eq(notifications.id, id) : undefined, isNull(notifications.readAt)));
 }
 
 export async function publicProfile(db: Db, handle: string, viewerId?: string | null) {

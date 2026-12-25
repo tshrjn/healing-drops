@@ -42,6 +42,13 @@ export function apa(p: Paper): string {
   return noted(p, `${who ? `${stop(who)} ${year} ${title}` : `${title} ${year}`} ${stop(where)} ${link(p)}`);
 }
 
+/** For notes, posts and pages written in Markdown: the title as a link, then who, where and when. */
+export function markdown(p: Paper): string {
+  const names = short(p), plain = (s: string) => s.replace(/[\\`*_[\]<>]/g, "\\$&");
+  const who = names.length > 3 ? `${names[0]} et al` : names.join(", ");
+  return noted(p, `[${plain(marked(p))}](${link(p).replace(/[()\s]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}). ${plain(`${who ? `${stop(who)} ` : ""}${p.journal}, ${p.publishedAt.slice(0, 4)}.`)}`);
+}
+
 const tex = (s: string) => s.replace(/[\\&%$#_{}~^]/g, (c) => ({ "\\": "\\textbackslash{}", "~": "\\textasciitilde{}", "^": "\\textasciicircum{}" })[c] ?? `\\${c}`);
 
 /** Surname, year and our number, such as "mathie2014_25480654". It names a reference, and a downloaded PDF. */
@@ -77,8 +84,8 @@ export function ris(p: Paper): string {
   return [...f.filter(([, v]) => v).map(([k, v]) => `${k}  - ${v}`), "ER  - ", ""].join("\r\n");
 }
 
-export type Citations = Record<"apa" | "ama" | "vancouver" | "bibtex" | "ris", string>;
-export const citations = (p: Paper): Citations => ({ apa: apa(p), ama: ama(p), vancouver: vancouver(p), bibtex: bibtex(p), ris: ris(p) });
+export type Citations = Record<"apa" | "ama" | "vancouver" | "bibtex" | "ris" | "markdown", string>;
+export const citations = (p: Paper): Citations => ({ apa: apa(p), ama: ama(p), vancouver: vancouver(p), bibtex: bibtex(p), ris: ris(p), markdown: markdown(p) });
 
 /** Files for a reference manager, of one paper or of many. */
 export const REFERENCE_FILES = { bib: { type: "application/x-bibtex", make: bibtex }, ris: { type: "application/x-research-info-systems", make: ris } };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { filtersIn } from "../src/lib/filters";
 import { localPath, param } from "../src/lib/format";
-import { exportHref, feedHref, filtersOn, narrows, NO_FILTERS, readFeed, readPeople, readPlaces } from "../src/lib/params";
+import { exportHref, feedHref, filtersOn, narrows, NO_FILTERS, pageHref, readFeed, readLibrary, readPeople, readPlaces } from "../src/lib/params";
 
 describe("a new search", () => {
   it("keeps the filters of the list, and neither its order, its page nor its words", () => {
@@ -61,4 +61,9 @@ it("sends people only to this site after sign-in", () => {
   expect(["/paper/1?x#y", "//evil.example", "/\\evil.example", "https://evil.example", "javascript:alert(1)", undefined].map(localPath)).toEqual(["/paper/1?x#y", "/", "/", "/", "/", "/"]);
   expect(["%E0%A4%A", "%00.jpg", "a%00", "%ff"].map(param)).toEqual(["", "", "", ""]);
   expect(param("caf%C3%A9")).toBe("café");
+});
+
+it("reads the search and the order of the library, and writes only what is not usual", () => {
+  expect([readLibrary({}), readLibrary({ q: " arnica ", sort: "title", page: "2" }), readLibrary({ sort: "drop table" }).sort]).toEqual([{ q: undefined, sort: "starred", page: 1 }, { q: "arnica", sort: "title", page: 2 }, "starred"]);
+  expect([pageHref("/library", readLibrary({})), pageHref("/library", readLibrary({ q: "a b", sort: "cited", page: "3" })), pageHref("/people", { ...readPeople({ institution: "x" }), page: 2 })]).toEqual(["/library", "/library?q=a+b&sort=cited&page=3", "/people?institution=x&page=2"]);
 });
