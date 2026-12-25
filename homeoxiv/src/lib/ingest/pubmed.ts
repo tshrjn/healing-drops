@@ -1,5 +1,6 @@
 import { XMLParser } from "fast-xml-parser";
 import { normalizeRecord, type EpmcRecord } from "./europepmc";
+import { onlyInterests } from "../statements";
 import { plain } from "../text";
 import type { Paper } from "../types";
 
@@ -49,6 +50,6 @@ export function parsePubmed(xml: string): Paper[] {
     };
     rec.grantsList = { grant: [art.GrantList?.Grant ?? []].flat().map((g: any) => ({ agency: text(g.Agency) })) };
     const p = normalizeRecord(rec);
-    return p ? [{ ...p, conflicts: plain(text(c.CoiStatement)).slice(0, 1200) || null }] : [];
+    return p ? [{ ...p, conflicts: onlyInterests(plain(text(c.CoiStatement))) }] : [];
   });
 }

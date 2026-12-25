@@ -30,7 +30,8 @@ export default async function About() {
     <Part id="summaries" title="How summaries are written">
       <p>Summaries are written by Claude, an AI model made by Anthropic, from the abstract, or from the full paper where its licence allows. Each one says which it used. They are written once, in advance, and dropped if the abstract changes or the paper is retracted.</p>
       <p>The model is told to report only what the paper says, including the study type, the sample size, the limits and results that showed no difference. It can still make mistakes. Nobody has checked every summary by hand, so read the abstract beside it, and the paper itself, before relying on one.</p>
-      <p>“Outcome reported by the authors” is the authors&rsquo; own conclusion as the model read it. It is not our view of whether a treatment works.</p>
+      <p>“Outcome reported by the authors” is the authors&rsquo; own conclusion as the model read it. It is not our view of whether a treatment works. It is left out for single cases, laboratory and animal studies, narrative reviews, commentary and retracted papers, because none of those can show that a treatment works in people.</p>
+      <p>“No comparison group” means that nobody was treated differently, so a change cannot be put down to the treatment.</p>
     </Part>
     <Part id="numbers" title="What the numbers mean">
       <p>Stars and comments count what readers of this site do. Trending uses only the stars and comments of the last {TRENDING.windowDays} days. None of these measures the quality of a study or the strength of its evidence.</p>
@@ -41,7 +42,7 @@ export default async function About() {
     </Part>
     <Part id="comments" title="Comments and accounts">
       {!accountsOpen && <p>Accounts are not open yet, so starring, following and commenting are unavailable for now.</p>}
-      <p>Comments are readers&rsquo; own views. They are not reviewed before they appear. You can edit your own for {EDIT_MINUTES} minutes and delete it at any time. Any signed-in reader can report a comment, and a moderator can hide it.</p>
+      <p>Comments are readers&rsquo; own views. They are not reviewed before they appear. A passage quoted from the summary, abstract or figure is checked against this page. One quoted from a PDF is not, and it is labelled that way. You can edit your own for {EDIT_MINUTES} minutes and delete it at any time. Any signed-in reader can report a comment, and a moderator can hide it.</p>
       <p>Your name and comments are public. Your email address, stars and follows are not. You can delete everything from your profile page. Please do not post health details about yourself or anyone else.</p>
     </Part>
     <Part id="advice" title="Not medical advice">

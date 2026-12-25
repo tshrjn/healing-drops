@@ -1,5 +1,7 @@
 import { XMLParser } from "fast-xml-parser";
+import { canUseFigure } from "../figures";
 import { canShowFigure, canShowPdf, normalizeLicense } from "../license";
+import { clip, isInterestsTitle, onlyInterests } from "../statements";
 import { plain } from "../text";
 import type { Figure, Paper } from "../types";
 
@@ -23,6 +25,15 @@ function find(nodes: Node[], name: string, out: Node[] = []): Node[] {
   return out;
 }
 
+/** Like `find`, but also looks inside a match, because declarations are nested in one another. */
+function findAll(nodes: Node[], names: string[], out: Node[] = []): Node[] {
+  for (const n of nodes) {
+    if (names.includes(tag(n))) out.push(n);
+    findAll(kids(n), names, out);
+  }
+  return out;
+}
+
 const SKIP = new Set(["table-wrap", "fig", "disp-formula", "ref-list", "supplementary-material", "alternatives"]);
 function textOf(n: Node): string {
   if ("#text" in n) return String(n["#text"]);
@@ -31,57 +42,63 @@ function textOf(n: Node): string {
   return ["p", "title", "sec", "list-item"].includes(tag(n)) ? `${inner.trim()}\n` : inner;
 }
 
-export type Jats = { body: string; figure: { file: string; caption: string } | null; funding: string | null; conflicts: string | null };
+type FoundFigure = { file: string; caption: string; license: string | null };
+/** `figures` holds every figure this site could show, in the paper's order. Whether it does also depends on the paper. */
+export type Jats = { body: string; figures: FoundFigure[]; funding: string | null; conflicts: string | null };
 
-/** Statements are marked up in several ways, so look for the type attribute wherever it is used. */
-function statement(doc: Node[], type: RegExp): string | null {
-  for (const name of ["fn", "notes", "sec"]) for (const n of find(doc, name)) {
-    if (!type.test(attr(n, `${name}-type`) ?? "")) continue;
-    const text = plain(kids(n).filter((k) => !["title", "label"].includes(tag(k))).map(textOf).join(" "));
-    if (text) return text.slice(0, 1200);
+const BLOCKS = ["fn", "notes", "sec"];
+const titleOf = (n: Node) => plain(kids(n).filter((k) => tag(k) === "title").map(textOf).join(" "));
+const wordsOf = (n: Node) => plain(kids(n).filter((k) => !["title", "label"].includes(tag(k))).map(textOf).join(" "));
+const typed = (n: Node, type: RegExp) => type.test(attr(n, `${tag(n)}-type`) ?? "");
+
+/** A block marked as competing interests can also hold ethics, consent and key messages, each under its own title. */
+function interests(blocks: Node[]): string | null {
+  for (const n of blocks.filter((b) => typed(b, /coi|conflict|competing/i))) {
+    const titled = findAll(kids(n), BLOCKS).filter(titleOf);
+    const kept = onlyInterests(titled.length ? titled.filter((k) => isInterestsTitle(titleOf(k))).map(wordsOf).join(" ") : wordsOf(n));
+    if (kept) return kept;
   }
-  return null;
+  return onlyInterests(blocks.filter((n) => isInterestsTitle(titleOf(n))).map(wordsOf).find(Boolean) ?? null);
 }
 
 export function readJats(xml: string): Jats {
   const doc = parser.parse(xml) as Node[];
-  const funding = plain(find(doc, "funding-statement").map(textOf).join(" ")).slice(0, 1200) || statement(doc, /financial|funding|supported/i);
-  const conflicts = statement(doc, /coi|conflict|competing/i);
-  const found = readBody(doc);
-  return { ...found, funding, conflicts };
+  const blocks = findAll(doc, BLOCKS);
+  const funding = plain(find(doc, "funding-statement").map(textOf).join(" ")) || blocks.filter((n) => typed(n, /financial|funding|supported/i)).map(wordsOf).find(Boolean);
+  return {
+    body: find(doc, "body").map((b) => textOf(b)).join("\n").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim(),
+    figures: find(doc, "fig").flatMap((f) => readFigure(f) ?? []), funding: funding ? clip(funding) : null, conflicts: interests(blocks),
+  };
 }
 
-function readBody(doc: Node[]): Pick<Jats, "body" | "figure"> {
-  const body = find(doc, "body").map((b) => textOf(b)).join("\n").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
-  for (const fig of find(doc, "fig")) {
-    const href = find(kids(fig), "graphic").map((g) => attr(g, "xlink:href")).find(Boolean);
-    if (!href) continue;
-    const caption = plain(find(kids(fig), "caption").map((c) => kids(c).map(textOf).join(" ")).join(" "));
-    // A figure credited to someone else is not covered by the article's own licence.
-    if (/permission|copyright|©|reproduced|courtesy|adapted from|reprinted/i.test(caption)) continue;
-    // Patient photographs should not become thumbnails, whatever the licence says.
-    if (/photograph|\bphotos?\b|patient|lesion|before (and|&|treatment)|after treatment|clinical (picture|image|presentation)/i.test(caption)) continue;
-    return { body, figure: { file: href.split("/").pop()!, caption } };
-  }
-  return { body, figure: null };
+/** Null when the markup says, or hints, that the figure is someone else's. The article's own licence does not cover it then. */
+function readFigure(fig: Node): FoundFigure | null {
+  const href = findAll(kids(fig), ["graphic"]).map((g) => attr(g, "xlink:href")).find(Boolean);
+  const caption = find(kids(fig), "caption");
+  if (!href || findAll(kids(fig), ["attrib", "credit"]).length) return null;
+  if (findAll(caption, ["xref"]).some((x) => attr(x, "ref-type") === "bibr")) return null;
+  const own = findAll(kids(fig), ["permissions", "license", "copyright-statement", "copyright-holder"]);
+  const license = own.length ? normalizeLicense([...findAll(own, ["license", "ext-link"]).map((n) => attr(n, "xlink:href")), own.map(textOf).join(" ")].filter(Boolean).join(" ")) : null;
+  if (own.length && !canShowFigure(license)) return null;
+  return { file: href.split("/").pop()!, caption: plain(caption.map((c) => kids(c).map(textOf).join(" ")).join(" ")), license };
 }
 
 export function applyOa(paper: Paper, meta: OaMeta, jats: Jats | null): Paper {
-  const license = normalizeLicense(meta.license_code) ?? paper.license;
+  const license = normalizeLicense(meta.license_code) ?? paper.license, isRetracted = paper.isRetracted || meta.is_retracted === true;
+  const found = canShowFigure(license) ? jats?.figures.find((f) => canUseFigure(f.caption, { ...paper, isRetracted })) : undefined;
   let figure: Figure | null = null;
-  if (jats?.figure && license && canShowFigure(license)) {
-    const stem = jats.figure.file.replace(/\.(jpe?g|png|gif|tiff?)$/i, "");
+  if (found && license) {
+    const stem = found.file.replace(/\.(jpe?g|png|gif|tiff?)$/i, "");
     const url = (meta.media_urls ?? []).map(s3ToHttps).find((u) => {
       const f = u.split("/").pop()!;
       return /\.(jpe?g|png|gif)$/i.test(f) && f.replace(/\.[^.]+$/, "") === stem;
     });
     const lead = paper.authors[0]?.name;
-    if (url) figure = { url, caption: jats.figure.caption.slice(0, 600), license, attribution: `${lead ? `${lead}${paper.authors.length > 1 ? " et al." : ""}, ` : ""}${paper.journal}, ${paper.publishedAt.slice(0, 4)}` };
+    if (url) figure = { url, caption: clip(found.caption, 600), license: found.license ?? license, attribution: `${lead ? `${lead}${paper.authors.length > 1 ? " et al." : ""}, ` : ""}${paper.journal}, ${paper.publishedAt.slice(0, 4)}` };
   }
   return {
-    ...paper, license, figure, isOpenAccess: true,
+    ...paper, license, figure, isOpenAccess: true, isRetracted,
     funding: jats?.funding ?? paper.funding, conflicts: jats?.conflicts ?? paper.conflicts,
-    isRetracted: paper.isRetracted || meta.is_retracted === true,
     pdfUrl: meta.pdf_url && canShowPdf(license) ? s3ToHttps(meta.pdf_url) : null,
   };
 }

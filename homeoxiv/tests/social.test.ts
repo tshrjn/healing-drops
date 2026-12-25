@@ -5,6 +5,7 @@ import { connect } from "../src/db";
 import { postgresCatalog } from "../src/lib/catalog/postgres";
 import { loadCatalogue } from "../src/lib/load";
 import * as s from "../src/lib/social";
+import { OUTCOMES } from "../src/lib/taxonomy";
 import { fixturePapers } from "./fixtures/papers";
 
 const base = process.env.TEST_DATABASE_URL;
@@ -60,7 +61,7 @@ describe.skipIf(!base)("community (postgres)", () => {
     const ids = await Promise.all(crowd.map((u) => s.addComment(db, u, { paperId: "9005", body: u })));
     expect((await cat.get("9005"))!.comments).toBe(crowd.length);
     await Promise.all(crowd.slice(1).map((u) => s.setCommentVote(db, u, ids[0], true)));
-    expect((await s.thread(db, "9005", null)).find((c) => c.id === ids[0])!.votes).toBe(crowd.length - 1);
+    expect((await s.thread(db, "9005", null)).items.find((c) => c.id === ids[0])!.votes).toBe(crowd.length - 1);
     await Promise.all(ids.map((id) => s.hideComment(db, id, true)));
     expect((await cat.get("9005"))!.comments).toBe(0);
     await Promise.all(ids.map((id) => s.hideComment(db, id, false)));
@@ -82,15 +83,15 @@ describe.skipIf(!base)("community (postgres)", () => {
   });
 
   it("threads replies, notifies the other person and counts", async () => {
-    const top = await s.addComment(db, "ana", { paperId: "9003", body: " Hello ", anchor: "pdf", quote: "a passage", page: 2 });
+    const top = await s.addComment(db, "ana", { paperId: "9003", body: " Hello ", anchor: "abstract", quote: "Invented abstract number 9003", page: 2 });
     const reply = await s.addComment(db, "bo", { paperId: "9003", parentId: top, body: "Hi" });
     await s.addComment(db, "ana", { paperId: "9003", parentId: top, body: "Note to self" });
     expect((await cat.get("9003"))!.comments).toBe(3);
     expect(await s.unreadCount(db, "ana")).toBe(1);
     expect((await s.inbox(db, "ana"))[0]).toMatchObject({ kind: "reply", actor: "bo", commentId: reply });
-    const t = await s.thread(db, "9003", "ana");
-    expect(t[0]).toMatchObject({ body: "Hello", anchor: "pdf", quote: "a passage", page: 2, mine: true });
-    expect(t[1]).toMatchObject({ parentId: top, mine: false });
+    const t = (await s.thread(db, "9003", "ana")).items;
+    expect(t[0]).toMatchObject({ body: "Hello", anchor: "abstract", quote: "Invented abstract number 9003", quoteChecked: true, page: null, mine: true, depth: 0 });
+    expect(t[1]).toMatchObject({ depth: 1, replyTo: "ana", mine: false });
     await s.markAllRead(db, "ana");
     expect(await s.unreadCount(db, "ana")).toBe(0);
     await expect(s.addComment(db, "bo", { paperId: "9002", parentId: top, body: "wrong paper" })).rejects.toThrow(s.UserError);
@@ -98,13 +99,13 @@ describe.skipIf(!base)("community (postgres)", () => {
   });
 
   it("lets only the writer edit or delete, and erases the text", async () => {
-    const t = await s.thread(db, "9003", null);
+    const t = (await s.thread(db, "9003", null)).items;
     await expect(s.deleteComment(db, "bo", t[0].id)).rejects.toMatchObject({ status: 403 });
     await expect(s.editComment(db, "bo", t[0].id, "hacked")).rejects.toMatchObject({ status: 403 });
-    expect((await s.thread(db, "9003", null))[0].body).toBe("Hello");
+    expect((await s.thread(db, "9003", null)).items[0].body).toBe("Hello");
     await s.deleteComment(db, "ana", t[0].id);
     await expect(s.deleteComment(db, "ana", t[0].id)).rejects.toMatchObject({ status: 404 });
-    expect((await s.thread(db, "9003", "ana"))[0]).toMatchObject({ removed: "deleted", body: "", quote: null, author: null }); // kept, because it has replies
+    expect((await s.thread(db, "9003", "ana")).items[0]).toMatchObject({ removed: "deleted", body: "", quote: null, author: null }); // kept, because it has replies
     expect((await db.execute(sql`select body from comments where id = ${t[0].id}`)).rows[0].body).toBe("");
     expect((await cat.get("9003"))!.comments).toBe(2);
   });
@@ -114,12 +115,12 @@ describe.skipIf(!base)("community (postgres)", () => {
     const reply = await s.addComment(db, "bo", { paperId: "9002", parentId: id, body: "Hey" });
     await s.hideComment(db, id, true);
     expect(JSON.stringify([await s.thread(db, "9002", "ana"), await s.publicProfile(db, "ana"), await s.inbox(db, "bo")])).not.toContain("Rude words");
-    expect((await s.thread(db, "9002", null))[0].removed).toBe("hidden");
+    expect((await s.thread(db, "9002", null)).items[0].removed).toBe("hidden");
     expect((await cat.get("9002"))!.comments).toBe(1);
     await expect(s.editComment(db, "ana", id, "Still rude")).rejects.toThrow(s.UserError);
     expect((await s.hiddenComments(db)).map((c) => c.body)).toEqual(["Rude words"]);
     await s.hideComment(db, id, false);
-    expect((await s.thread(db, "9002", null))[0]).toMatchObject({ body: "Rude words", removed: null });
+    expect((await s.thread(db, "9002", null)).items[0]).toMatchObject({ body: "Rude words", removed: null });
     await s.deleteComment(db, "bo", reply);
     await s.deleteComment(db, "ana", id);
   });
@@ -129,12 +130,61 @@ describe.skipIf(!base)("community (postgres)", () => {
     await expect(s.setCommentVote(db, "cy", id, true)).rejects.toThrow(s.UserError);
     await s.setCommentVote(db, "bo", id, true);
     await s.editComment(db, "cy", id, "Second");
-    expect((await s.thread(db, "9004", "bo"))[0]).toMatchObject({ body: "Second", votes: 1, voted: true });
+    expect((await s.thread(db, "9004", "bo")).items[0]).toMatchObject({ body: "Second", votes: 1, voted: true });
     await s.reportComment(db, "bo", id, "spam");
     await s.reportComment(db, "bo", id, "spam again");
     expect(await s.openReports(db)).toMatchObject([{ commentId: id, n: 1, reasons: ["spam"] }]);
     await db.execute(sql`update comments set created_at = now() - interval '1 hour' where id = ${id}`);
     await expect(s.editComment(db, "cy", id, "Late")).rejects.toThrow(/15 minutes/);
+  });
+
+  it("keeps a quote only when those words are in the paper", async () => {
+    const post = async (paperId: string, anchor: s.Anchor, quote: string) => {
+      const id = await s.addComment(db, "quoter", { paperId, body: "Look at this", anchor, quote, page: 3 });
+      const c = (await s.thread(db, paperId, null, { focus: id })).items.find((x) => x.id === id)!;
+      await db.execute(sql`delete from comments where id = ${id}`);
+      return [c.body, c.anchor, c.quote, c.page, c.quoteChecked];
+    };
+    await user("quoter");
+    const dropped = ["Look at this", null, null, null, false];
+    expect(await post("9003", "abstract", "Invented   abstract\nnumber")).toEqual(["Look at this", "abstract", "Invented   abstract\nnumber", null, true]);
+    expect(await post("9003", "abstract", "Homeopathy cures eczema")).toEqual(dropped);
+    expect(await post("9002", "summary", `Main result${OUTCOMES["no-difference"].label}`)).toEqual(["Look at this", "summary", `Main result${OUTCOMES["no-difference"].label}`, null, true]);
+    expect(await post("9002", "summary", "A clear benefit")).toEqual(dropped);
+    expect(await post("9002", "figure", "The figure")).toEqual(dropped); // it has none
+    await db.execute(sql`delete from comments where user_id = 'quoter'`);
+    expect(await post("9002", "pdf", "Anything at all")).toEqual(dropped); // it has no PDF to quote from
+    await db.execute(sql`update papers set data = data || '{"pdfUrl":"https://example.org/x.pdf"}' where id = '9002'`);
+    expect(await post("9002", "pdf", "Anything at all")).toEqual(["Look at this", "pdf", "Anything at all", 3, false]);
+    await db.execute(sql`update papers set comment_count = 0 where id in ('9002', '9003')`);
+  });
+
+  it("shows a chain of any length, 50 at a time and five levels deep", async () => {
+    // Written straight to the table, because one person may post only five a minute.
+    await db.execute(sql`insert into comments (id, paper_id, user_id, parent_id, body, created_at) select md5('d' || n)::uuid, '9005', 'bo', case when n > 1 then md5('d' || n - 1)::uuid end, 'deep ' || n, now() - interval '1 day' + n * interval '1 second' from generate_series(1, 2000) n`);
+    const started = performance.now(), one = await s.thread(db, "9005", null);
+    expect(performance.now() - started).toBeLessThan(1500);
+    expect([one.count, one.page, one.pages, one.items.length]).toEqual([2000, 1, 40, 50]);
+    expect(one.items.slice(0, 8).map((c) => c.depth)).toEqual([0, 1, 2, 3, 4, 5, 5, 5]);
+    expect(one.items.map((c) => c.body)).toEqual(Array.from({ length: 50 }, (_, i) => `deep ${i + 1}`));
+    const id = (await db.execute(sql`select md5('d1234') m`)).rows[0].m as string;
+    const uuid = id.replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
+    const found = await s.thread(db, "9005", null, { focus: uuid });
+    expect([found.page, found.items.some((c) => c.id === uuid)]).toEqual([25, true]);
+    expect((await s.thread(db, "9005", null, { page: 999 })).page).toBe(40);
+    // A reply to the deepest one still says whom it answers.
+    const last = (await db.execute(sql`select id from comments where body = 'deep 2000'`)).rows[0].id as string;
+    const reply = await s.addComment(db, "cy", { paperId: "9005", parentId: last, body: "At last" });
+    expect((await s.thread(db, "9005", null, { focus: reply })).items.find((c) => c.id === reply)).toMatchObject({ depth: 5, replyTo: "bo" });
+    await db.execute(sql`delete from comments where paper_id = '9005'`);
+    await db.execute(sql`update papers set comment_count = 0 where id = '9005'`);
+    await db.execute(sql`delete from notifications where paper_id = '9005'`);
+  });
+
+  it("puts the most helpful comments first, keeps replies in time order, and drops removed comments nobody answered", () => {
+    const row = (id: string, parentId: string | null, votes = 0, removed = false) => ({ id, parentId, votes, removed });
+    const order = s.readingOrder([row("a", null), row("b", null, 2), row("a1", "a"), row("a2", "a", 1), row("gone", null, 9, true), row("kept", null, 0, true), row("k1", "kept"), row("k2", "k1", 0, true)]);
+    expect(order.map((o) => `${o.id}${o.depth}`)).toEqual(["b0", "a0", "a11", "a21", "kept0", "k11"]);
   });
 
   it("limits comments per minute, even when sent at once", async () => {
@@ -167,10 +217,10 @@ describe.skipIf(!base)("community (postgres)", () => {
   });
 
   it("erases an account and corrects the counts", async () => {
-    await s.setCommentVote(db, "ana", (await s.thread(db, "9004", null))[0].id, true);
+    await s.setCommentVote(db, "ana", (await s.thread(db, "9004", null)).items[0].id, true);
     await s.eraseUser(db, "ana");
     expect((await cat.get("9002"))!.stars).toBe(0);
-    expect((await s.thread(db, "9004", null))[0].votes).toBe(1);
+    expect((await s.thread(db, "9004", null)).items[0].votes).toBe(1);
     expect((await db.execute(sql`select count(*)::int n from comments where user_id = 'ana'`)).rows[0].n).toBe(0);
     expect(await s.publicProfile(db, "ana")).toBeNull();
   });

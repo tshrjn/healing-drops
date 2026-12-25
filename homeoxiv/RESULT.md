@@ -20,10 +20,13 @@ The site is built and runs on the full catalogue: 1,508 real papers from 1980 to
 
 | What | How |
 |---|---|
-| Rules, catalogue, community, sign-in | 191 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
+| Rules, catalogue, community, sign-in | 213 tests, with a real Postgres and a local Better Auth server standing in for Neon Auth |
 | Sign-up, code, reset, star, comment, reply, report, hide, delete my data | Driven through Chromium against that stand-in |
 | Accessibility | Automated WCAG A and AA rules on 17 pages, in light and dark. One report remains, on the star button, and a hit test showed it to be a false alarm |
 | Real pages | 287 pages of the full catalogue opened in Chromium, with and without the database: no page errors. This includes all 113 papers with more than 10 authors |
+| Figures | All 81 that pass the rules were looked at. They are charts, diagrams and flow charts. The rules drop 48 of the 115 shown before, among them photographs of patients, a portrait and a map by someone else |
+| Conflict statements | 215 of 682 changed when ethics, consent and key messages were taken out. A search of the result found none left |
+| Long discussions | 2,000 replies in one chain load in under a second. Before, 900 crashed the browser tab |
 | Study types | The title of every paper labelled as a trial was read, and its text checked for plant and animal subjects. All 164 are studies in people. Retraction notices, plant and animal experiments no longer count as trials |
 | Authors and institutions | Spellings of one institution share a page. ORCIDs that a publisher printed beside the wrong person are ignored |
 | Layout | 4 full cards at 1440x900, a full card on the first phone screen, no sideways scroll at 320px |

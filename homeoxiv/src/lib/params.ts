@@ -1,5 +1,6 @@
 import type { ListQuery, Sort } from "./catalog/types";
 import { OUTCOMES, STUDY_TYPES, TOPIC_BY_ID, type Outcome } from "./taxonomy";
+import type { Thread } from "./social";
 import type { StudyType } from "./types";
 
 export type Search = Record<string, string | string[] | undefined>;
@@ -49,3 +50,10 @@ export const toQuery = (f: FeedState): ListQuery => ({
   sort: f.sort === "following" ? "new" : f.sort, page: f.page, q: f.q, topic: f.topic, study: f.study, outcome: f.outcome, institution: f.institution, openAccess: f.oa || undefined, from: f.from, to: f.to,
 });
 export const NO_FILTERS = { topic: undefined, study: undefined, outcome: undefined, institution: undefined, from: undefined, to: undefined, oa: false, mentions: false } satisfies Partial<FeedState>;
+
+/** Which part of a long discussion to show: a page, or the page that holds one comment. */
+export function threadAt(q: { thread?: string | string[]; comment?: string | string[] } = {}) {
+  const page = Number(one(q.thread)), focus = one(q.comment);
+  return { page: Number.isInteger(page) && page > 0 && page < 1e6 ? page : 1, focus: focus && /^[0-9a-f-]{36}$/.test(focus) ? focus : undefined };
+}
+export const NO_THREAD: Thread = { items: [], count: 0, page: 1, pages: 1 };

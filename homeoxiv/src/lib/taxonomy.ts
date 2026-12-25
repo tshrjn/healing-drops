@@ -183,4 +183,18 @@ export const OUTCOMES: Record<Outcome, { label: string; short: string }> = {
   "favours-comparator": { label: "Authors report the comparison did better", short: "The comparison did better" },
   unclear: { label: "Result unclear from the source", short: "Unclear" },
 };
-export const resultOf = (p: Paper): Outcome | null => (p.summary && p.summary.reportedResult !== "not-applicable" ? p.summary.reportedResult : null);
+/** These cannot show whether a treatment works in people, so their results are never counted as a benefit or a lack of one. */
+const NO_VERDICT = new Set<StudyType>(["case-report", "laboratory", "commentary", "review"]);
+export const resultOf = (p: Paper): Outcome | null =>
+  !p.summary || p.isRetracted || NO_VERDICT.has(p.studyType) || p.summary.reportedResult === "not-applicable" ? null : p.summary.reportedResult;
+
+const ALONE = /\b(single[- ]arm|one[- ]arm|uncontrolled (study|trial|pilot|cohort|observational|clinical|open)|(no|without an?|without any|lack of an?|absence of an?) (control|comparison|comparator)( group| arm)?s?\b)/i;
+/** "No treatment" is not here: people who went untreated are a comparison group. */
+const NONE = /^\s*(none\b|uncontrolled|not controlled|single[- ]arm|(no|without|without any|without a) (separate |untreated |parallel |concurrent )?(comparison|comparator|control))/i;
+/** True when people were treated and nobody was treated differently, so the change cannot be put down to the treatment. */
+export function noComparison(p: Paper): boolean {
+  if (p.isRetracted) return false;
+  if (p.studyType === "case-report") return true;
+  if (!["clinical-trial", "observational", "other"].includes(p.studyType)) return false;
+  return p.summary?.control ? NONE.test(p.summary.control) : p.studyType !== "other" && ALONE.test([p.title, ...p.abstract.map((s) => s.text)].join(" "));
+}

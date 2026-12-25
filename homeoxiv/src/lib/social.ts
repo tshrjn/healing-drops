@@ -2,7 +2,10 @@ import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, sql } from "
 import type { Db } from "../db";
 import { chatUsage, comments, commentVotes, follows, notifications, papers, reports, stars, users } from "../db/schema";
 import type { Follows } from "./catalog/types";
+import { isQuoted, type Anchor } from "./quotes";
+import { withheld } from "./store";
 import { slug } from "./text";
+import type { Paper } from "./types";
 
 /** A message that is safe to show to the reader as it is, with the HTTP status that fits it. */
 export class UserError extends Error {
@@ -24,8 +27,9 @@ const recountStars = (tx: Tx, ids: string[]) => tx.update(papers).set({ starCoun
 const recountComments = (tx: Tx, ids: string[]) => tx.update(papers).set({ commentCount: sql`(select count(*) from comments c where c.paper_id = ${papers}.id and c.deleted_at is null and c.hidden_at is null)` }).where(inArray(papers.id, ids));
 const recountCommentVotes = (tx: Tx, ids: string[]) => tx.update(comments).set({ voteCount: sql`(select count(*) from comment_votes v where v.comment_id = ${comments}.id)` }).where(inArray(comments.id, ids));
 
+const NO_PAPER = "That paper is not in the catalogue.";
 async function paperExists(db: Pick<Db, "select">, id: string) {
-  if (!(await db.select({ id: papers.id }).from(papers).where(eq(papers.id, id))).length) throw new UserError("That paper is not in the catalogue.", 404);
+  if (!(await db.select({ id: papers.id }).from(papers).where(eq(papers.id, id))).length) throw new UserError(NO_PAPER, 404);
 }
 
 /** Finds the account, or creates it on first sign-in. Handles never contain an email address. */
@@ -83,47 +87,99 @@ export async function library(db: Db, userId: string, page: number, size: number
   return { ids: rows.map((r) => r.id), total: n };
 }
 
-export type Anchor = "abstract" | "summary" | "figure" | "pdf";
+export type { Anchor };
 export type ThreadComment = {
-  id: string; parentId: string | null; body: string; anchor: Anchor | null; quote: string | null; page: number | null; votes: number; createdAt: string; editedAt: string | null;
+  id: string; /** 0 for a comment, up to MAX_DEPTH for replies. */ depth: number; /** Whose comment this answers. Null for a removed one, undefined at the top. */ replyTo?: string | null;
+  body: string; anchor: Anchor | null; quote: string | null; page: number | null;
+  /** False when the quoted words cannot be found on the page: they come from a PDF, or the text has changed since. */
+  quoteChecked: boolean; votes: number; createdAt: string; editedAt: string | null;
   removed: "deleted" | "hidden" | null; author: { name: string; handle: string; imageUrl: string | null } | null; mine: boolean; voted: boolean;
 };
+export type Thread = { items: ThreadComment[]; count: number; page: number; pages: number };
+export const THREAD_PAGE = 50, MAX_DEPTH = 5;
 
-export async function thread(db: Db, paperId: string, viewerId: string | null): Promise<ThreadComment[]> {
-  const rows = await db.select({ c: comments, u: users }).from(comments).leftJoin(users, eq(users.id, comments.userId)).where(eq(comments.paperId, paperId)).orderBy(asc(comments.createdAt));
-  const mine = viewerId && rows.length
-    ? new Set((await db.select({ id: commentVotes.commentId }).from(commentVotes).where(and(eq(commentVotes.userId, viewerId), inArray(commentVotes.commentId, rows.map((r) => r.c.id))))).map((r) => r.id))
-    : new Set<string>();
-  const removed = (c: typeof comments.$inferSelect) => (c.deletedAt ? "deleted" : c.hiddenAt ? "hidden" : null);
+type Row = { id: string; parentId: string | null; votes: number; removed: boolean };
+/**
+ * Puts comments in reading order with their depth: the most helpful first, each followed by its replies in time order. Replies nested
+ * deeper than MAX_DEPTH sit at that depth. It never calls itself, so a chain of any length is safe.
+ */
+export function readingOrder(rows: Row[]): { id: string; parentId: string | null; depth: number }[] {
+  const byId = new Map(rows.map((r) => [r.id, r]));
   // A removed comment is kept only while something still replies to it.
   const needed = new Set<string>();
-  const parent = new Map(rows.map((r) => [r.c.id, r.c.parentId]));
-  for (const r of rows) if (!removed(r.c)) for (let id: string | null | undefined = r.c.id; id && !needed.has(id); id = parent.get(id)) needed.add(id);
-  return rows.filter((r) => needed.has(r.c.id)).map(({ c, u }) => ({
-    id: c.id, parentId: c.parentId, ...(removed(c) ? { body: "", anchor: null, quote: null, page: null } : { body: c.body, anchor: c.anchor, quote: c.quote, page: c.page }), votes: c.voteCount,
-    createdAt: c.createdAt.toISOString(), editedAt: c.editedAt?.toISOString() ?? null, removed: removed(c),
-    author: u && !removed(c) ? { name: u.name, handle: u.handle, imageUrl: u.imageUrl } : null,
-    mine: !!viewerId && c.userId === viewerId, voted: mine.has(c.id),
-  }));
+  for (const r of rows) if (!r.removed) for (let at: Row | undefined = r; at && !needed.has(at.id); at = at.parentId ? byId.get(at.parentId) : undefined) needed.add(at.id);
+  const replies = new Map<string | null, Row[]>();
+  for (const r of rows) if (needed.has(r.id)) { const k = r.parentId && byId.has(r.parentId) ? r.parentId : null; replies.get(k)?.push(r) ?? replies.set(k, [r]); }
+  // The rows arrive oldest first, and sorting keeps that order between equals.
+  const todo = (replies.get(null) ?? []).sort((x, y) => y.votes - x.votes).map((r) => ({ r, depth: 0 })).reverse();
+  const out: { id: string; parentId: string | null; depth: number }[] = [];
+  for (let next = todo.pop(); next; next = todo.pop()) {
+    out.push({ id: next.r.id, parentId: next.r.parentId, depth: Math.min(next.depth, MAX_DEPTH) });
+    for (const r of (replies.get(next.r.id) ?? []).toReversed()) todo.push({ r, depth: next.depth + 1 });
+  }
+  return out;
+}
+
+/** One page of a discussion. `focus` picks the page that holds that comment. */
+export async function thread(db: Db, paperId: string, viewerId: string | null, at: { page?: number; focus?: string } = {}): Promise<Thread> {
+  const rows = await db.select({ id: comments.id, parentId: comments.parentId, votes: comments.voteCount, removed: sql<boolean>`(${comments.deletedAt} is not null or ${comments.hiddenAt} is not null)` })
+    .from(comments).where(eq(comments.paperId, paperId)).orderBy(asc(comments.createdAt), asc(comments.id));
+  const order = readingOrder(rows), pages = Math.max(1, Math.ceil(order.length / THREAD_PAGE));
+  const found = at.focus ? order.findIndex((o) => o.id === at.focus) : -1;
+  const page = Math.min(pages, Math.max(1, found >= 0 ? Math.floor(found / THREAD_PAGE) + 1 : at.page ?? 1));
+  const shown = order.slice((page - 1) * THREAD_PAGE, page * THREAD_PAGE), ids = shown.map((o) => o.id);
+  const count = rows.filter((r) => !r.removed).length;
+  if (!ids.length) return { items: [], count, page, pages };
+  const parents = shown.flatMap((o) => o.parentId ?? []);
+  const [full, votes, names, [paper]] = await Promise.all([
+    db.select({ c: comments, u: users }).from(comments).leftJoin(users, eq(users.id, comments.userId)).where(inArray(comments.id, ids)),
+    viewerId ? db.select({ id: commentVotes.commentId }).from(commentVotes).where(and(eq(commentVotes.userId, viewerId), inArray(commentVotes.commentId, ids))) : [],
+    parents.length ? db.select({ id: comments.id, name: users.name }).from(comments).innerJoin(users, eq(users.id, comments.userId)).where(and(inArray(comments.id, parents), isNull(comments.deletedAt), isNull(comments.hiddenAt))) : [],
+    db.select({ data: papers.data }).from(papers).where(eq(papers.id, paperId)),
+  ]);
+  const byId = new Map(full.map((r) => [r.c.id, r])), mine = new Set(votes.map((v) => v.id)), nameOf = new Map(names.map((n) => [n.id, n.name]));
+  const items = shown.flatMap(({ id, parentId, depth }): ThreadComment[] => {
+    const r = byId.get(id);
+    if (!r) return [];
+    const { c, u } = r, removed = c.deletedAt ? "deleted" : c.hiddenAt ? "hidden" : null;
+    return [{
+      id, depth, ...(parentId ? { replyTo: nameOf.get(parentId) ?? null } : {}), ...(removed ? { body: "", anchor: null, quote: null, page: null } : { body: c.body, anchor: c.anchor, quote: c.quote, page: c.page }),
+      quoteChecked: !!paper && !!c.quote && !!c.anchor && c.anchor !== "pdf" && isQuoted(paper.data, c.anchor, c.quote),
+      votes: c.voteCount, createdAt: c.createdAt.toISOString(), editedAt: c.editedAt?.toISOString() ?? null, removed,
+      author: u && !removed ? { name: u.name, handle: u.handle, imageUrl: u.imageUrl } : null, mine: !!viewerId && c.userId === viewerId, voted: mine.has(id),
+    }];
+  });
+  return { items, count, page, pages };
+}
+
+/** A quote is shown as the paper's words, so it is kept only if it is there. The comment itself is always kept. */
+function quoteFrom(paper: Paper, input: { anchor?: Anchor | null; quote?: string | null; page?: number | null }) {
+  const none = { anchor: null, quote: null, page: null }, quote = input.quote?.trim().slice(0, 600);
+  if (!quote || !input.anchor) return none;
+  if (input.anchor === "pdf") return paper.pdfUrl ? { anchor: input.anchor, quote, page: input.page ?? null } : none;
+  return isQuoted(withheld(paper), input.anchor, quote) ? { anchor: input.anchor, quote, page: null } : none;
 }
 
 export async function addComment(db: Db, userId: string, input: { paperId: string; parentId?: string | null; body: string; anchor?: Anchor | null; quote?: string | null; page?: number | null }) {
   const body = input.body.trim();
   if (!body) throw new UserError("Write something first.");
   if (body.length > 5000) throw new UserError("Comments can be up to 5,000 characters.");
-  await paperExists(db, input.paperId);
+  const [paper] = await db.select({ data: papers.data }).from(papers).where(eq(papers.id, input.paperId));
+  if (!paper) throw new UserError(NO_PAPER, 404);
+  const about = input.parentId ? { anchor: null, quote: null, page: null } : quoteFrom(paper.data, input);
   return db.transaction(async (tx) => {
     // Locking the writer's row makes the limit hold when several requests arrive at once.
     await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("update");
     const [{ n }] = await tx.select({ n: count() }).from(comments).where(and(eq(comments.userId, userId), gt(comments.createdAt, sql`now() - interval '1 minute'`)));
     if (n >= PER_MINUTE) throw new UserError("You are commenting quickly. Wait a minute, then try again.", 429);
+    // Hiding or deleting a comment takes the same lock, so the check below cannot be overtaken.
+    await lockPapers(tx, [input.paperId]);
     let parent: typeof comments.$inferSelect | undefined;
     if (input.parentId) {
       [parent] = await tx.select().from(comments).where(eq(comments.id, input.parentId));
       if (!parent || parent.paperId !== input.paperId || parent.deletedAt || parent.hiddenAt) throw new UserError("The comment you are replying to is no longer there.", 404);
     }
-    await lockPapers(tx, [input.paperId]);
-    const [made] = await tx.insert(comments).values({ paperId: input.paperId, userId, parentId: parent?.id ?? null, body, anchor: input.anchor ?? null, quote: input.quote?.trim().slice(0, 600) || null, page: input.page ?? null }).returning({ id: comments.id });
+    const [made] = await tx.insert(comments).values({ paperId: input.paperId, userId, parentId: parent?.id ?? null, body, ...about }).returning({ id: comments.id });
     await recountComments(tx, [input.paperId]);
     if (parent?.userId && parent.userId !== userId) await tx.insert(notifications).values({ userId: parent.userId, kind: "reply", paperId: input.paperId, commentId: made.id });
     return made.id;

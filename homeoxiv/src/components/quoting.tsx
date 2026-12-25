@@ -1,7 +1,7 @@
 "use client";
 import { MessageSquareQuote } from "lucide-react";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import type { Anchor } from "@/lib/social";
+import type { Anchor } from "@/lib/quotes";
 
 export type Target = { anchor: Anchor; quote: string; page: number | null };
 type Ctx = { target: Target | null; setTarget: (t: Target | null) => void };

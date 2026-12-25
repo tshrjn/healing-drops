@@ -5,6 +5,8 @@ export const initials = (s: string) => { const w = s.replace(/\b(of|for|the|and|
 /** Route params arrive percent-encoded. A malformed one is simply not found. */
 export const param = (s: string) => { try { return decodeURIComponent(s); } catch { return ""; } };
 export const paperHref = (id: string) => `/paper/${encodeURIComponent(id)}`;
+/** Opens the page of the discussion that holds this comment, and scrolls to it. */
+export const commentHref = (paperId: string, id: string) => `${paperHref(paperId)}?comment=${id}#c-${id}`;
 export const authorHref = (id: string) => `/author/${encodeURIComponent(id)}`;
 export const institutionHref = (id: string) => `/institution/${encodeURIComponent(id)}`;
 /** Only a path on this site, so a link cannot send someone elsewhere after sign-in. */

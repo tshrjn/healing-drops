@@ -1,0 +1,35 @@
+import { num } from "./format";
+import { OUTCOMES, resultOf, STUDY_TYPES } from "./taxonomy";
+import type { Paper } from "./types";
+
+export type Anchor = "abstract" | "summary" | "figure" | "pdf";
+export type Fact = { label: string; text: string | null; note?: string };
+
+/** The facts a reader checks first, as the summary shows them. No text means the source does not say, which is itself worth knowing. */
+export function facts(p: Paper): Fact[] {
+  const s = p.summary, result = resultOf(p);
+  return [
+    { label: "Study type", text: s?.studyDesign ?? STUDY_TYPES[p.studyType].label, note: STUDY_TYPES[p.studyType].note },
+    ...(s ? [
+      { label: "Sample size", text: s.sampleSize ?? (s.participants ? num(s.participants) : null) }, { label: "Blinding", text: s.blinding }, { label: "Compared with", text: s.control }, { label: "Primary outcome", text: s.primaryOutcome },
+      ...(result ? [{ label: "Main result", text: OUTCOMES[result].label }] : []),
+    ] : []),
+  ];
+}
+export const silent = (p: Paper) => `Not stated in the ${p.summary?.basis === "full-text" ? "paper" : "abstract"}`;
+
+/** Every passage a reader can select in one part of the page, in the order the page shows it. A test holds the page to this. */
+export function passages(p: Paper, anchor: Exclude<Anchor, "pdf">): string[] {
+  if (anchor === "abstract") return [p.abstract.map((s) => `${s.label ? `${s.label}. ` : ""}${s.text}`).join("\n")];
+  if (anchor === "figure") return p.figure ? [p.figure.caption] : [];
+  const s = p.summary;
+  if (!s) return [];
+  return [
+    [s.tldr, ...facts(p).flatMap((f) => [f.label, f.text ?? silent(p), f.note ?? ""])].join("\n"),
+    [...(s.limitations.length ? ["Limits", ...s.limitations] : []), "Question", s.question, "Methods", s.methods, "Findings", s.findings].join("\n"),
+  ];
+}
+
+const squash = (s: string) => s.replace(/\s+/g, "");
+/** Whether these words are on the page. Spacing is ignored, because a selection loses line breaks. The PDF's own words are not held here, so they cannot be checked. */
+export const isQuoted = (p: Paper, anchor: Exclude<Anchor, "pdf">, quote: string) => !!squash(quote) && passages(p, anchor).some((t) => squash(t).includes(squash(quote)));

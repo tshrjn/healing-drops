@@ -7,6 +7,8 @@ import { canShowFigure, canShowPdf, normalizeLicense } from "../src/lib/license"
 import { canSummarize, canUseFullText, checkSummary, peopleOnly } from "../src/lib/summary";
 import { aboutHomeopathy, classifyStudy, classifyTopics, recheckStudy } from "../src/lib/taxonomy";
 import { plain } from "../src/lib/text";
+import { canUseFigure } from "../src/lib/figures";
+import { onlyInterests } from "../src/lib/statements";
 import { readPapers } from "../src/lib/store";
 
 // All records here are invented for the tests. None of them is a real paper.
@@ -161,10 +163,53 @@ describe("open access", () => {
     expect(p.pdfUrl).toBe("https://pmc-oa-opendata.s3.amazonaws.com/PMC1.1/a.pdf");
   });
   it("skips third-party figures, patient photographs and NC licences", () => {
-    expect(readJats(xml("Reproduced with permission from Smith")).figure).toBeNull();
-    expect(readJats(xml("Photograph of the lesion before treatment")).figure).toBeNull();
+    const shown = (x: string, p = paper) => applyOa(p, meta, readJats(x)).figure;
+    expect(shown(xml("Flow diagram"))).not.toBeNull();
+    for (const c of ["Reproduced with permission from Smith", "Photograph of the lesion before treatment", "Dr A. Sample Source: Wikimedia Commons", "Distribution of laws. This map comes from the Example Institute", "Mean area of the necrotic wound", "", "The remedy kit"]) expect(shown(xml(c)), c).toBeNull();
+    expect(shown(xml("Flow diagram"), { ...paper, studyType: "case-report" })).toBeNull();
+    expect(shown(xml("Flow diagram"), { ...paper, title: "Two cases of invented disease" })).toBeNull();
+    expect(shown(xml("Flow diagram"), { ...paper, isRetracted: true })).toBeNull();
+    // Marked in the file as someone else's: a credit line, a licence of its own, or a cited source.
+    const fig = (inside: string, caption = "Flow diagram") => `<article><body><fig><caption><p>${caption}</p></caption><graphic xlink:href="f1"/>${inside}</fig></body></article>`;
+    expect(shown(fig("<attrib>Example Agency</attrib>"))).toBeNull();
+    expect(shown(fig("<permissions><copyright-holder>Example Press</copyright-holder></permissions>"))).toBeNull();
+    expect(shown(fig('<permissions><license xlink:href="https://creativecommons.org/licenses/by-nc/4.0/"/></permissions>'))).toBeNull();
+    expect(shown(fig('<permissions><license xlink:href="https://creativecommons.org/licenses/by-sa/4.0/"/></permissions>'))?.license).toBe("CC BY-SA");
+    expect(shown(fig("", 'Prevalence graph <xref ref-type="bibr" rid="b1">[1]</xref>'))).toBeNull();
+    // A figure that cannot be used does not stop a later one.
+    expect(shown(`<article><body><fig><caption><p>Photograph of a rash</p></caption><graphic xlink:href="f0"/></fig><fig><caption><p>CONSORT flow diagram</p></caption><graphic xlink:href="f1"/></fig></body></article>`)?.caption).toBe("CONSORT flow diagram");
     const nc = applyOa(paper, { ...meta, license_code: "CC BY-NC" }, readJats(xml("Flow")));
     expect([nc.figure, nc.pdfUrl]).toEqual([null, null]);
+  });
+});
+
+describe("conflict statements", () => {
+  it("keep only the part about competing interests", () => {
+    for (const [from, to] of [
+      ["Declarations. Ethics approval and consent to participate: Approved by a board. Consent for publication: Not applicable. Competing interests: The authors declare none.", "The authors declare none."],
+      ["Human subjects: Consent was obtained by all. Conflicts of interest: One author sells remedies. Other relationships: None.", "One author sells remedies. Other relationships: None."],
+      ["The authors declare no conflict. Key messages: It works.", "The authors declare no conflict."],
+      ["Conflict of Interest One author is paid by a maker.", "One author is paid by a maker."],
+      ["Ethics approval: Granted. Consent to participate: Given.", null], ["", null], [null, null],
+      ["The disclosure of this trial was funding: none.", "The disclosure of this trial was funding: none."],
+    ] as const) expect(onlyInterests(from), String(from)).toBe(to);
+    const long = onlyInterests(`One author is paid. ${"More words here. ".repeat(100)}`)!;
+    expect(long).toMatch(/here\. \[Shortened\. The rest is at the source\.\]$/);
+  });
+  it("are found under their own title in a block of declarations", () => {
+    const back = (x: string) => readJats(`<article><back>${x}</back></article>`).conflicts;
+    expect(back('<notes><title>Declarations</title><notes id="a"><title>Ethics approval</title><p>Approved.</p></notes><notes notes-type="COI-statement"><title>Competing interests</title><p>None.</p></notes></notes>')).toBe("None.");
+    expect(back('<fn-group><fn fn-type="COI-statement"><p><bold>Human subjects:</bold> Consent was obtained.</p><p><bold>Conflicts of interest:</bold> One author sells remedies.</p></fn></fn-group>')).toBe("One author sells remedies.");
+    expect(back('<sec sec-type="COI-statement"><title>Declarations</title><sec><title>Ethics approval</title><p>Approved.</p></sec><sec><title>Competing interests</title><p>None.</p></sec></sec>')).toBe("None.");
+    expect(back('<sec sec-type="COI-statement"><sec><title>Key messages</title><p>It works.</p></sec></sec>')).toBeNull();
+  });
+});
+
+describe("figures", () => {
+  it("are charts and diagrams only", () => {
+    const p = { studyType: "rct" as const, title: "A trial", isRetracted: false };
+    for (const ok of ["PRISMA flow diagram.", "Severity of complaints (mean ± standard deviation).", "Forest plot showing odds ratio"]) expect(canUseFigure(ok, p), ok).toBe(true);
+    for (const no of ["Pitting oedema in the lower right limb", "Percentage of necrotic tissue at biopsy", "Number of cells seen by microscopy", "Portrait of the author", "Page 1", "Map of the distribution of clinics"]) expect(canUseFigure(no, p), no).toBe(false);
   });
 });
 

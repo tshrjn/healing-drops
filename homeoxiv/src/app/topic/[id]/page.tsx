@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Feed, Filters } from "@/components/feed";
-import { Follow, PageHead } from "@/components/page-head";
+import { Follow, PageHead, Publisher } from "@/components/page-head";
 import { param } from "@/lib/format";
 import { readFeed, type Search } from "@/lib/params";
 import { TOPIC_BY_ID } from "@/lib/taxonomy";
@@ -17,7 +17,7 @@ export default async function TopicPage({ params, searchParams }: Props) {
   if (!t) notFound();
   const path = `/topic/${t.id}`, state = { ...readFeed(await searchParams, "new"), topic: undefined };
   return <>
-    <PageHead title={t.name} action={<Follow kind="topic" id={t.id} name={t.name} />}><p>{t.blurb}</p></PageHead>
+    <PageHead title={t.name} action={<Follow kind="topic" id={t.id} name={t.name} />}><p>{t.blurb}</p><Publisher className="mt-1" /></PageHead>
     <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-10">
       <div className="lg:order-2 lg:pt-3"><Filters path={path} state={state} fallback="new" hide={["topic"]} /></div>
       <Feed path={path} state={state} fallback="new" scope={{ topic: t.id }} />

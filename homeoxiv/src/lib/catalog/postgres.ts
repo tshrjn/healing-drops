@@ -2,10 +2,11 @@ import { and, arrayContains, arrayOverlaps, asc, count, desc, eq, getTableColumn
 import type { Db } from "../../db";
 import { authorAliases, authors, institutions, papers } from "../../db/schema";
 import { searchable } from "../people";
+import { withheld } from "../store";
 import { PAGE_SIZE, TRENDING, type Catalog, type Listed, type ListQuery, type Stats } from "./types";
 
 const cols = { data: papers.data, stars: papers.starCount, comments: papers.commentCount };
-const listed = (r: { data: Listed | object; stars: number; comments: number }) => ({ ...r.data, stars: r.stars, comments: r.comments }) as Listed;
+const listed = (r: { data: Listed | object; stars: number; comments: number }) => withheld({ ...r.data, stars: r.stars, comments: r.comments } as Listed);
 const like = (q: string) => `%${searchable(q).trim().replace(/[\\%_]/g, "\\$&")}%`;
 
 const activity = sql`(select sum(exp(-extract(epoch from now() - a.at) / 86400 / ${TRENDING.decayDays}::float)) from (

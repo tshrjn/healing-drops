@@ -1,5 +1,6 @@
 import type { FollowKind } from "@/lib/social";
 import { db } from "@/db";
+import { BRAND } from "@/lib/brand";
 import { plural } from "@/lib/format";
 import { followerCount, followsOf } from "@/lib/social";
 import { getViewer } from "@/lib/viewer";
@@ -11,6 +12,9 @@ export async function Follow({ kind, id, name }: { kind: FollowKind; id: string;
   const [mine, n] = await Promise.all([db && me ? followsOf(db, me.id) : null, db ? followerCount(db, kind, id) : 0]);
   return <div className="flex flex-wrap items-center gap-3"><FollowButton kind={kind} id={id} name={name} initial={!!mine?.[kind].includes(id)} signedIn={!!me} />{n > 0 && <span className="text-sm text-muted">{plural(n, "follower")}</span>}</div>;
 }
+
+/** Readers should know who runs the site, and what it is not, before they read a result. */
+export const Publisher = ({ className = "" }: { className?: string }) => <p className={`text-sm text-muted ${className}`}><strong className="font-semibold text-warn">Not medical advice.</strong> This site is published by {BRAND.publisher}.</p>;
 
 export function PageHead({ title, mark, children, action }: { title: string; mark?: React.ReactNode; children?: React.ReactNode; action?: React.ReactNode }) {
   return (

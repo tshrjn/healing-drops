@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { canUseFigure } from "./figures";
+import { onlyInterests } from "./statements";
 import { aboutHomeopathy, otherMeaning, recheckStudy } from "./taxonomy";
 import type { Paper } from "./types";
 
@@ -15,6 +17,9 @@ function current(p: Paper): Paper {
   return p.summary.sourceHash === now ? p : { ...p, summary: null };
 }
 
+/** A retracted paper keeps its notice and its record. Its results are not repeated here in any form. */
+export const withheld = <T extends Paper>(p: T): T => (p.isRetracted && (p.summary || p.figure) ? { ...p, summary: null, figure: null } : p);
+
 /** One paper per line, so a refresh gives a readable git diff. */
 export function readPapers(file: string): Paper[] {
   if (!existsSync(file)) return [];
@@ -25,7 +30,10 @@ export function readPapers(file: string): Paper[] {
     // Older files do not say. They hold no keywords or subject headings either, so a fresh ingest decides this better.
     p.aboutHomeopathy ??= aboutHomeopathy(p.title, p.journal);
     if (otherMeaning(p.title)) p.aboutHomeopathy = false;
-    return current(p);
+    // The rules for these get stricter over time, and the file may have been written before the latest ones.
+    if (p.figure && !canUseFigure(p.figure.caption, p)) p.figure = null;
+    p.conflicts = onlyInterests(p.conflicts);
+    return withheld(current(p));
   });
 }
 

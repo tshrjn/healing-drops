@@ -1,4 +1,5 @@
 import { directory, searchable, resolveAuthors } from "../people";
+import { withheld } from "../store";
 import { resultOf, TOPIC_BY_ID } from "../taxonomy";
 import type { Paper } from "../types";
 import { PAGE_SIZE, type Catalog, type Listed, type ListQuery } from "./types";
@@ -7,7 +8,7 @@ const listed = (p: Paper): Listed => ({ ...p, stars: 0, comments: 0 });
 
 /** Read-only catalogue from the seed file, used when there is no database. */
 export function memoryCatalog(input: Paper[]): Catalog {
-  const papers = resolveAuthors(input);
+  const papers = resolveAuthors(input.map(withheld));
   const byId = new Map(papers.map((p) => [p.id, p]));
   const dir = directory(papers);
   const text = new Map<string, [string, number][]>();

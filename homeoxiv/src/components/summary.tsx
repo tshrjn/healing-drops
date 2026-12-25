@@ -1,23 +1,24 @@
-import { STUDY_TYPES, OUTCOMES, resultOf } from "@/lib/taxonomy";
-import { num } from "@/lib/format";
+import { facts, silent } from "@/lib/quotes";
 import type { Paper } from "@/lib/types";
 import { Quotable } from "./quoting";
 
 const Part = ({ title, children }: { title: string; children: React.ReactNode }) => <div><h3 className="font-bold">{title}</h3><div className="font-read text-[1.0625rem] leading-relaxed text-soft">{children}</div></div>;
 
-/** The facts a reader checks first. A missing one is stated, because not reporting it is itself worth knowing. */
-function Facts({ paper: p }: { paper: Paper }) {
-  const s = p.summary, silent = <span className="text-muted">Not stated in the {s?.basis === "full-text" ? "paper" : "abstract"}</span>;
-  const result = resultOf(p);
-  const rows: [string, React.ReactNode][] = [
-    ["Study type", <>{s?.studyDesign ?? STUDY_TYPES[p.studyType].label}<span className="block text-sm font-normal text-muted">{STUDY_TYPES[p.studyType].note}</span></>],
-    ...(s ? [
-      ["Sample size", s.sampleSize ?? (s.participants ? num(s.participants) : silent)], ["Blinding", s.blinding ?? silent], ["Compared with", s.control ?? silent], ["Primary outcome", s.primaryOutcome ?? silent],
-      ...(result ? [["Main result", OUTCOMES[result].label]] : []),
-    ] as [string, React.ReactNode][] : []),
-  ];
-  return <dl className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-4 text-[0.9375rem]">{rows.map(([k, v]) => <div key={k} className="col-span-2 grid grid-cols-subgrid border-t border-rule py-2"><dt className="text-muted">{k}</dt><dd className="font-semibold">{v}</dd></div>)}</dl>;
+const Rows = ({ rows }: { rows: [string, React.ReactNode][] }) => <dl className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-4 text-[0.9375rem]">{rows.map(([k, v]) => <div key={k} className="col-span-2 grid grid-cols-subgrid border-t border-rule py-2"><dt className="text-muted">{k}</dt><dd className="min-w-0 break-words">{v}</dd></div>)}</dl>;
+
+const Facts = ({ paper: p }: { paper: Paper }) => <Rows rows={facts(p).map((f) => [f.label, <>{f.text ? <span className="font-semibold">{f.text}</span> : <span className="text-muted">{silent(p)}</span>}{f.note && <span className="block text-sm text-muted">{f.note}</span>}</>])} />;
+
+function Statement({ text, none }: { text: string | null; none: string }) {
+  if (!text) return <span className="text-muted">{none}</span>;
+  if (text.length < 170) return text;
+  return <details className="group"><summary className="list-none"><span className="line-clamp-2 group-open:line-clamp-none">{text}</span><span className="link text-sm group-open:hidden">Show all</span></summary></details>;
 }
+
+/** In the authors' own words, so it stands apart from what the AI wrote. */
+const Declared = ({ paper: p }: { paper: Paper }) => <Rows rows={[
+  ["Funding", <Statement key="f" text={p.funding} none="The record we hold does not state it" />],
+  ["Conflicts of interest, as declared", <Statement key="c" text={p.conflicts} none="The record we hold does not state them" />],
+]} />;
 
 export function SummaryBlock({ paper: p }: { paper: Paper }) {
   const s = p.summary;
@@ -27,13 +28,15 @@ export function SummaryBlock({ paper: p }: { paper: Paper }) {
         <h2 id="summary-title" className="font-display text-xl font-semibold">{s ? "Summary" : "At a glance"}</h2>
         <p className="flex flex-wrap items-center gap-2 text-[0.8125rem]">{s && <span className="chip">AI-generated</span>}<strong className="font-semibold text-warn">Not medical advice</strong></p>
       </div>
-      {s ? <Quotable anchor="summary" className="space-y-4">
-        <p className="font-read text-[1.25rem] leading-normal">{s.tldr}</p>
-        <Facts paper={p} />
-        {s.limitations.length > 0 && <Part title="Limits"><ul className="list-disc space-y-1 pl-5">{s.limitations.map((l) => <li key={l}>{l}</li>)}</ul></Part>}
-        <Part title="Question">{s.question}</Part><Part title="Methods">{s.methods}</Part><Part title="Findings">{s.findings}</Part>
-        <p className="border-t border-rule pt-3 text-sm text-muted">Written by {s.model.startsWith("claude") ? "Claude" : "an AI model"} from the {s.basis === "full-text" ? "full paper" : "abstract only"}. It can contain mistakes, so check it against the source before relying on it.</p>
-      </Quotable> : <><Facts paper={p} /><p className="border-t border-rule pt-3 text-sm text-muted">{p.abstractIsExcerpt ? "There is no summary, because this record holds only an excerpt of the abstract." : "There is no summary of this paper yet."}</p></>}
+      {s ? <div className="space-y-4">
+        <Quotable anchor="summary" className="space-y-4"><p className="font-read text-[1.25rem] leading-normal">{s.tldr}</p><Facts paper={p} /></Quotable>
+        <Declared paper={p} />
+        <Quotable anchor="summary" className="space-y-4">
+          {s.limitations.length > 0 && <Part title="Limits"><ul className="list-disc space-y-1 pl-5">{s.limitations.map((l) => <li key={l}>{l}</li>)}</ul></Part>}
+          <Part title="Question">{s.question}</Part><Part title="Methods">{s.methods}</Part><Part title="Findings">{s.findings}</Part>
+        </Quotable>
+        <p className="border-t border-rule pt-3 text-sm text-muted">Written by {s.model.startsWith("claude") ? "Claude" : "an AI model"} from the {s.basis === "full-text" ? "full paper" : "abstract only"}. It can contain mistakes, so check it against the source before relying on it. Funding and conflicts are copied from the paper&apos;s record.</p>
+      </div> : <><Facts paper={p} /><Declared paper={p} /><p className="border-t border-rule pt-3 text-sm text-muted">{p.isRetracted ? "There is no summary, because this paper has been retracted." : p.abstractIsExcerpt ? "There is no summary, because this record holds only an excerpt of the abstract." : "There is no summary of this paper yet."}</p></>}
     </section>
   );
 }
