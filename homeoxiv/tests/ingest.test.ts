@@ -365,6 +365,9 @@ describe("study types from the text", () => {
     expect(recheckStudy("review", "Testum on mice", "")).toBe("review");
     expect(recheckStudy("other", "Testum on mice", "")).toBe("laboratory");
     expect(recheckStudy("rct", "Testum in piglets", "")).toBe("laboratory");
+    // By the index a trial, by its title observational, and by its methods randomised after all.
+    expect(recheckStudy("clinical-trial", "Testum in the clinic: an observational study", "Patients were seen twice.")).toBe("observational");
+    expect(recheckStudy("clinical-trial", "Testum in the clinic: an observational study", "Patients were randomized into two groups.")).toBe("rct");
   });
   it("chemists and surgeons use the word for something else", () => {
     expect(aboutHomeopathy("Towards \"homeopathic\" palladium-catalysed coupling", "Chem")).toBe(false);

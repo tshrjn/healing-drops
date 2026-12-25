@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -7,6 +7,8 @@ import { readPapers, sourceHash, writePapers } from "../src/lib/store";
 import type { Paper, Summary } from "../src/lib/types";
 import { fixturePapers } from "./fixtures/papers";
 
+/** A file from before the rules in store.ts, which `writePapers` would put right. */
+const older = (file: string, list: Paper[]) => writeFileSync(file, list.map((p) => JSON.stringify(p)).join("\n"));
 const make = (o: Partial<Paper>): Paper => ({ ...fixturePapers[0], pmid: null, pmcid: null, doi: null, ...o });
 
 describe("ids that survive a refresh", () => {
@@ -58,7 +60,7 @@ describe("figures and PDFs in an older file", () => {
   it("are shown only under a licence that lets this site show them", () => {
     const file = join(mkdtempSync(join(tmpdir(), "hx-")), "p.ndjson"), base = fixturePapers.find((p) => p.id === "9001")!;
     const figure = (license: string) => ({ url: "https://example.org/f.png", caption: "Flow chart of the trial", license, attribution: "Invented" });
-    const read = (license: string | null, own = "CC BY") => { writePapers(file, [{ ...base, license, figure: figure(own), moreFigures: [figure("CC BY-NC")], pdfUrl: "https://example.org/f.pdf" }]); const p = readPapers(file)[0]; return [!!p.figure, !!p.moreFigures, !!p.pdfUrl]; };
+    const read = (license: string | null, own = "CC BY") => { older(file, [{ ...base, license, figure: figure(own), moreFigures: [figure("CC BY-NC")], pdfUrl: "https://example.org/f.pdf" }]); const p = readPapers(file)[0]; return [!!p.figure, !!p.moreFigures, !!p.pdfUrl]; };
     expect(read("CC BY")).toEqual([true, false, true]);
     expect(read("CC BY", "CC BY-NC")).toEqual([false, false, true]);
     expect(read("CC BY-ND")).toEqual([false, false, true]);
@@ -69,7 +71,7 @@ describe("figures and PDFs in an older file", () => {
 describe("summaries tied to their source", () => {
   const file = join(mkdtempSync(join(tmpdir(), "hx-")), "p.ndjson");
   const done = fixturePapers.find((p) => p.summary)!;
-  const through = (p: Paper) => { writePapers(file, [p]); return readPapers(file)[0]; };
+  const through = (p: Paper) => { older(file, [p]); return readPapers(file)[0]; };
   it("are dropped after a retraction or a corrected abstract, and kept otherwise", () => {
     const p = { ...done, summary: { ...done.summary!, sourceHash: sourceHash(done) } };
     expect(through(p).summary?.tldr).toBe(done.summary!.tldr);
@@ -105,7 +107,7 @@ describe("summaries tied to their source", () => {
 
 describe("what is settled when the file is read", () => {
   const file = join(mkdtempSync(join(tmpdir(), "hx-")), "p.ndjson");
-  const read = (...list: Paper[]) => { writePapers(file, list); return new Map(readPapers(file).map((p) => [p.id, p])); };
+  const read = (...list: Paper[]) => { older(file, list); return new Map(readPapers(file).map((p) => [p.id, p])); };
   const [a, b, c, d] = fixturePapers, says = (p: Paper, text: string, more: Partial<Paper> = {}): Paper => ({ ...p, abstract: [{ label: null, text }], ...more });
   it("a Creative Commons licence makes a paper open access, and a retracted paper has no PDF here", () => {
     const m = read({ ...b, license: "CC BY-NC-ND", isOpenAccess: false }, { ...c, license: null, isOpenAccess: false }, { ...d, isRetracted: true, pdfUrl: "https://example.org/x.pdf" });
@@ -116,7 +118,7 @@ describe("what is settled when the file is read", () => {
     expect(m.get("9001")!.retractedTrial).toEqual({ number: "NCT09999991", report: "9002" });
     expect(m.get("9003")!.retractedTrial).toEqual({ number: "CTRI/2018/09/015641", report: "9004" });
     expect(m.get("9002")!.retractedTrial).toBeNull();
-    expect(readFileSync(file, "utf8")).not.toContain("retractedTrial");
+    writePapers(file, [...m.values()]); expect(readFileSync(file, "utf8")).not.toContain("retractedTrial");
     expect(read(says(a, "NCT09999991"), says(b, "NCT09999992", { isRetracted: true })).get("9001")!.retractedTrial).toBeNull();
   });
   it("a paper with the title of a retracted paper and an author in common points to it, with or without a number", () => {
@@ -134,4 +136,20 @@ describe("what is settled when the file is read", () => {
     for (const id of ["42720799", "29871025", "28325221"]) expect(seed.has(seed.get(id)!.retractedTrial!.report), id).toBe(true);
     expect([...seed.values()].filter((p) => p.retractedTrial && (p.isRetracted || /^retraction/i.test(p.title)))).toEqual([]);
   });
+});
+
+describe("the file on disk", () => {
+  it("holds what is read from it, in one order, whatever a source or an older file said", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hx-")), one = join(dir, "1.ndjson"), two = join(dir, "2.ndjson");
+    // Every label that an index could give, on every real paper, with the fields the other way round.
+    const real = readPapers("data/papers.ndjson"), types = [...new Set(real.map((p) => p.studyType))];
+    expect(types.length).toBeGreaterThan(8);
+    for (const studyType of [undefined, ...types]) {
+      const raw = real.map((p) => ({ ...p, isOpenAccess: false, retractionNotice: p.retractionNotice ?? undefined, ...(studyType && { studyType }) }));
+      older(one, raw.map((p) => Object.fromEntries(Object.entries(p).reverse()) as Paper));
+      const read = readPapers(one); writePapers(one, raw); writePapers(two, readPapers(one));
+      expect(readFileSync(two, "utf8") === readFileSync(one, "utf8"), `written twice as ${studyType}`).toBe(true);
+      expect(new Map(readPapers(one).map((p) => [p.id, p])), String(studyType)).toEqual(new Map(read.map((p) => [p.id, p])));
+    }
+  }, 60_000);
 });

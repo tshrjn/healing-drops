@@ -135,7 +135,7 @@ export function recheckStudy(stored: StudyType, title: string, abstract: string)
   if (stored === "rct" && saysNotRandomised(title)) return now;
   if (stored === "rct" || stored === "clinical-trial") {
     if (inAnimals([], title, abstract)) return "laboratory";
-    if (stored === "clinical-trial" && /\bobservational\b/i.test(title)) return "observational";
+    if (stored === "clinical-trial" && /\bobservational\b/i.test(title)) return recheckStudy("observational", title, abstract);
   }
   if (stored === "case-report" && (inAnimals([], title, abstract) || noPatient(title, abstract))) return now;
   // Random groups, laboratory work, or a paper on methods that studied nobody.

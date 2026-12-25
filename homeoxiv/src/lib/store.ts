@@ -60,11 +60,13 @@ const WRONG_FUNDER = new Set(["33303386"]);
 /** Papers taken out by hand, each with the reason. Neither the site nor the next `ingest` brings them back. A retracted paper stays, with its notice. */
 export const isRemoved = (id: string) => Object.hasOwn(REMOVED, id);
 
-/** One paper per line, so a refresh gives a readable git diff. */
-export function readPapers(file: string): Paper[] {
-  if (!existsSync(file)) return [];
-  const list = readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Paper).filter((p) => !isRemoved(p.id));
-  return markRetractedTrials(joinRecords(list).map((p) => {
+/**
+ * Puts right what a source, or a file from before the latest rules, says about its papers. Doing it again changes nothing, so a file can
+ * hold what comes out, and a fresh check of the sources differs from it only where a source has changed.
+ */
+export function settle(papers: Paper[]): Paper[] {
+  return markRetractedTrials(joinRecords(papers.filter((p) => !isRemoved(p.id))).map((raw) => {
+    const p = { ...raw };
     p.journal = journalName(p.journal);
     const abstract = p.abstract.map((s) => s.text).join(" ");
     p.studyType = checkedStudy(p) ?? recheckStudy(p.studyType, p.title, abstract);
@@ -82,9 +84,12 @@ export function readPapers(file: string): Paper[] {
     p.conflicts = onlyInterests(p.conflicts);
     p.funding = WRONG_FUNDER.has(p.id) ? null : onlyFunding(p.funding);
     p.isOpenAccess ||= isOpen(p.license);
+    p.retractionNotice ??= null; // older files leave it out
     return withheld(tidied(current(p)));
   }));
 }
+
+export const readPapers = (file: string): Paper[] => (existsSync(file) ? settle(readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Paper)) : []);
 
 export function readSources(file: string): Sources | null {
   if (!existsSync(file)) return null;
@@ -93,9 +98,19 @@ export function readSources(file: string): Sources | null {
 }
 export const writeSources = (file: string, { checked, missed }: Sources) => writeFileSync(file, `${JSON.stringify({ checked, missed })}\n`);
 
-/** Written to a temporary file first, so an interrupted run never leaves half a catalogue. */
+/** The order of the fields in a line. Without it, a line would change with the way a paper came in. `retractedTrial` is worked out on reading. */
+const FIELDS = Object.keys({
+  id: 1, pmid: 1, pmcid: 1, doi: 1, title: 1, abstract: 1, abstractIsExcerpt: 1, journal: 1, volume: 1, issue: 1, pages: 1, publishedAt: 1, studyType: 1, aboutHomeopathy: 1,
+  topics: 1, authors: 1, institutions: 1, citedBy: 1, isPreprint: 1, isRetracted: 1, isOpenAccess: 1, license: 1, pdfUrl: 1, fullTextUrl: 1, figure: 1, funding: 1, conflicts: 1,
+  sourceUrl: 1, retractionNotice: 1, summary: 1, fullTextHash: 1, moreFigures: 1, also: 1,
+} satisfies Record<Exclude<keyof Paper, "retractedTrial">, 1>) as (keyof Paper)[];
+
+/**
+ * One paper per line, as `readPapers` would give it, so a refresh gives a git diff that shows what has changed and nothing else.
+ * Written to a temporary file first, so an interrupted run never leaves half a catalogue.
+ */
 export function writePapers(file: string, papers: Paper[]) {
-  const sorted = [...papers].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || a.id.localeCompare(b.id));
-  writeFileSync(`${file}.tmp`, sorted.map((p) => JSON.stringify({ ...p, retractedTrial: undefined })).join("\n") + "\n");
+  const sorted = settle(papers).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || a.id.localeCompare(b.id));
+  writeFileSync(`${file}.tmp`, sorted.map((p) => JSON.stringify(Object.fromEntries(FIELDS.map((k) => [k, p[k]])))).join("\n") + "\n");
   renameSync(`${file}.tmp`, file);
 }

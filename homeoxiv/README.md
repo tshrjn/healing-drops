@@ -70,6 +70,7 @@ The workflow **HomeoXiv sources** (`.github/workflows/homeoxiv-sources.yml`) ask
 - GitHub starts no checks by itself on a pull request that an Action has opened, so the tests run in the workflow. When they fail on the new data, the pull request is still there, says so in its title, and the run is red.
 - An open pull request is written anew by the next run. If somebody has added a commit to its branch, summaries for example, the run leaves the branch alone, turns red and says what it found.
 - After merging, run `npm run db:load`. Until then readers see the old list, and /about the old date.
+- The diff shows only what a source has changed. `writePapers` corrects every value by the same rules as `readPapers`, and writes the fields in one order, so a check that finds nothing new changes only the date in `data/sources.json`. When a rule in `src/lib/` changes, the next check also shows the papers that it touches. The text of the pull request counts the changes by field.
 
 "Sources last checked" on /about comes from `data/sources.json`, which `ingest` writes and `db:load` copies into the database. It is the day of the oldest answer that the run used, not the day of a build. Beside it stands the number of papers that neither source could tell anything about, because the searches no longer list them and they have no PubMed number or PubMed does not know it.
 
