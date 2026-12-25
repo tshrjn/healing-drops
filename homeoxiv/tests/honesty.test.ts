@@ -84,7 +84,7 @@ describe("the papers in the catalogue", () => {
   const papers = readPapers("data/papers.ndjson"), by = new Map(papers.map((p) => [p.id, p]));
   it("show no count of people that holds more than were randomised or analysed", () => {
     expect(papers.filter((p) => p.summary && countsTooMany(p.summary)).map((p) => p.id)).toEqual([]);
-    expect(["35736974", "30194492", "42720799"].map((id) => by.get(id)!.summary!.participants)).toEqual([28566, 138, 98]);
+    expect(["35736974", "30194492", "42720799"].map((id) => by.get(id)!.summary!.participants)).toEqual([null, 138, 98]);
   });
   it("label no result of a retracted trial, and none that the check questions", () => {
     const bad = papers.filter((p) => resultOf(p) && (p.isRetracted || p.retractedTrial || p.summary!.check!.notes.some((n) => n.startsWith("Result label"))));
