@@ -1,12 +1,12 @@
 import type { Paper } from "./types";
 
 /**
- * Companies that make or sell homeopathic medicines, or medicines made in a like way. Listed only where the name itself or a paper here says
- * so, with the words that do. A company that we only know from elsewhere is not listed. `says` is quoted from `paper` as printed.
+ * Companies that make or sell homeopathic medicines, or medicines made in a like way. Listed only where the name itself, a paper here or the
+ * company's own website says so. `says` is quoted from `paper` as printed. `site` is the page of the company that shows it.
  */
 type Maker = {
   /** As a reader sees it. */ name: string; /** How statements on funding and conflicts write it. */ named: RegExp; /** Its page here, when authors gave it as their address. */ id?: string;
-  /** The kind of medicines, when a paper calls them something other than homeopathic. */ kind?: string; /** What it is, where "makes medicines" would say more, or something else, than the paper does. */ is?: string; why: string; says?: string; paper?: string; /** The words are in the full text of the paper, and not in its record. */ inText?: true;
+  /** The kind of medicines, when a paper calls them something other than homeopathic. */ kind?: string; /** What it is, where "makes medicines" would say more, or something else, than the paper does. */ is?: string; why: string; says?: string; paper?: string; site?: string; /** The words are in the full text of the paper, and not in its record. */ inText?: true;
 };
 export const MAKERS: Maker[] = [
   { name: "Heel", named: /\bHeel\b/, id: "biologische-heilmittel-heel-gmbh", why: "A paper here calls it", says: "a manufacturer of Homeopathic Preparations", paper: "42865583" },
@@ -15,6 +15,7 @@ export const MAKERS: Maker[] = [
   { name: "Cassella-med", named: /\bCassella/, id: "cassella-med-gmbh", why: "A trial here of a homeopathic cough syrup calls it", says: "the marketing authorisation holder of the study product", paper: "29558782" },
   { name: "H.N. Cristiano", named: /\bH\.?N\.?[- ]Cristiano\b/, id: "hn-cristiano-homeopathic-laboratory-and-pharmacy", why: "The name says that it is a homeopathic laboratory and pharmacy." },
   { name: "Dr. Willmar Schwabe India", named: /\bSchwabe India\b/, id: "willmar-schwabe-india-pvt-ltd", why: "A study here names it as the source of the homeopathic medicines it used:", says: "The potencies of 6CH, 30CH, and 200CH (Dr. Willmar Schwabe India", paper: "41242067", inText: true },
+  { name: "Dr. Willmar Schwabe", named: /\bSchwabe GmbH\b/, id: "willmar-schwabe-gmbh", is: "a company of the Schwabe group, which Deutsche Homöopathie-Union (DHU) belongs to", why: "The Schwabe group includes Deutsche Homöopathie-Union (DHU), which makes homeopathic medicines, as its own website says.", site: "https://www.schwabe-group.com/en/about-us/history" },
   { name: "Boiron", named: /\bboiron\b/i, why: "A paper here calls it a", says: "pharmaceutical company producing homeopathic medicines", paper: "37598770" },
   { name: "Standard Homeopathic (Hyland’s)", named: /\bStandard Homeopathic\b|\bHyland[’']?s\b/, why: "A paper here calls it", says: "a US-based manufacturer of homeopathic medicines", paper: "31785596" },
   { name: "Similasan", named: /\bSimilasan\b/, why: "A case report here is about its", says: "homeopathic eye drops (Similasan Pink Eye Relief)", paper: "29042447" },
@@ -29,6 +30,10 @@ export const MAKERS: Maker[] = [
   { name: "Homeopathic Educational Services", named: /\bHomeopathic Educational Services\b/, is: "a company that sells homeopathic medicines", why: "The author of a paper here calls it", says: "a small company that sells homeopathic medicines and publishes books on homeopathy", paper: "40755667" },
   { name: "Riverdale Homeopathy", named: /\bRiverdale Homeopathy\b/, is: "a commercial homeopathic clinic with a shop", why: "The owner, an author of a paper here, calls it", says: "a commercial homeopathic clinic and retail supplies outlet", paper: "37672605" },
   { name: "Biosimilia", named: /\bBiosimilia\b/, is: "a company that develops homeopathic nosodes", why: "A paper here on a new homeopathic nosode says that it", says: "was developed/standardized at Biosimilia Pvt Ltd", paper: "43160666" },
+  { name: "Spenglersan", named: /\bSpenglersan GmbH\b/, id: "spenglersan-gmbh", why: "Its own website offers the homeopathic medicines that it makes.", site: "https://spenglersan.de/entoxine/" },
+  { name: "Rocal-Lehning", named: /\bRoch?al-Lehning\b|\b[Ll]aboratoires? Lehning\b/, why: "Its own website says that it makes homeopathic medicines.", site: "https://www.lehning.com/page/homeopathie-phytotherapie" },
+  { name: "Alpen Pharma", named: /\bAlpen Pharma\b/, is: "a company that sells homeopathic medicines", why: "Its own website offers homeopathic medicines.", site: "https://alpenpharma.bg/en/products/single-remedy" },
+  { name: "SIGO Homeopatia", named: /\bSIGO Homeopat(?:ia|hy)\b/i, is: "a company that makes homeopathic products for animals", why: "Its own website says that it makes homeopathic products for animals.", site: "https://sigohomeopatia.com.br/quem-somos" },
 ];
 /** By the id of the page of an institution. */
 export const REMEDY_COMPANIES: Record<string, Maker> = Object.fromEntries(MAKERS.flatMap((m) => (m.id ? [[m.id, m]] : [])));
@@ -40,8 +45,8 @@ const POST = String.raw`(?:\bemploy(?:ed|ees?|ment)\b|\bworks? (?:for|at)\b|\bdi
 const PAID = /\b(?:funded|financed|sponsored|paid for|finanziert|gefördert)\b/i;
 const employs = (m: Maker, s: string) => { const post = new RegExp(POST, "giu"); return [...s.matchAll(post)].some(({ index }) => m.named.test(s.slice(index).split(/[,;()]/)[0])); };
 const NO = String.raw`\b(?:not|no|none|never|neither|nor|nothing|nobody|without)\b`, NOBODY = new RegExp(NO, "i");
-/** One statement each. A semicolon inside brackets does not end one: "(X, Germany; Y, Switzerland)". */
-const sentences = (s: string | null) => (s ?? "").split(/(?<=\.)\s+(?=\p{Lu})|;\s+(?![^()]*\))/u);
+/** One statement each. "Dr." does not end one, nor does a semicolon inside brackets: "(X, Germany; Y, Switzerland)". */
+const sentences = (s: string | null) => (s ?? "").split(/(?<=(?<!\bDr)\.)\s+(?=\p{Lu})|;\s+(?![^()]*\))/u);
 
 /** Words that start something else, so that a company after them is not the one the tie is with. */
 const ELSE = "which|who|whose|that|while|but|however|has|have|had|is|are|was|were|used|using|about|against|for|by|on|than|competitors?";
@@ -52,7 +57,7 @@ const TIES: [word: string | ((said: string) => string), leads: string, to: strin
   ["advice", String.raw`\badvis(?:ers?|ors?|ory)\b`, "to|for|of|from"],
   ["expert work", String.raw`\bexpert(?:s|ise)?\b(?! consult)`, "to|for|of|from"],
   ["lectures", String.raw`\b(?:lectur\w+|speakers?|conferences)\b`, "to|for|of|from|by"],
-  [(s) => (/^personal/i.test(s) ? "personal fees" : /s$/i.test(s) ? "fees" : "a fee"), String.raw`\b(?:personal )?fees?\b`, "from|by"],
+  [(s) => (/^personal/i.test(s) ? "personal fees" : /fees\b/i.test(s) ? "fees" : "a fee"), String.raw`\b(?:personal )?fees?\b(?: to the authors? (?:was|were) (?:provided|paid)\b)?`, "from|by"],
   ["honoraria", String.raw`\bhonorari\w+`, "from|by"],
   [(s) => (/s$/i.test(s) ? s.toLowerCase() : `a ${s.toLowerCase()}`), String.raw`\b(?:research )?grants?\b`, "from|by"],
   [(s) => `${s.split(" ")[0].toLowerCase()} costs`, String.raw`\b(?:travel|conference) (?:expenses|costs)\b`, "from|by"],
@@ -96,9 +101,11 @@ function gave(m: Maker, s: string): boolean {
   const name = m.named.source, said = s.match(new RegExp(`${MEDICINE}[^.;]{0,40}?${GIVEN}[^.;]{0,20}?\\bby\\b ${near(40, ELSE)}(?:${name})|(?:${name})[^.;]{0,40}?${GIVEN}[^.;]{0,30}?${MEDICINE}`, m.named.flags));
   return !!said && !NOBODY.test(s.slice(0, said.index) + said[0]);
 }
+/** Named as where the samples came from that were studied. Whether it made the medicine too is not said there. */
+const sampled = (m: Maker, s: string) => { const said = s.match(new RegExp(`\\bsamples\\b[^.;]{0,40}?\\b(?:donated|provided|supplied|made available)\\b[^.;]{0,30}?\\bby\\b ${near(40, ELSE)}(?:${m.named.source})`, m.named.flags)); return !!said && !NOBODY.test(s.slice(0, said.index) + said[0]); };
 
 /**
- * Says that a company which makes such medicines paid for a study, gave the medicine, employs an author, is named in what an author declares, or
+ * Says that a company which makes such medicines paid for a study, gave the medicine or the samples, employs an author, is named in what an author declares, or
  * is where an author gave their address, from the paper's record alone. "Employer" only where the record says so in words, and a tie in the word
  * that the record uses. No person is named here, since the record often does not say whose tie it is. The declaration itself stands below it.
  * An address counts only when it is that company's own page here, never by a name that is like it. The same words whatever the study found.
@@ -106,9 +113,9 @@ function gave(m: Maker, s: string): boolean {
  */
 export function remedyMakers(p: Pick<Paper, "funding" | "conflicts" | "institutions">): string | null {
   const paying = sentences(p.funding), said = sentences(p.conflicts), both = [...paying, ...said], where = new Set(p.institutions.map((i) => i.id));
-  const giver = MAKERS.filter((m) => both.some((s) => gave(m, s))), staff = MAKERS.filter((m) => both.some((s) => !NOBODY.test(s) && employs(m, s)));
+  const giver = MAKERS.filter((m) => both.some((s) => gave(m, s))), lender = MAKERS.filter((m) => both.some((s) => sampled(m, s))), staff = MAKERS.filter((m) => both.some((s) => !NOBODY.test(s) && employs(m, s)));
   /** In a statement on funding the name is enough, unless it says what else the company did, or that it did not pay. */
-  const funds = (m: Maker, s: string) => { const at = s.match(m.named); return !!at && !BOUGHT.test(s) && !gave(m, s) && !employs(m, s) && !NOBODY.test(s.slice(0, at.index)) && !new RegExp(`^[^,;.]*${NO}`, "i").test(s.slice(at.index! + at[0].length)); };
+  const funds = (m: Maker, s: string) => { const at = s.match(m.named); return !!at && !BOUGHT.test(s) && !gave(m, s) && !sampled(m, s) && !employs(m, s) && !NOBODY.test(s.slice(0, at.index)) && !new RegExp(`^[^,;.]*${NO}`, "i").test(s.slice(at.index! + at[0].length)); };
   const paid = MAKERS.filter((m) => paying.some((s) => funds(m, s)) || said.some((s) => PAID.test(s) && /\b(?:study|trial|studie|work|research|position|post)\b/i.test(s) && !NOBODY.test(s) && m.named.test(s)));
   const ties = new Map<string, [Maker[], string]>();
   /** The record says itself that the company did not pay: by its name, or as "the company" right after the statement that names it. */
@@ -120,7 +127,7 @@ export function remedyMakers(p: Pick<Paper, "funding" | "conflicts" | "instituti
     ties.set(key, [[...(ties.get(key)?.[0] ?? []), m], tie]);
   }
   const tied = [...ties.values()].flatMap(([m]) => m), address = MAKERS.filter((m) => m.id && where.has(m.id) && !staff.includes(m));
-  const roles = ([[paid, "is named as a funder", "are named as funders"], [giver, "is named as the giver of the medicine", "are named as givers of the medicine"], [staff, "is named as the employer of an author", "are named as employers of authors"],
+  const roles = ([[paid, "is named as a funder", "are named as funders"], [giver, "is named as the giver of the medicine", "are named as givers of the medicine"], [lender, "is named as the source of the samples", "are named as sources of the samples"], [staff, "is named as the employer of an author", "are named as employers of authors"],
     ...[...ties.values()].map(([m, words]) => [m, `is named in what an author declares (${words})`, `are named in what an author declares (${words})`] as const),
     [address, "is the address that an author gave", "are the addresses that authors gave"]] as [Maker[], string, string][]).filter(([m]) => m.length);
   if (!roles.length) return null;

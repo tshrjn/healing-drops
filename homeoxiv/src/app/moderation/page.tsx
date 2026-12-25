@@ -4,15 +4,17 @@ import { notFound } from "next/navigation";
 import { ModerateButtons, Restore, ShowAgain, Suspend } from "@/components/moderate";
 import { LongText } from "@/components/more";
 import { PageHead } from "@/components/page-head";
-import { db } from "@/db";
+import { Closed } from "@/components/closed";
 import { paperHref, commentHref, day, plural } from "@/lib/format";
 import { hiddenComments, openReports, suspendedAccounts } from "@/lib/social";
+import { isAway, liveDb } from "@/lib/live";
 import { getViewer } from "@/lib/viewer";
 
 export const metadata: Metadata = { title: "Moderation", robots: { index: false } };
 
 export default async function Moderation() {
-  const me = await getViewer();
+  if (await isAway()) return <Closed title="Moderation" />;
+  const [db, me] = await Promise.all([liveDb(), getViewer()]);
   if (!db || !me?.isAdmin) notFound();
   const [list, hidden, suspended] = await Promise.all([openReports(db), hiddenComments(db), suspendedAccounts(db)]);
   const Who = ({ name, handle }: { name: string | null; handle: string | null }) => (name && handle ? <Link className="link" href={`/u/${handle}`}>{name}</Link> : "Former member");

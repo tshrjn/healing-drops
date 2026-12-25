@@ -37,16 +37,18 @@ export function description(p: Paper): string {
   if (!b) return BRAND.description;
   if (!b.label) return `Retracted. ${b.text}`;
   const text = b.label === "From the abstract" && b.text.length > 180 ? `${b.text.slice(0, 177).replace(/\s+\S*$/, "")}...` : b.text;
-  return `${p.retractedTrial ? "Another report of this trial was retracted. " : ""}${noComparison(p) ? "No comparison group. " : ""}${b.label}: ${text} Not medical advice.`;
+  return `${p.retractedTrial ? "Another report of this trial was retracted. " : ""}${noComparison(p) ? "No comparison group. " : ""}${remedyMakers(p) ? `${COMPANY} ` : ""}${b.label}: ${text} Not medical advice.`;
 }
 
 /** Its title, the kind of study, where it appeared, and any warning about it. */
+/** In a few words, for places that show the paper without its page. The page says which company, and how. */
+export const COMPANY = "The record names a company that makes or sells such remedies.";
 const heading = (p: Paper) => [`${p.isRetracted ? "[Retracted] " : ""}${p.title}`, `${[designWords({ ...p, alone: noComparison(p), caveats: caveatsOf(p) }).join(", "), `${p.journal}, ${p.publishedAt.slice(0, 4)}`].join(". ")}.`, ...(p.retractedTrial ? ["Another report of this trial was retracted."] : [])];
 
 /** What is sent when a paper is shared: enough to see what kind of study it is, who wrote the summary, and any warning. The link follows it. */
 export function shareText(p: Paper): string {
   const text = p.isRetracted ? `${blurb(p)!.text} Not medical advice.` : p.summary ? `AI-generated summary, not medical advice: ${p.summary.tldr}` : "Not medical advice.";
-  return [...heading(p), `\n${text}`].join("\n");
+  return [...heading(p), ...(remedyMakers(p) ? [COMPANY] : []), `\n${text}`].join("\n");
 }
 
 /** The summary as text to paste somewhere else. Everything a reader sees around it here goes along: who wrote it, from what, its limits, what the check left open, who paid, and the reference. */

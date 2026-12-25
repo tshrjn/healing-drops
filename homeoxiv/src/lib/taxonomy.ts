@@ -4,7 +4,7 @@ export const STUDY_TYPES: Record<StudyType, { label: string; note: string }> = {
   "systematic-review": { label: "Systematic review", note: "Pools or appraises many studies. Its strength depends on the studies it includes." },
   rct: { label: "Randomised trial", note: "Participants were allocated to groups at random. Size, blinding and dropouts still matter." },
   "clinical-trial": { label: "Clinical trial", note: "A treatment study in people, not recorded as randomised." },
-  observational: { label: "Observational", note: "Watches what happens without assigning treatment. It cannot show that a treatment caused a change." },
+  observational: { label: "Observational", note: "Follows, compares or asks people without putting them into groups at random, even where a treatment was given for the study. It cannot show that a treatment caused a change." },
   "case-report": { label: "Case report", note: "Describes one or a few patients with no comparison group. It cannot show that a treatment works." },
   laboratory: { label: "Laboratory or animal", note: "Done in cells, animals, plants or materials. Results may not carry over to people." },
   review: { label: "Review", note: "An overview of other work. The authors choose and interpret what they cover, often without a systematic search." },
@@ -229,7 +229,7 @@ export const OUTCOMES: Record<Outcome, { label: string; short: string }> = {
   "no-difference": { label: "Authors report no difference", short: "No difference" },
   mixed: { label: "Authors report mixed results", short: "Mixed results" },
   "favours-comparator": { label: "Authors report the comparison did better", short: "The comparison did better" },
-  unclear: { label: "Result unclear from the source", short: "Unclear" },
+  unclear: { label: "Result unclear", short: "Unclear" },
 };
 /** The paper was retracted, or another report of the same trial was. No list puts such a paper forward, no label repeats its result or says how well it was done, and it takes no stars. */
 export const underRetraction = (p: { isRetracted: boolean; retractedTrial?: unknown }) => p.isRetracted || !!p.retractedTrial;
@@ -260,8 +260,8 @@ const FULLY = /\b(double|triple|quadruple)[- ]?(blind|mask)|\b(participants?|pat
 const OPENLY = /\bopen[- ]label|\b(non|not|un)[- ]?(blind|mask)|(^|\| )open\b|\bno blinding\b/i;
 /** All that apply: how far it was blinded first, then what it was compared with. */
 export function caveatsOf(p: Paper): Caveat[] {
-  if (p.studyType !== "rct" || p.isRetracted || noComparison(p) || !(p.summary || p.abstract.length)) return [];
-  // Without a summary only the title and the abstract can say it, and what they leave out may still be in the paper.
+  if (p.studyType !== "rct" || p.isRetracted || noComparison(p)) return [];
+  // Without a summary only the title and the abstract can say it, or the title alone. What they leave out may still be in the paper, so no caveat says that it was not done.
   const s = p.summary, own = [p.title, ...p.abstract.map((x) => x.text)].join(" ");
   const how = s ? `${s.blinding ?? ""} | ${s.studyDesign}` : own, against = s ? `${s.control ?? ""} | ${/\bplacebo-controlled\b/i.exec(s.studyDesign)?.[0] ?? ""}` : own;
   const blinding = FULLY.test(how) ? [] : OPENLY.test(how) ? ["open" as const] : /\b(single|observer|assessor|investigator|partly|partial)|\bblind/i.test(how) ? ["single" as const] : ["unstated" as const];
@@ -270,12 +270,14 @@ export function caveatsOf(p: Paper): Caveat[] {
 /** Of a card. Those made before all caveats were kept hold only the first. */
 export const caveatsIn = (p: { caveats?: Caveat[]; caveat?: Caveat }): Caveat[] => p.caveats ?? (p.caveat ? [p.caveat] : []);
 /** What a study was set against, in the words of a drawing. Null when we do not know. */
+/** "No homeopathic intervention" is what the other group had. "No comparison group" and "No placebo" say that there was none, or of what kind. */
+const UNTREATED = /^\s*no (?!compar|control|placebo|randomi|non-)(?:[\w-]+ ){0,4}(?:intervention|treatment|therapy|medicine|intake|dispensing|additives?|complex|supplement)\b(?! compar)/i;
 export type Against = "blind-placebo" | "blind" | "placebo" | "group";
 export function againstOf(p: Paper): Against | null {
   const c = p.summary?.control ?? "";
   if (underRetraction(p) || noComparison(p) || !["rct", "clinical-trial", "observational", "laboratory"].includes(p.studyType)) return null;
-  if (p.studyType === "rct" && !caveatsOf(p).length && (p.summary || p.abstract.length)) return p.summary ? "blind-placebo" : "blind";
-  return !c || /^\s*(no|none|not|without|uncontrolled)\b/i.test(c) ? null : /^\s*([\w-]+ ){0,2}(placebo|sham|dummy)\b/i.test(c) ? "placebo" : "group";
+  if (p.studyType === "rct" && !caveatsOf(p).length) return p.summary ? "blind-placebo" : "blind";
+  return !c || (/^\s*(no|none|not|without|uncontrolled)\b/i.test(c) && !UNTREATED.test(c)) ? null : /^\s*([\w-]+ ){0,2}(placebo|sham|dummy)\b/i.test(c) ? "placebo" : "group";
 }
 
 const COUNTS = "one two three four five six seven eight nine ten eleven twelve".split(" ");
@@ -288,14 +290,16 @@ export function pooled(p: Paper): { n: number; of: string } | null {
   return { n, of: m[2].toLowerCase().replace(/^systematic /, "") };
 }
 
+/** Everybody had the same treatment, in a trial or in a "randomised study" whose groups were kinds of patients. */
+const uncontrolled = (type: StudyType, alone: boolean) => alone && (type === "clinical-trial" || type === "rct");
 /** A study type in the words a reader sees. A treatment study in which everybody had the same treatment is not called a trial. */
-export const studyNote = (type: StudyType, alone: boolean) => (type === "clinical-trial" && alone ? "A treatment study in people in which nobody had a different treatment, or none. It cannot show that the treatment caused a change." : STUDY_TYPES[type].note);
-export const studyLabel = (type: StudyType, alone: boolean) => (type === "clinical-trial" && alone ? "Uncontrolled study" : STUDY_TYPES[type].label);
+export const studyNote = (type: StudyType, alone: boolean) => (uncontrolled(type, alone) ? "A treatment study in people in which nobody had a different treatment, or none. It cannot show that the treatment caused a change." : STUDY_TYPES[type].note);
+export const studyLabel = (type: StudyType, alone: boolean) => (uncontrolled(type, alone) ? "Uncontrolled study" : STUDY_TYPES[type].label);
 type Design = { studyType: StudyType; alone: boolean; caveats?: Caveat[]; caveat?: Caveat; isRetracted: boolean; retractedTrial?: unknown };
 /** The same in plain text, for places without labels: "Randomised trial", "open label". */
 export const designWords = (p: Design): string[] => [studyLabel(p.studyType, p.alone), ...caveatsIn(p).map((c) => CAVEATS[c].label.toLowerCase()), ...(p.alone ? ["no comparison group"] : [])];
 /** Whether the study type is drawn without its colour, so that it does not look like a double-blind trial against placebo, or a paper to rely on. */
-export const isPlain = (p: Design) => caveatsIn(p).length > 0 || (p.studyType === "clinical-trial" && p.alone) || underRetraction(p);
+export const isPlain = (p: Design) => caveatsIn(p).length > 0 || uncontrolled(p.studyType, p.alone) || underRetraction(p);
 
 const ALONE = /\b(single[- ]arm|one[- ]arm|uncontrolled (study|trial|pilot|cohort|observational|clinical|open)|(no|without an?|without any|lack of an?|absence of an?) (control|comparison|comparator)( group| arm)?s?\b)/i;
 /** "No treatment" is not here: people who went untreated are a comparison group. */

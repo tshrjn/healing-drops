@@ -8,7 +8,6 @@ import { ListFilters } from "@/components/list-filters";
 import { PageHead, Publisher } from "@/components/page-head";
 import { PaperCard } from "@/components/paper-card";
 import { Pager } from "@/components/people";
-import { db } from "@/db";
 import { catalog, PAGE_SIZE } from "@/lib/catalog";
 import { accountsOpen } from "@/auth/config";
 import { Closed } from "@/components/closed";
@@ -17,12 +16,14 @@ import { authorHref, institutionHref, num, plural, signInPath } from "@/lib/form
 import { pageHref, readLibrary, type Search } from "@/lib/params";
 import { activityOf, followsOf, library } from "@/lib/social";
 import { TOPIC_BY_ID } from "@/lib/taxonomy";
+import { liveDb } from "@/lib/live";
 import { getViewer } from "@/lib/viewer";
 
 export const metadata: Metadata = { title: "Library", robots: { index: false } };
 const SORTS = [["starred", "Newest star"], ["new", "Newest paper"], ["cited", "Most cited"], ["title", "Title"]] as const;
 
 export default async function Library({ searchParams }: { searchParams: Promise<Search> }) {
+  const db = await liveDb();
   if (!accountsOpen || !db) return <Closed title="Library" />;
   const me = await getViewer();
   if (!me) redirect(signInPath("/library"));

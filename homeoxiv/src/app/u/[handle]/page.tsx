@@ -4,21 +4,23 @@ import { notFound } from "next/navigation";
 import { AccountData, ChangeName } from "@/components/account";
 import { LongText } from "@/components/more";
 import { PageHead } from "@/components/page-head";
-import { db } from "@/db";
+import { Closed } from "@/components/closed";
 import { BRAND } from "@/lib/brand";
 import { SignOut } from "@/auth/ui";
 import { day, initials, NAMESAKE, num, commentHref, param } from "@/lib/format";
+import { isAway, liveDb } from "@/lib/live";
 import { publicProfile, SUSPENDED } from "@/lib/social";
 import { getViewer } from "@/lib/viewer";
 
 type Props = { params: Promise<{ handle: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const found = db && (await publicProfile(db, param((await params).handle), (await getViewer())?.id));
-  return { title: found ? found.user.name : "Profile not found", robots: { index: false } };
+  const db = await liveDb(), found = db && (await publicProfile(db, param((await params).handle), (await getViewer())?.id));
+  return { title: found ? found.user.name : (await isAway()) ? "Profile" : "Profile not found", robots: { index: false } };
 }
 
 export default async function Profile({ params }: Props) {
-  const me = await getViewer(), found = db && (await publicProfile(db, param((await params).handle), me?.id));
+  if (await isAway()) return <Closed title="Profile" />;
+  const [db, me] = await Promise.all([liveDb(), getViewer()]), found = db && (await publicProfile(db, param((await params).handle), me?.id));
   if (!found) notFound();
   const mine = me?.id === found.user.id, suspended = !!found.user.suspendedAt;
   return <div className="mx-auto max-w-3xl">

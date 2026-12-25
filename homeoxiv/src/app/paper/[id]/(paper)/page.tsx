@@ -20,12 +20,11 @@ import { followState } from "@/components/people";
 import { QuotingProvider } from "@/components/quoting";
 import { SectionBar, type Section } from "@/components/section-bar";
 import { SummaryBlock } from "@/components/summary";
-import { db } from "@/db";
 import { description as describe } from "@/lib/blurb";
 import { catalog } from "@/lib/catalog";
-import { accountsOpen } from "@/auth/config";
 import { CHAT_DAILY_LIMIT, chatEnabled } from "@/lib/env";
 import { figuresOf } from "@/lib/figures";
+import { canUseAccounts, isAway, liveDb } from "@/lib/live";
 import { authorHref, day, institutionHref, num, paperHref, param } from "@/lib/format";
 import { notesOn } from "@/lib/notes";
 import { shareTags } from "@/lib/share-tags";
@@ -53,7 +52,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function PaperPage({ params, searchParams }: Props) {
   const p = await load((await params).id);
   if (!p) notFound();
-  const me = await getViewer();
+  const [db, me, away, open] = await Promise.all([liveDb(), getViewer(), isAway(), canUseAccounts()]);
   const [report, related, discussion, activity, notes, { mine }] = await Promise.all([p.retractedTrial ? catalog.get(p.retractedTrial.report) : null, catalog.related(p, 5), db ? thread(db, p.id, me?.id ?? null, threadAt(await searchParams)) : NO_THREAD, activityOf(db, me?.id, [p.id]), db && me ? notesOn(db, me.id, p) : [], followState()]);
   const readers = activity.get(p.id) ?? NO_ACTIVITY, alone = noComparison(p), caveats = caveatsOf(p), people = peopleIn(p);
   const source = sourceOf(p);
@@ -96,19 +95,19 @@ export default async function PaperPage({ params, searchParams }: Props) {
           <SummaryBlock red paper={p} />
           <div className="max-lg:contents lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:space-y-9 lg:pt-5">
             <Abstract paper={p} />
-            {figures.length > 0 && <Figures items={figures} canComment={accountsOpen} />}
+            {figures.length > 0 && <Figures items={figures} canComment={open} />}
             <section aria-labelledby="details-title" className="max-lg:order-3"><h2 id="details-title" className="mb-1 font-display text-lg font-semibold sm:text-xl">Details</h2><Record paper={p} /></section>
             {p.topics.length > 0 && <section aria-labelledby="topics-title" className="max-lg:order-3"><h2 id="topics-title" className="rail-title">Topics</h2><Topics paper={p} /></section>}
             {related.length > 0 && <section id="related" className="max-lg:order-2" aria-labelledby="related-title"><h2 id="related-title" className="font-display text-lg font-semibold sm:text-xl">Related papers</h2><ul>{related.map((r) => <PaperLine key={r.id} paper={r} />)}</ul></section>}
           </div>
           <div className="min-w-0 space-y-10 max-lg:order-1 lg:col-start-1">
-            {chatEnabled && !underRetraction(p) && <Chat paperId={p.id} signedIn={!!me} limit={CHAT_DAILY_LIMIT} />}
+            {chatEnabled && open && !underRetraction(p) && <Chat paperId={p.id} signedIn={!!me} limit={CHAT_DAILY_LIMIT} />}
             {me && <Notes paperId={p.id} notes={notes} />}
-            <Discussion paperId={p.id} thread={discussion} viewer={{ open: accountsOpen, signedIn: !!me, isAdmin: !!me?.isAdmin, suspended: me?.suspended }} />
+            <Discussion paperId={p.id} thread={discussion} viewer={{ open, away, signedIn: !!me, isAdmin: !!me?.isAdmin, suspended: me?.suspended }} />
           </div>
         </div>
       </article>
-      {accountsOpen && <ReadingTools paperId={p.id} notes={notes} signedIn={!!me} />}
+      {open && <ReadingTools paperId={p.id} notes={notes} signedIn={!!me} />}
     </QuotingProvider>
   );
 }

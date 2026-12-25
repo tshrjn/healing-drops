@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import Link from "@/components/link";
-import { authorHref, day, doiHref, institutionHref, num } from "@/lib/format";
+import { authorHref, day, doiHref, institutionHref, known, num } from "@/lib/format";
 import { REMEDY_COMPANIES } from "@/lib/remedy-companies";
 import { TOPIC_BY_ID } from "@/lib/taxonomy";
 import type { Paper } from "@/lib/types";
@@ -22,7 +22,7 @@ export function Authors({ paper: p, first, bare }: P & { first: number; /** With
 }
 
 /** Beside an address of a company that makes homeopathic medicines, the same wherever the address is shown. */
-export const CompanyChip = ({ id }: { id: string }) => REMEDY_COMPANIES[id] && <span className="chip ml-1.5 align-baseline text-note leading-normal">Remedy company</span>;
+export const CompanyChip = ({ id }: { id: string }) => known(REMEDY_COMPANIES, id) && <span className="chip ml-1.5 align-baseline text-note leading-normal">Remedy company</span>;
 
 /** One institution, with its number when there are several. */
 export function Place({ paper: p, n }: P & { n: number }) {

@@ -40,15 +40,19 @@ const short = (b: Blurb | null) => (b?.label === "From the abstract" && b.text.l
 
 const AGAINST: Record<Against, string> = { "blind-placebo": "Double-blind, placebo", blind: "Double-blind", placebo: "Compared with placebo", group: "With a comparison" };
 const PLAINLY: Partial<Record<Paper["studyType"], string>> = { laboratory: "Not in people", protocol: "No results yet", commentary: "Not a study", "systematic-review": "Appraises other studies" };
+/** What sort of study it is, where the label alone does not say it: "Not in people". A review says how many studies it took in instead. */
+const plainly = (p: Card): string[] => (underRetraction(p) || p.alone || caveatsIn(p).length || (p.studyType === "systematic-review" && (p.participants || p.pooled)) ? [] : [PLAINLY[p.studyType] ?? []].flat());
+/** The same facts as words, for a card where a figure of the paper takes the place of the drawing. The number of people has a label of its own. */
+export const besideFigure = (p: Card): string[] => [...(p.pooled && !p.participants && !p.isRetracted ? [`${num(p.pooled.n)} ${p.pooled.of}`] : []), ...plainly(p)];
 const WHERE: Record<Subject, string> = { animals: "Study in animals", plants: "Study in plants", cells: "Study in cells" };
-export type Tile = { count: [string, string] | null; /** What it is, in words, when there is nothing to count. */ kind: string | null; lines: string[]; /** The first line is a warning. */ warn: boolean; result: string | null; /** The sizes of what was counted: one for everybody, or one for each compared group. */ groups: number[] | null };
+export type Tile = { count: [string, string] | null; /** What it is, in words, when there is nothing to count. */ kind: string | null; lines: string[]; /** The first line is a warning. */ warn: boolean; /** In full, and the part of it to stand out. */ result: [string, string] | null; /** The sizes of what was counted: one for everybody, or one for each compared group. */ groups: number[] | null };
 /** The words on the drawing of a study, and what it draws. Each is a fact we hold, and what we do not know is left out. */
 export function tileOf(p: Card): Tile {
   const count: Tile["count"] = p.participants ? [num(p.participants), `${p.participants === 1 ? "person" : "people"}${p.analysed ? " analysed" : ""}`] : p.pooled ? [num(p.pooled.n), p.pooled.of] : null;
   const caveats = caveatsIn(p), lines = p.isRetracted ? ["Withdrawn by the journal"] : p.retractedTrial ? ["Linked to a retraction"] : p.alone ? ["No comparison group"] : caveats.length ? caveats.map((c) => `${CAVEATS[c].label}${c !== "no-placebo" && p.against === "placebo" ? ", placebo" : ""}`)
-    : [...(p.studyType === "systematic-review" && count ? [] : [PLAINLY[p.studyType] ?? []].flat()), ...(p.against ? [AGAINST[p.against]] : [])];
+    : [...plainly(p), ...(p.against ? [AGAINST[p.against]] : [])];
   const kind = count || p.isRetracted ? null : p.subject ? WHERE[p.subject] : p.studyType === "laboratory" ? "Laboratory study" : p.studyType === "other" ? "Other paper" : studyLabel(p.studyType, p.alone);
   const topic = TOPIC_BY_ID.get(p.topics?.[0] ?? "");
   if (kind && !lines.length && topic) lines.push(topic.name);
-  return { count, kind, lines, warn: underRetraction(p) || p.alone, result: p.result && p.result !== "unclear" ? OUTCOMES[p.result].label.replace("Authors report ", "") : null, groups: count ? p.groups ?? [p.participants || p.pooled!.n] : null };
+  return { count, kind, lines, warn: underRetraction(p) || p.alone, result: p.result ? (p.result === "unclear" ? ["Result:", "unclear"] : ["Authors report", OUTCOMES[p.result].label.replace("Authors report ", "")]) : null, groups: count ? p.groups ?? [p.participants || p.pooled!.n] : null };
 }

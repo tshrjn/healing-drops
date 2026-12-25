@@ -103,6 +103,14 @@ describe("requests", () => {
   });
 });
 
+describe("a word from the address", () => {
+  it("finds only what was put there, and never what every object knows", async () => {
+    const { known, whyAccount } = await import("../src/lib/format");
+    for (const word of ["constructor", "toString", "__proto__", "hasOwnProperty", "", undefined]) { expect(known({ reset: 1 }, word), String(word)).toBeUndefined(); expect(whyAccount(word ?? "")).toBeUndefined(); }
+    expect(known({ reset: 1 }, "reset")).toBe(1);
+  });
+});
+
 describe("drafts", () => {
   it("keeps one per box, finds unposted replies, and forgets them all on signing out", async () => {
     const kept = new Map<string, string>();

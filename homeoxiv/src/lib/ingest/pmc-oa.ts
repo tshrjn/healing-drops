@@ -51,14 +51,16 @@ const titleOf = (n: Node) => plain(kids(n).filter((k) => tag(k) === "title").map
 const wordsOf = (n: Node) => plain(kids(n).filter((k) => !["title", "label"].includes(tag(k))).map(textOf).join(" "));
 const typed = (n: Node, type: RegExp) => type.test(attr(n, `${tag(n)}-type`) ?? "");
 
+/** In the body of a paper, "Disclosure" alone can be about what patients disclosed. There it counts only if it speaks of the authors and their ties. */
+const VAGUE = /^\s*disclosures?\s*[.:]?\s*$/i, OF_AUTHORS = /\bauthors?\b[^.]*\b(?:financial|interests?|conflicts?|relationships?|disclos\w+)\b/i;
 /** A block marked as competing interests can also hold ethics, consent and key messages, each under its own title. */
-function interests(blocks: Node[]): string | null {
+function interests(blocks: Node[], inBody: Set<Node>): string | null {
   for (const n of blocks.filter((b) => typed(b, /coi|conflict|competing/i))) {
     const titled = findAll(kids(n), BLOCKS).filter(titleOf);
     const kept = onlyInterests(titled.length ? titled.filter((k) => isInterestsTitle(titleOf(k))).map(wordsOf).join(" ") : wordsOf(n));
     if (kept) return kept;
   }
-  return onlyInterests(blocks.filter((n) => isInterestsTitle(titleOf(n))).map(wordsOf).find(Boolean) ?? null);
+  return onlyInterests(blocks.filter((n) => isInterestsTitle(titleOf(n)) && (!inBody.has(n) || !VAGUE.test(titleOf(n)) || OF_AUTHORS.test(wordsOf(n)))).map(wordsOf).find(Boolean) ?? null);
 }
 
 export function readJats(xml: string): Jats {
@@ -67,7 +69,7 @@ export function readJats(xml: string): Jats {
   const funding = plain(find(doc, "funding-statement").map(textOf).join(" ")) || blocks.filter((n) => typed(n, /financial|funding|supported/i)).map(wordsOf).find(Boolean);
   return {
     body: find(doc, "body").map((b) => textOf(b)).join("\n").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim(),
-    figures: find(doc, "fig").flatMap((f) => readFigure(f) ?? []), funding: funding ? clip(funding) : null, conflicts: interests(blocks),
+    figures: find(doc, "fig").flatMap((f) => readFigure(f) ?? []), funding: funding ? clip(funding) : null, conflicts: interests(blocks, new Set(findAll(find(doc, "body"), BLOCKS))),
   };
 }
 

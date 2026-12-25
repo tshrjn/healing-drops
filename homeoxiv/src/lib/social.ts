@@ -10,7 +10,7 @@ import { isQuoted, type Anchor } from "./quotes";
 import { withheld } from "./store";
 import { UNSAFE } from "./reports";
 import { authorNames, namesake } from "./namesakes";
-import { slug, tidyComment } from "./text";
+import { slug, straight, tidyComment } from "./text";
 import type { Paper } from "./types";
 
 /** A message that is safe to show to the reader as it is, with the HTTP status that fits it. */
@@ -249,7 +249,7 @@ export async function pdfMarks(db: Db, paperId: string): Promise<PdfMark[]> {
 export function quoteFrom(paper: Paper, input: { anchor?: Anchor | null; quote?: string | null; page?: number | null }, longest = 600) {
   const none = { anchor: null, quote: null, page: null }, quote = input.quote?.trim().slice(0, longest);
   if (!quote || !input.anchor) return none;
-  if (input.anchor === "pdf") return paper.pdfUrl ? { anchor: input.anchor, quote, page: input.page ?? null } : none;
+  if (input.anchor === "pdf") return paper.pdfUrl ? { anchor: input.anchor, quote: straight(quote), page: input.page ?? null } : none;
   return isQuoted(withheld(paper), input.anchor, quote) ? { anchor: input.anchor, quote, page: null } : none;
 }
 
@@ -353,7 +353,7 @@ export async function reportComment(db: Db, userId: string, id: string, reason: 
     await spend(tx, userId, "report");
     const [c] = await tx.select({ body: comments.body, quote: comments.quote }).from(comments).where(and(eq(comments.id, id), isNull(comments.deletedAt), isNull(comments.hiddenAt))).for("no key update");
     if (!c) throw new UserError("That comment is no longer there.", 404);
-    await tx.insert(reports).values({ userId, commentId: id, reason: reason.trim().slice(0, 500) || "No reason given", ...c }).onConflictDoNothing();
+    await tx.insert(reports).values({ userId, commentId: id, reason: straight(reason).trim().slice(0, 500) || "No reason given", ...c }).onConflictDoNothing();
   });
 }
 

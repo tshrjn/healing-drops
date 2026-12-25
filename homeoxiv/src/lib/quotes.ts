@@ -10,7 +10,7 @@ export type Fact = { label: string; text: string | null; note?: string };
 export function facts(p: Paper): Fact[] {
   const s = p.summary, result = resultOf(p);
   return [
-    ...(result ? [{ label: "Main result", text: OUTCOMES[result].label, note: "In their own account. It does not say whether the treatment works" }] : resultDisputed(p) ? [{ label: "Main result", text: "Not labelled", note: "The second AI model questioned the label. See the open point below" }] : []),
+    ...(result ? [{ label: "Main result", text: OUTCOMES[result].label, note: result === "unclear" ? "The authors found too little to tell, or the source does not say how the groups compared" : "In their own account. It does not say whether the treatment works" }] : resultDisputed(p) ? [{ label: "Main result", text: "Not labelled", note: "The second AI model questioned the label. See the open point below" }] : []),
     { label: "Study type", text: s?.studyDesign ?? studyLabel(p.studyType, noComparison(p)), note: studyNote(p.studyType, noComparison(p)) },
     ...(s ? [
       { label: "Sample size", text: s.sampleSize ?? (s.participants ? num(s.participants) : null) }, { label: "Blinding", text: s.blinding }, { label: "Compared with", text: s.control }, { label: "Primary outcome", text: s.primaryOutcome }] : []),

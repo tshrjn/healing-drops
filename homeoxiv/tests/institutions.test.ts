@@ -114,8 +114,10 @@ describe("one institution, one page", () => {
   it("calls a company a remedy company only with the words of its name or of a paper here", () => {
     const papers = new Map(readPapers("data/papers.ndjson").map((p) => [p.id, p])), places = new Set(joinInstitutions([...papers.values()]).flatMap((p) => p.institutions.map((i) => i.id)));
     for (const place of Object.keys(REMEDY_COMPANIES)) expect(places.has(place), place).toBe(true);
-    for (const { name, id, why, says, paper, inText } of MAKERS) {
+    for (const { name, id, why, says, paper, inText, site } of MAKERS) {
       expect(why).not.toMatch(/\b(biased|vested|unreliable|profit|unfortunately)\b/i);
+      // Words of the company itself stand on its own pages, which the page of the company links to.
+      if (site) { expect([new URL(site).protocol, paper, says], name).toEqual(["https:", undefined, undefined]); continue; }
       if (!paper) { expect(id, name).toMatch(/homeopath/); continue; }
       const p = papers.get(paper)!, text = `.cache/fulltext/${paper}.txt`;
       // Words of a full text are checked where the text is at hand. It is not kept in the repository.
@@ -131,7 +133,10 @@ describe("one institution, one page", () => {
     expect(of("32823347")).toBe("Heel is named as a funder. This is a company that makes homeopathic medicines.");
     expect(of("40827368")).toBe("Dr. Willmar Schwabe India is the address that an author gave. This is a company that makes homeopathic medicines.");
     expect(of("37598770")).toBe("Boiron is named as the employer of an author. This is a company that makes homeopathic medicines.");
-    expect(of("39778535")).toBe("Deutsche Homöopathie-Union (DHU) is named as a funder, is named as the employer of an author, and is named in what an author declares (a fee). This is a company that makes homeopathic medicines.");
+    expect(of("39778535")).toBe("Deutsche Homöopathie-Union (DHU) is named as a funder, Deutsche Homöopathie-Union (DHU) and Dr. Willmar Schwabe are named as employers of authors, and Deutsche Homöopathie-Union (DHU) is named in what an author declares (a fee). Deutsche Homöopathie-Union (DHU) is a company that makes homeopathic medicines. Dr. Willmar Schwabe is a company of the Schwabe group, which Deutsche Homöopathie-Union (DHU) belongs to.");
+    expect(of("39251200")).toBe("SIGO Homeopatia is named as the source of the samples. This is a company that makes homeopathic products for animals.");
+    expect(of("33621979")).toBe("Spenglersan is the address that an author gave. This is a company that makes homeopathic medicines.");
+    expect(remedyMakers({ funding: null, conflicts: "The samples were not provided by SIGO Homeopatia.", institutions: [] })).toBeNull();
     expect(["21241504", "19370613", "42843797"].map((id) => /^(?:Heel|Weleda) is /.test(of(id)!))).toEqual([true, true, true]);
     // "Employer" is never said from an address, or of a company that is only in the same sentence.
     for (const [id, p] of papers) if (/employer/.test(remedyMakers(p) ?? "")) expect(`${p.funding} ${p.conflicts}`, id).toMatch(/employ|Director of Research for/);
@@ -159,9 +164,11 @@ describe("one institution, one page", () => {
     expect(remedyMakers(papers.get("38092033")!)).toBe("Ainsworths is named in what an author declares (a post there, owner). This is a homeopathic pharmacy.");
     expect(remedyMakers(papers.get("37672605")!)).toBe("Riverdale Homeopathy is named in what an author declares (owner). This is a commercial homeopathic clinic with a shop.");
     expect(of("41720470")).toBe("Biosimilia is named as a funder, and is named in what an author declares (owner).");
-    expect(of("33662993")).toBe("Boiron is named in what an author declares (advice, expert work, lectures; declared as outside this work), and Weleda is named in what an author declares (expert work; declared as outside this work).");
+    expect(of("33662993")).toBe("Boiron is named in what an author declares (advice, expert work, lectures; declared as outside this work), and Weleda and Rocal-Lehning are named in what an author declares (expert work; declared as outside this work).");
+    expect(of("33763723")).toMatch(/Boiron, Weleda, and Rocal-Lehning are named in what an author declares \(personal fees, grants\)\.$/);
+    expect(remedyMakers(papers.get("34634834")!)).toBe("Alpen Pharma is named in what an author declares (personal fees). This is a company that sells homeopathic medicines.");
     // Another funder than the company, with no tie to it, stays without a mark.
-    for (const id of ["34634834", "17335565", "42539590", "38430230"]) expect(remedyMakers(papers.get(id)!), id).toBeNull();
+    for (const id of ["17335565", "42539590", "38430230"]) expect(remedyMakers(papers.get(id)!), id).toBeNull();
   });
   it("finds no tie where the record denies one, or speaks of somebody or something else", () => {
     const of = (conflicts: string) => remedyMakers({ funding: null, conflicts, institutions: [] });

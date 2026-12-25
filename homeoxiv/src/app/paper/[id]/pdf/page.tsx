@@ -16,11 +16,10 @@ import { followState } from "@/components/people";
 import { Notes, ReadingTools } from "@/components/notes";
 import { QuotingProvider } from "@/components/quoting";
 import { SummaryBlock } from "@/components/summary";
-import { db } from "@/db";
 import { catalog } from "@/lib/catalog";
 import { citeKey } from "@/lib/cite";
-import { accountsOpen } from "@/auth/config";
 import { figuresOf } from "@/lib/figures";
+import { canUseAccounts, isAway, liveDb } from "@/lib/live";
 import { authorHref, institutionHref, paperHref, param } from "@/lib/format";
 import { NO_THREAD, threadAt } from "@/lib/params";
 import { notesOn } from "@/lib/notes";
@@ -56,7 +55,7 @@ export default async function PdfPage({ params, searchParams }: Props) {
   const p = await catalog.get(param((await params).id));
   if (!p) notFound();
   if (!p.pdfUrl) redirect(paperHref(p.id)); // the layout has seen to this already
-  const me = await getViewer(), src = `/api/pdf/${encodeURIComponent(p.id)}`, name = `${citeKey(p)}.pdf`;
+  const [db, me, away, open] = await Promise.all([liveDb(), getViewer(), isAway(), canUseAccounts()]), src = `/api/pdf/${encodeURIComponent(p.id)}`, name = `${citeKey(p)}.pdf`;
   const query = await searchParams, at = threadAt(query);
   const [discussion, marks, activity, notes, related, { mine }] = await Promise.all([db ? thread(db, p.id, me?.id ?? null, at) : NO_THREAD, db ? pdfMarks(db, p.id) : [], activityOf(db, me?.id, [p.id]), db && me ? notesOn(db, me.id, p) : [], catalog.related(p, 5), followState()]);
   const note = notes.find((n) => n.id === query.note), from = discussion.items.find((c) => c.id === at.focus && c.anchor === "pdf") ?? (note?.anchor === "pdf" ? note : undefined);
@@ -76,10 +75,10 @@ export default async function PdfPage({ params, searchParams }: Props) {
       <Head paper={p}><FollowSheet className="max-lg:hidden" authors={p.authors.map(({ id, name }) => ({ id, name }))} places={p.institutions.map(({ id, name }) => ({ id, name }))} mine={mine} signedIn={!!me} /><PaperActions bibtex="max-xl:hidden" paper={p} activity={activity.get(p.id) ?? NO_ACTIVITY} signedIn={!!me} /></Head>
       <Panels start={note ? "notes" : at.focus || at.page > 1 ? "discussion" : "summary"} front={from ? "pdf" : note ? "notes" : at.focus || at.page > 1 ? "discussion" : "pdf"} count={discussion.count} noteCount={notes.length}
         pdf={<PdfReader paperId={p.id} src={src} file={p.pdfUrl} name={name} start={from ? { page: from.page, quote: from.quote, nth: "nth" in from ? from.nth : 0 } : null} marks={marks} notes={notes} />}
-        summary={<SummaryBlock paper={p} />} abstract={<Abstract paper={p} small />} figures={figures.length > 0 && <Figures items={figures} canComment={accountsOpen} beside />} notes={me ? <Notes paperId={p.id} notes={notes} inPdf /> : null} details={details}
-        discussion={<Discussion paperId={p.id} thread={discussion} viewer={{ open: accountsOpen, signedIn: !!me, isAdmin: !!me?.isAdmin, suspended: me?.suspended }} inPdf />} />
+        summary={<SummaryBlock paper={p} />} abstract={<Abstract paper={p} small />} figures={figures.length > 0 && <Figures items={figures} canComment={open} beside />} notes={me ? <Notes paperId={p.id} notes={notes} inPdf /> : null} details={details}
+        discussion={<Discussion paperId={p.id} thread={discussion} viewer={{ open, away, signedIn: !!me, isAdmin: !!me?.isAdmin, suspended: me?.suspended }} inPdf />} />
       </div>
-      {accountsOpen && <ReadingTools paperId={p.id} notes={notes} signedIn={!!me} />}
+      {open && <ReadingTools paperId={p.id} notes={notes} signedIn={!!me} />}
     </QuotingProvider>
   );
 }

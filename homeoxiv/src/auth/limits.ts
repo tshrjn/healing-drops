@@ -1,30 +1,36 @@
 import { and, eq, sql } from "drizzle-orm";
 import { headers } from "next/headers";
-import { db, type Db } from "../db";
+import { answers, db, type Db } from "../db";
 import { signInLimits } from "../db/schema";
 import { keyed } from "./keyed";
+import { neon } from "./neon";
 
 /**
  * How many tries in how many minutes. The first of each pair is for one email address, or one address from one place, and stops
  * guessing at a password. The second is for one place, whatever address is tried. It is higher, because a clinic can share one.
  */
-const LIMITS = { "sign-in": [10, 15], "sign-in-place": [60, 15], code: [5, 60], "code-place": [30, 60], unconfirmed: [5, 60] } as const satisfies Record<string, readonly [number, number]>;
+const LIMITS = {
+  "sign-in": [10, 15], "sign-in-place": [60, 15], code: [5, 60], "code-place": [30, 60], unconfirmed: [5, 60],
+  // For one place, and far above what people do: a search every second for five minutes, and six files a minute for ten.
+  search: [300, 5], export: [60, 10],
+} as const satisfies Record<string, readonly [number, number]>;
 type Action = keyof typeof LIMITS;
 
 /**
  * The network address of the request, from the header that Vercel sets itself and a visitor cannot. Anyone can write the first
  * address of x-forwarded-for, so it is not read. Without an address only the count for each email holds. A home often has a whole /64 of IPv6.
  */
-async function place(): Promise<string | null> {
-  const ip = (await headers()).get("x-real-ip")?.trim();
+const placeOf = (h: Headers): string | null => {
+  const ip = h.get("x-real-ip")?.trim();
   return ip ? (ip.includes(":") && !ip.includes(".") ? ip.split(":").slice(0, 4).join(":") : ip) : null;
-}
+};
+const place = async () => placeOf(await headers());
 /** Neither address is stored. */
 const hashed = (s: string) => keyed("limits", s);
 
 const row = (action: Action, who: string) => and(eq(signInLimits.key, hashed(who)), eq(signInLimits.action, action));
 /** If the count cannot be kept, sign-in still works: the provider has limits of its own. */
-const counted = async <T,>(run: (d: Db) => Promise<T>, otherwise: T): Promise<T> => { try { return await run(db!); } catch (e) { console.error("sign-in tries could not be counted", (e as { cause?: { code?: string } }).cause?.code ?? e); return otherwise; } };
+const counted = async <T,>(run: (d: Db) => Promise<T>, otherwise: T): Promise<T> => { try { return await run(db!); } catch (e) { console.error("tries could not be counted", (e as { cause?: { code?: string } }).cause?.code ?? e); return otherwise; } };
 
 /** Counts one try and says whether it is allowed. */
 const take = (action: Action, who: string) => counted(async (d) => {
@@ -61,3 +67,14 @@ export async function mailSpent(email: string): Promise<boolean> {
  * a flood is not to ask it. Only the right password gets this far, so nobody can use it to lock another reader out.
  */
 export const unconfirmed = { note: (email: string) => take("unconfirmed", email.toLowerCase()), known: async (email: string) => (await used("unconfirmed", email.toLowerCase())) > 0, over: (email: string) => forget("unconfirmed", email.toLowerCase()) };
+
+/** What costs the most to answer, when anybody can ask for it without an account: words to look for, in any list, and the file of a list. */
+const heavy = (url: URL): "search" | "export" | null => (url.pathname === "/export" ? "export" : url.searchParams.get("q")?.trim() && !url.pathname.startsWith("/api/") ? "search" : null);
+/**
+ * Counts a search or a file, and says after how many seconds to come back when it is one too many. The proxy asks before the page is made, so what
+ * the site has kept from a moment ago counts as well. Without the site's own secret an address could be guessed from its code, so nothing is counted.
+ */
+export async function tooMany(url: URL, h: Headers): Promise<number | null> {
+  const what = heavy(url), ip = what && neon && placeOf(h);
+  return what && ip && (await answers()) && !(await take(what, ip)) ? LIMITS[what][1] * 60 : null;
+}

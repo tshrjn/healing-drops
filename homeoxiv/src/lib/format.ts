@@ -20,6 +20,8 @@ export const authorHref = (id: string) => `/author/${encodeURIComponent(id)}`;
 export const institutionHref = (id: string) => `/institution/${encodeURIComponent(id)}`;
 /** Only a path on this site, so a link cannot send someone elsewhere after sign-in. */
 export const localPath = (s: string | undefined) => (s && /^\/(?![/\\])[^\s\\]*$/.test(s) ? s : "/");
+/** Looks up a word that came from an address. Every object also knows words such as "constructor", which nobody put there. */
+export const known = <T>(of: Record<string, T>, word: string | undefined): T | undefined => (word !== undefined && Object.hasOwn(of, word) ? of[word] : undefined);
 /** Where sign-in starts. The reader comes back to `to`. */
 export const signInPath = (to: string) => `/sign-in?redirect_url=${encodeURIComponent(to)}`;
 
@@ -31,7 +33,7 @@ const NEEDS_ACCOUNT: Record<string, string> = {
   "/notifications": "Notifications are about replies to you and new papers from whom you follow, so they need an account.",
   "/?sort=following": "Following lists new papers from the authors, institutions and topics you follow, so it needs an account.",
 };
-export const whyAccount = (to: string) => NEEDS_ACCOUNT[to] ?? NEEDS_ACCOUNT[to.split("?")[0]];
+export const whyAccount = (to: string) => known(NEEDS_ACCOUNT, to) ?? known(NEEDS_ACCOUNT, to.split("?")[0]);
 export const signUpPath = (to: string) => `/sign-up?redirect_url=${encodeURIComponent(to)}`;
 
 /** Beside a reader who goes by the name of an author here. We do not check names, so it says no more than that. */

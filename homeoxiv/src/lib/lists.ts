@@ -1,6 +1,6 @@
 import { cache } from "react";
-import { db } from "@/db";
 import { catalog, type ListQuery, type Sort } from "@/lib/catalog";
+import { liveDb } from "@/lib/live";
 import { listQuery, type FeedState } from "@/lib/params";
 import { followsOf } from "@/lib/social";
 import { getViewer } from "@/lib/viewer";
@@ -11,7 +11,7 @@ export type ListOf = { path: string; state: FeedState; /** Its order when the ad
 /** Only needed on the Following tab. */
 export const followed = cache(async (state: FeedState) => {
   if (state.sort !== "following") return undefined;
-  const me = await getViewer();
+  const [db, me] = await Promise.all([liveDb(), getViewer()]);
   return db && me ? followsOf(db, me.id) : { author: [], institution: [], topic: [] };
 });
 /** The papers and the filters beside them both need it, and ask for it once when they are given the same `state` and `scope`. */

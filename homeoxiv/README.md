@@ -36,7 +36,7 @@ Run `db:migrate` and `db:load` by hand, never from a build: previews and product
 
 ## Launch step: limit how often one visitor can read
 
-Do this before the site opens to the public. Writing has limits in the code. Reading has none, because the place for that is in front of the site, where a refused request costs nothing. The file of a list (`/export`) is the heaviest thing that anybody can ask for without an account. In Vercel, open the project's Firewall, add a custom rule and publish it:
+Do this before the site opens to the public. Writing has limits in the code, and so have the two heaviest things that anybody can ask for without an account: 300 searches in five minutes and 60 files of a list (`/export`) in ten minutes from one network (`LIMITS` in `src/auth/limits.ts`). They need the database and the secret of the sign-in service. All other reading has no limit, because the place for that is in front of the site, where a refused request costs nothing. In Vercel, open the project's Firewall, add a custom rule and publish it:
 
 | Field | Value |
 |---|---|

@@ -1,8 +1,8 @@
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import Link from "@/components/link";
-import { db } from "@/db";
 import { catalog, type PeopleQuery } from "@/lib/catalog";
 import { authorHref, initials, institutionHref, num, papersOf, plural } from "@/lib/format";
+import { liveDb } from "@/lib/live";
 import type { AuthorEntry, InstitutionEntry } from "@/lib/people";
 import { personColours } from "./cover";
 import { CompanyChip } from "./details";
@@ -43,7 +43,7 @@ export const WithRail = ({ filters, feed, children, last }: { filters: React.Rea
 
 /** What the reader follows, for the buttons beside a list. */
 export async function followState() {
-  const me = await getViewer();
+  const [db, me] = await Promise.all([liveDb(), getViewer()]);
   return { signedIn: !!me, mine: db && me ? await followsOf(db, me.id) : { author: [], institution: [], topic: [] } };
 }
 

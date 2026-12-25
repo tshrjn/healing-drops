@@ -7,16 +7,17 @@ import { LibraryTabs } from "@/components/library";
 import { LibraryNotes } from "@/components/notes";
 import { PageHead, Publisher } from "@/components/page-head";
 import { Pager } from "@/components/people";
-import { db } from "@/db";
 import { num, paperHref, signInPath } from "@/lib/format";
 import { notedPapers } from "@/lib/notes";
 import { pageHref, readFeed, type Search } from "@/lib/params";
+import { liveDb } from "@/lib/live";
 import { getViewer } from "@/lib/viewer";
 
 export const metadata: Metadata = { title: "Highlights and notes", robots: { index: false } };
 const SIZE = 10;
 
 export default async function LibraryNotesPage({ searchParams }: { searchParams: Promise<Search> }) {
+  const db = await liveDb();
   if (!accountsOpen || !db) return <Closed title="Library" />;
   const me = await getViewer();
   if (!me) redirect(signInPath("/library/notes"));

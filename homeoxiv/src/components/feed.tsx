@@ -1,12 +1,11 @@
 import { Check, Download, Rss, Search, X } from "lucide-react";
 import Link from "@/components/link";
-import { db } from "@/db";
 import { catalog, PAGE_SIZE, type Catalog } from "@/lib/catalog";
-import { accountsOpen } from "@/auth/config";
 import { feedPath, num, plural, signInPath, signUpPath } from "@/lib/format";
 import { terms } from "@/lib/find";
 import { EXPORTED, exportHref, feedHref, filtersOn, listQuery, narrows, NO_FILTERS, type FeedState } from "@/lib/params";
 import { facetsOf, followed, found, type ListOf } from "@/lib/lists";
+import { canUseAccounts, isAway, liveDb } from "@/lib/live";
 import { activityOf } from "@/lib/social";
 import { OUTCOMES, STUDY_TYPES, TOPICS, TOPIC_BY_ID, type Outcome } from "@/lib/taxonomy";
 import type { StudyType } from "@/lib/types";
@@ -46,14 +45,14 @@ const Waiting = ({ title, actions, children }: { title: string; actions: React.R
 
 /** Papers under a heading of their own, below or in place of a list. */
 export async function Shelf({ id, title, note, papers, more, terms: mark }: { id: string; title: string; note?: string; papers: Awaited<ReturnType<Catalog["list"]>>["items"]; more?: { href: string; label: string }; terms?: ReturnType<typeof terms> }) {
-  const me = await getViewer(), activity = await activityOf(db, me?.id, papers.map((p) => p.id));
+  const [db, me] = await Promise.all([liveDb(), getViewer()]), activity = await activityOf(db, me?.id, papers.map((p) => p.id));
   return papers.length > 0 && <section aria-labelledby={id}><div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-rule pb-2"><h2 id={id} className="font-display text-xl font-semibold">{title}</h2>{more && <Link className="link text-sm" href={more.href}>{more.label}</Link>}{note && <p className="w-full text-sm text-muted">{note}</p>}</div>
     {papers.map((p) => <PaperCard key={p.id} paper={p} activity={activity.get(p.id)} signedIn={!!me} terms={mark} />)}
   </section>;
 }
 
 export async function Feed({ path, state, fallback, scope, empty, listed }: Props) {
-  const me = await getViewer();
+  const [db, me, away, open] = await Promise.all([liveDb(), getViewer(), isAway(), canUseAccounts()]);
   const narrow = narrows(state, scope);
   const [{ items, total, last }, place] = await Promise.all([listed ?? found(state, scope), scope?.institution || state.institution ? catalog.institution((scope?.institution ?? state.institution)!) : null]);
   const activity = await activityOf(db, me?.id, items.map((p) => p.id)), marked = state.q ? terms(state.q) : undefined;
@@ -83,8 +82,11 @@ export async function Feed({ path, state, fallback, scope, empty, listed }: Prop
   const rss = path !== "/search" && state.sort === "new" && !active.length && <a href={feedPath(path)} type="application/rss+xml" className="name font-medium whitespace-nowrap pointer-coarse:py-3"><Rss size={14} aria-hidden className="mr-1 inline align-[-0.125rem]" />RSS<span className="sr-only"> feed of new papers</span></a>;
 
   const browse = <Link className="btn" href={href({ ...NO_FILTERS, sort: "new" })}>Browse the newest papers</Link>;
-  const waits = total || active.length ? null
-    : state.sort === "following" ? (!accountsOpen ? { title: "Following is not open yet", text: <p>It will list the new papers of the authors, institutions and topics you follow. Accounts are not open yet, so nobody can follow for now.</p>, actions: browse }
+  // Stars, follows and comments are in the database only. Without it they are unknown, which is not the same as none.
+  const needs = state.discussed ? "discussed" : ["starred", "trending", "following"].includes(state.sort) ? state.sort : null;
+  const waits = away && needs ? { title: { discussed: "Discussions cannot be read right now", starred: "Stars cannot be counted right now", trending: "Stars and comments cannot be counted right now", following: "Whom you follow cannot be looked up right now" }[needs as "starred"], text: <p>The part of the site that holds accounts and comments is not answering. Try again in a few minutes. The papers themselves can still be read and searched.</p>, actions: <Link className="btn" href={href({ discussed: undefined, ...(state.discussed ? {} : { sort: "new" as const }) })}>{state.discussed ? "Show papers without this filter" : "Browse the newest papers"}</Link> }
+    : total || active.length ? null
+    : state.sort === "following" ? (!open ? { title: "Following is not open yet", text: <p>It will list the new papers of the authors, institutions and topics you follow. Accounts are not open yet, so nobody can follow for now.</p>, actions: browse }
       : me ? { title: "New papers from whom you follow", text: <p>{following ? "Nothing here is by the authors or institutions, or on the topics, that you follow." : "You do not follow anyone yet. Follow an author, an institution or a topic with the button on its page, and their papers are listed here, the newest first."}</p>, actions: <><Link className="btn btn-main" href="/explore">Find topics and people</Link>{browse}</> }
       : { title: "New papers from whom you follow", text: <p>Follow authors, institutions and topics, and this page lists their papers, the newest first. A note under the bell tells you when a new one is added. You need an account for that, so that the list is yours on every device.</p>, actions: <><Link className="btn btn-main" href={signInPath(FOLLOWING)}>Sign in</Link><Link className="btn" href={signUpPath(FOLLOWING)}>Create an account</Link></> })
     : state.sort === "trending" ? { title: "Nothing is trending right now", text: <p>No reader has starred or commented on a paper {scope ? "here " : ""}in the last 30 days. Papers appear here when readers do.</p>, actions: <>{ever > 0 && <Link className="btn" href={href({ sort: "starred" })}>See the most starred of all time</Link>}{browse}</> }
@@ -122,7 +124,7 @@ export async function Feed({ path, state, fallback, scope, empty, listed }: Prop
         : empty ?? "No papers here yet."
       }</div>}
       {trials && <Shelf id="newest-trials" title="The newest controlled trials" papers={trials.items} more={{ href: href({ sort: "new", study: TRIALS }), label: "All trials" }} />}
-      {state.sort === "following" && accountsOpen && !scope && <PeopleToFollow className="mt-8" wide={!items.length} />}
+      {state.sort === "following" && open && !scope && <PeopleToFollow className="mt-8" wide={!items.length} />}
       <Pager page={state.page} pages={pages} to={(page) => href({ page })} />
       {files}
       {rss && <p className="pb-4 text-sm sm:hidden">{rss}</p>}
@@ -148,13 +150,13 @@ function Options({ title, note, items, several, chips }: { title: string; note?:
 /** Each count is what the list beside it would hold with that choice, and the other filters as they are. */
 export async function Filters({ path, state, fallback, scope, listed }: Omit<Props, "empty">) {
   const query = listQuery(state, scope, await followed(state));
-  const [facets, { total }, discussed, place] = await Promise.all([facetsOf(state, scope), listed ?? found(state, scope), accountsOpen ? catalog.discussed(query) : 0, state.institution && !scope?.institution ? catalog.institution(state.institution) : null]);
+  const [facets, { total }, discussed, place, away] = await Promise.all([facetsOf(state, scope), listed ?? found(state, scope), (await canUseAccounts()) ? catalog.discussed(query) : 0, state.institution && !scope?.institution ? catalog.institution(state.institution) : null, isAway()]);
   const href = (c: Partial<FeedState>) => feedHref(path, state, c, fallback), narrow = narrows(state, scope);
   const pick = <K extends "study" | "topic">(k: K, value: NonNullable<FeedState[K]>[number], label: string, n = 0): Option[] => {
     const chosen = state[k] as string[] | undefined, on = !!chosen?.includes(value);
     return n || on ? [{ key: value, label, count: n, on, href: href({ [k]: toggled(chosen, value) }) }] : [];
   };
-  const only = (k: "oa" | "pdf" | "discussed" | "figures" | "full", label: string, n: number): Option[] => (n || state[k] ? [{ key: k, label, count: n, on: state[k], href: href({ [k]: !state[k] }) }] : []);
+  const only = (k: "oa" | "pdf" | "discussed" | "figures" | "full", label: string, n: number | undefined): Option[] => (n || state[k] ? [{ key: k, label, count: n, on: state[k], href: href({ [k]: !state[k] }) }] : []);
   const topics = (group: string) => TOPICS.filter((t) => t.group === group).sort((a, b) => (facets.topic[b.id] ?? 0) - (facets.topic[a.id] ?? 0)).flatMap((t) => pick("topic", t.id, t.name, facets.topic[t.id]));
   const now = new Date().getUTCFullYear();
   const set = filtersOn(state) + (narrow && state.mentions ? 1 : 0);
@@ -174,7 +176,7 @@ export async function Filters({ path, state, fallback, scope, listed }: Omit<Pro
     </form>
     {!scope?.institution && (facets.institution.length > 0 || state.institution) && <div className="max-lg:order-3"><PlaceField here={facets.institution} chosen={state.institution && (place?.name ?? "Unknown institution")} to={href({ institution: "PLACE" })} clear={href({ institution: undefined })} /></div>}
     <Options title="Outcome reported by the authors" note="Randomised trials and systematic reviews only. Not whether the treatment works." items={(Object.keys(OUTCOMES) as Outcome[]).flatMap((k) => (facets.outcome[k] || state.outcome === k ? [{ key: k, label: OUTCOMES[k].short, count: facets.outcome[k] ?? 0, on: state.outcome === k, href: href({ outcome: state.outcome === k ? undefined : k }) }] : []))} />
-    <Options several title="Show only" items={[...only("oa", "Open access", facets.openAccess), ...only("pdf", "Has PDF", facets.pdf), ...only("figures", "Has figures", facets.figures), ...only("full", "Summary from the full paper", facets.fullText), ...only("discussed", "Has discussion", discussed)]} />
+    <Options several title="Show only" items={[...only("oa", "Open access", facets.openAccess), ...only("pdf", "Has PDF", facets.pdf), ...only("figures", "Has figures", facets.figures), ...only("full", "Summary from the full paper", facets.fullText), ...only("discussed", "Has discussion", away ? undefined : discussed)]} />
     {narrow && (facets.mentions > 0 || state.mentions) && <Options several title="Relevance" items={[{ key: "mentions", label: "Include papers that only mention homeopathy", count: facets.mentions, on: state.mentions, href: href({ mentions: !state.mentions }) }]} />}
     {!scope?.topic && <><Options several chips title="Conditions" items={topics("Condition")} /><Options several chips title="Fields" items={topics("Field")} /></>}
   </div>;

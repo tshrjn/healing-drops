@@ -1,10 +1,10 @@
 import type { FollowKind } from "@/lib/social";
 import Link from "@/components/link";
-import { db } from "@/db";
 import { BRAND } from "@/lib/brand";
 import { catalog } from "@/lib/catalog";
 import { num, plural } from "@/lib/format";
 import { facetsOf, type ListOf } from "@/lib/lists";
+import { liveDb } from "@/lib/live";
 import { feedHref, filtersOn } from "@/lib/params";
 import { followerCount, followsOf } from "@/lib/social";
 import { STUDY_TYPES } from "@/lib/taxonomy";
@@ -18,7 +18,7 @@ export const COUNTED = "Citations of papers on homeopathy here. Retracted papers
 
 /** Follow button and follower count. The count appears only once someone follows. */
 export async function Follow({ kind, id, name }: { kind: FollowKind; id: string; name: string }) {
-  const me = await getViewer();
+  const [db, me] = await Promise.all([liveDb(), getViewer()]);
   const [mine, n] = await Promise.all([db && me ? followsOf(db, me.id) : null, db ? followerCount(db, kind, id) : 0]);
   return <div className="flex flex-wrap items-center gap-x-3 gap-y-1 max-sm:flex-col max-sm:items-end"><FollowButton kind={kind} id={id} name={name} initial={!!mine?.[kind].includes(id)} signedIn={!!me} />{n > 0 && <span className="text-sm text-muted">{plural(n, "follower")}</span>}</div>;
 }

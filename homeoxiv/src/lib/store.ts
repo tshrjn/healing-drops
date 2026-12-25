@@ -12,8 +12,8 @@ import { journalName, sentenceCase, tidySections } from "./text";
 import { markRetractedTrials } from "./trials";
 import type { Paper, Sources, StudyType, Summary } from "./types";
 
-/** Changes when a paper is retracted or its text is corrected. */
-export const sourceHash = (p: Paper) => createHash("sha256").update(JSON.stringify([p.title, p.abstract, p.isRetracted, p.isPreprint])).digest("hex").slice(0, 16);
+/** Changes when a paper is retracted, when another report of its trial is, or when its text is corrected. The second counts only where it is so, and leaves all other fingerprints as they were. */
+export const sourceHash = (p: Paper) => createHash("sha256").update(JSON.stringify([p.title, p.abstract, p.isRetracted, p.isPreprint, ...(p.retractedTrial ? ["trial retracted"] : [])])).digest("hex").slice(0, 16);
 /** The same for the full text. Spacing does not count. */
 export const fullTextHash = (text: string | null) => (text ? createHash("sha256").update(text.replace(/\s+/g, " ").trim()).digest("hex").slice(0, 16) : null);
 
@@ -24,13 +24,15 @@ export const fullTextHash = (text: string | null) => (text ? createHash("sha256"
 export const mayShow = (s: Summary) => !!s.check || (s.promptVersion < 5 && s.basis === "abstract");
 
 /** A summary written from something the paper no longer says is dropped, so it is never shown and `summarize` writes a new one. */
-function current(p: Paper): Paper {
+export function current(p: Paper): Paper {
   if (!p.summary) return p;
   if (!mayShow(p.summary) || (p.summary.basis === "full-text" && p.fullTextHash && p.summary.fullTextHash !== p.fullTextHash)) return { ...p, summary: null };
   const now = sourceHash(p);
   // Summaries made before fingerprints existed are trusted once, against the text beside them.
   if (!p.summary.sourceHash) return { ...p, summary: { ...p.summary, sourceHash: now } };
-  return p.summary.sourceHash === now ? p : { ...p, summary: null };
+  if (p.summary.sourceHash === now) return p;
+  // Written when the fingerprint left out that a report of the trial was retracted. It stands if its first lines say so.
+  return p.retractedTrial && /\bretract/i.test(p.summary.tldr) && p.summary.sourceHash === sourceHash({ ...p, retractedTrial: null }) ? { ...p, summary: { ...p.summary, sourceHash: now } } : { ...p, summary: null };
 }
 
 /** A retracted paper keeps its notice and its record. This site has no summary, figure or PDF of it. */
@@ -52,10 +54,16 @@ function tidied(p: Paper): Paper {
   return q.summary ? { ...q, summary: { ...q.summary, sourceHash: sourceHash(q) } } : q;
 }
 
-/** Filed under homeopathy by mistake: the full text of the first never mentions it, and the second is on methods for reviews of any subject. */
-const OFF_SUBJECT = new Set(["34264330", "11451790"]);
+/**
+ * Filed under homeopathy by mistake. The full text of the first never mentions it, and the second is on methods for reviews of any subject. The
+ * others name it once or twice as background and say nothing of it: plant compounds against a virus, essential oils, the regulation of yoga and
+ * naturopathy, court cases on vaccination, and medicinal plants. A paper is never put here for what it found.
+ */
+const OFF_SUBJECT = new Set(["34264330", "11451790", "39896883", "32163451", "36694394", "29978637", "34132429"]);
 /** The index names a funder that cannot be right: a space laboratory, for a review of side effects from Norway. */
 const WRONG_FUNDER = new Set(["33303386"]);
+/** A part of the paper on what patients disclosed, once read as the authors' own disclosure, and what stands under "Competing interests". `readJats` gets it right now, so this can go once the paper has been fetched again. */
+const MISREAD: Record<string, { was: RegExp; is: string }> = { "17101037": { was: /^(?:Disclosure )?theory sets out/, is: "TT is employed as a homeopathic practitioner by the UK NHS." } };
 
 /** Papers taken out by hand, each with the reason. Neither the site nor the next `ingest` brings them back. A retracted paper stays, with its notice. */
 export const isRemoved = (id: string) => Object.hasOwn(REMOVED, id);
@@ -65,7 +73,8 @@ export const isRemoved = (id: string) => Object.hasOwn(REMOVED, id);
  * hold what comes out, and a fresh check of the sources differs from it only where a source has changed.
  */
 export function settle(papers: Paper[]): Paper[] {
-  return markRetractedTrials(joinRecords(papers.filter((p) => !isRemoved(p.id))).map((raw) => {
+  // Which trials have a retracted report comes first, because a summary that does not say so is dropped.
+  return markRetractedTrials(joinRecords(papers.filter((p) => !isRemoved(p.id)))).map((raw) => {
     const p = { ...raw };
     p.journal = journalName(p.journal);
     const abstract = p.abstract.map((s) => s.text).join(" ");
@@ -81,12 +90,12 @@ export function settle(papers: Paper[]): Paper[] {
       p.figure = first; p.moreFigures = others.length ? others : undefined;
     }
     if (!canShowPdf(p.license)) p.pdfUrl = null;
-    p.conflicts = onlyInterests(p.conflicts);
+    p.conflicts = onlyInterests(MISREAD[p.id]?.was.test(p.conflicts ?? "") ? MISREAD[p.id].is : p.conflicts);
     p.funding = WRONG_FUNDER.has(p.id) ? null : onlyFunding(p.funding);
     p.isOpenAccess ||= isOpen(p.license);
     p.retractionNotice ??= null; // older files leave it out
     return withheld(tidied(current(p)));
-  }));
+  });
 }
 
 export const readPapers = (file: string): Paper[] => (existsSync(file) ? settle(readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Paper)) : []);

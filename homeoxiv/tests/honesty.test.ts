@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { cardOf, tileOf } from "../src/lib/card";
 import { memoryCatalog } from "../src/lib/catalog/memory";
 import { facts } from "../src/lib/quotes";
-import { readPapers } from "../src/lib/store";
+import { current, readPapers, sourceHash } from "../src/lib/store";
 import { checkSummary, countsTooMany } from "../src/lib/summary";
 import { againstOf, caveatsIn, caveatsOf, classifyTopics, designWords, isPlain, noComparison, resultDisputed, resultOf, studyLabel, underRetraction } from "../src/lib/taxonomy";
 import type { Paper, Summary } from "../src/lib/types";
@@ -26,6 +26,19 @@ describe("a result label", () => {
   });
 });
 
+describe("a summary written before another report of its trial was retracted", () => {
+  const said = (tldr: string, p: Paper = trial({})) => ({ ...p, summary: { ...p.summary!, tldr, sourceHash: sourceHash(p) } }), linked = { retractedTrial: { number: "NCT09999991", report: "9005" } };
+  it("is dropped, unless it says so itself, and no other summary changes", () => {
+    const silent = said("An invented trial."), says = said("An invented trial. Another report of it was retracted.");
+    expect([silent, says].map((p) => !!current(p).summary)).toEqual([true, true]);
+    expect([silent, says].map((p) => !!current({ ...p, ...linked }).summary)).toEqual([false, true]);
+    // One written since then holds, and falls again when the link turns out to be wrong.
+    const p = said("An invented trial.", { ...trial({}), ...linked });
+    expect([!!current(p).summary, !!current({ ...p, retractedTrial: null }).summary]).toEqual([true, false]);
+    expect(sourceHash({ ...silent, retractedTrial: null })).toBe(sourceHash(silent));
+  });
+});
+
 describe("what sets a randomised trial apart from a double-blind one against placebo", () => {
   it("is read from the summary", () => {
     for (const [blinding, control, design, caveat] of [
@@ -44,6 +57,12 @@ describe("what sets a randomised trial apart from a double-blind one against pla
     expect(caveatsOf(trial({ blinding: "Open label" }, { studyType: "observational" }))).toEqual([]);
     expect(isPlain(cardOf(trial({})))).toBe(false);
   });
+  it("is read from the title alone when there is nothing else, and never taken for granted", () => {
+    const only = (title: string) => { const p = { ...trial({}), title, abstract: [], summary: null }; return [caveatsOf(p), cardOf(p).against]; };
+    expect(only("A randomised single-blind trial")).toEqual([["single"], undefined]);
+    expect(only("Homeopathy in chronic invented pain")).toEqual([["unstated"], undefined]);
+    expect(only("A double-blind placebo-controlled trial")).toEqual([[], "blind"]);
+  });
   it("still reads a card that holds one of them, from before all were kept", () => {
     const { caveats, ...old } = { ...cardOf(trial({ blinding: "Open label" })), caveat: "open" as const };
     expect([caveats, caveatsIn(old), isPlain(old), designWords(old), tileOf(old).lines]).toEqual([["open"], ["open"], true, ["Randomised trial", "open label"], ["Open label, placebo"]]);
@@ -53,7 +72,7 @@ describe("what sets a randomised trial apart from a double-blind one against pla
 describe("a treatment study without a comparison group", () => {
   it("is not called a trial", () => {
     const p = trial({ control: "No comparison group" }, { studyType: "clinical-trial" });
-    expect([noComparison(p), studyLabel("clinical-trial", true), studyLabel("clinical-trial", false), studyLabel("rct", true)]).toEqual([true, "Uncontrolled study", "Clinical trial", "Randomised trial"]);
+    expect([noComparison(p), studyLabel("clinical-trial", true), studyLabel("clinical-trial", false), studyLabel("rct", true), studyLabel("rct", false)]).toEqual([true, "Uncontrolled study", "Clinical trial", "Uncontrolled study", "Randomised trial"]);
     expect(isPlain(cardOf(p))).toBe(true);
   });
   it("is known also when it sets its patients beside each other", () => {
@@ -142,14 +161,42 @@ describe("the papers in the catalogue", () => {
     expect(papers.filter((p) => underRetraction(p) && againstOf(p))).toEqual([]);
     for (const p of papers.filter((x) => x.retractedTrial)) expect(tileOf(cardOf(p)), p.id).toMatchObject({ lines: ["Linked to a retraction"], warn: true });
   });
+  it("have no summary that is silent about a retraction in the same trial", () => {
+    for (const p of papers.filter((x) => x.retractedTrial && x.summary)) expect(p.summary!.tldr, p.id).toMatch(/retract/i);
+    // Their summaries were written before it was known, and wait for a new one. The third said it already.
+    expect(["29871025", "28325221", "42720799"].map((id) => !!by.get(id)!.summary)).toEqual([false, false, true]);
+  });
+  it("tell of a trial without a summary or an abstract only what its title says", () => {
+    expect(["35569230", "9137850", "2506969"].map((id) => caveatsOf(by.get(id)!))).toEqual([["single"], ["unstated"], ["unstated"]]);
+    // Two groups that both had homeopathy, one of people with diabetes: nobody was allocated a treatment.
+    const diabetes = by.get("34197339")!;
+    expect([studyLabel(diabetes.studyType, noComparison(diabetes)), isPlain(cardOf(diabetes))]).toEqual(["Uncontrolled study", true]);
+    expect(facts(diabetes).map((f) => f.note).join(" ")).not.toMatch(/random/);
+  });
+  it("say of an observational study that nobody was put into a group at random, not that nobody was treated for it", () => {
+    for (const id of ["35768003", "37952513", "34666409"]) expect(facts(by.get(id)!).find((f) => f.label === "Study type")!.note, id).toMatch(/without putting them into groups at random, even where a treatment was given/);
+  });
+  it("are not on homeopathy when they name it once in passing", () => {
+    expect(["39896883", "32163451", "36694394", "29978637", "34132429"].map((id) => by.get(id)!.aboutHomeopathy)).toEqual([false, false, false, false, false]);
+  });
+  it("have no section twice, and no declaration that is about something else or begins in the middle of a word", () => {
+    expect(papers.filter((p) => new Set(p.abstract.map((s) => `${s.label}|${s.text}`)).size < p.abstract.length).map((p) => p.id)).toEqual([]);
+    expect(by.get("39778535")!.summary).not.toBeNull();
+    expect(["17101037", "42054752", "30943821"].map((id) => [by.get(id)!.conflicts, by.get(id)!.funding].join("|"))).toEqual([expect.stringMatching(/^TT is employed as a homeopathic practitioner by the UK NHS\./), expect.stringMatching(/^\|/), expect.stringMatching(/Urmia University of Medical Sciences$/)]);
+    expect(by.get("39529320")!.conflicts).toMatch(/^… company donated the water samples/);
+    expect(papers.filter((p) => /^\p{Ll}/u.test(p.conflicts ?? "") || /^\p{Ll}/u.test(p.funding ?? "") || /Error!/.test(`${p.conflicts}${p.funding}`)).map((p) => p.id)).toEqual([]);
+  });
   it("warn of a missing comparison where a treatment was tried, and not on a survey or a method", () => {
     const of = (...ids: string[]) => ids.map((id) => noComparison(by.get(id)!));
     // On a method, a survey of a population, one of pharmacists, a Delphi study, interviews with provers.
     expect(of("40446840", "36169510", "37105218", "39649353", "32052393")).toEqual([false, false, false, false, false]);
     // Prophylaxis on a mass scale, two cohorts of patients, a survey of patients' own gains, satisfied patients, a decision aid.
     expect(of("36074959", "16266440", "42722365", "11479784", "14960096", "42534408")).toEqual([true, true, true, true, true, true]);
-    // None of those that lost the warning is shown as having compared anything.
-    expect(papers.filter((p) => ["observational", "other"].includes(p.studyType) && !noComparison(p) && /^\s*no\b/i.test(p.summary?.control ?? "") && againstOf(p)).map((p) => p.id)).toEqual([]);
+    // "No homeopathic intervention" is what the other group had. No other answer that starts with "No" is shown as a comparison.
+    expect(papers.filter((p) => ["observational", "other"].includes(p.studyType) && !noComparison(p) && /^\s*no\b/i.test(p.summary?.control ?? "") && againstOf(p)).map((p) => p.summary!.control)).toEqual(
+      expect.arrayContaining(["No homeopathic intervention", "No homeopathy dispensing (no placebo)"]));
+    for (const control of ["No comparison group", "No control group", "No placebo", "No placebo or untreated comparison group", "None", "No treatment comparison; users and non-users were compared", "Not stated"]) expect(againstOf(trial({ control }, { studyType: "observational" })), control).toBeNull();
+    for (const control of ["No homeopathic intervention", "No specific therapy (no placebo)", "No homeopathic treatment"]) expect(againstOf(trial({ control }, { studyType: "observational" })), control).toBe("group");
   });
   it("have no heading run into a statement, and no funder that is only a broken sentence", () => {
     expect(papers.filter((p) => /^(Declaration|Conflicts? of|Funding[:.]|StatementThe|funded by$)/i.test(p.conflicts ?? "") || /^(funded by$|Funding[:. ])/i.test(p.funding ?? "")).map((p) => p.id)).toEqual([]);

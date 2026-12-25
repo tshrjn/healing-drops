@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { accountsOpen } from "@/auth/config";
 import { deleteSignIn } from "@/auth/session";
-import { db, type Db } from "@/db";
+import type { Db } from "@/db";
 import type { Result } from "@/lib/act";
 import { catalog } from "@/lib/catalog";
+import { AWAY, isAway, liveDb } from "@/lib/live";
 import * as notes from "@/lib/notes";
 import { fromThisSite, readBody } from "@/lib/origin";
 import * as social from "@/lib/social";
@@ -51,6 +52,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
   const { action: name } = await params;
   if (!Object.hasOwn(ACTIONS, name)) return reply(404, { ok: false, error: "There is no such action." });
   if (!fromThisSite(req)) return reply(403, { ok: false, error: "That request did not come from this site." });
+  if (accountsOpen && (await isAway())) return reply(503, { ok: false, error: AWAY });
+  const db = await liveDb();
   if (!accountsOpen || !db) return reply(503, { ok: false, error: "Accounts are not open yet, so this is unavailable." });
   const me = await getViewer(true).catch((e) => { console.error("who is signed in could not be checked", e); return undefined; });
   if (me === undefined) return reply(503, { ok: false, error: "The sign-in service is not answering, so nothing was saved. Try again in a moment." });
