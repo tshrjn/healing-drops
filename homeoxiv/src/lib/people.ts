@@ -165,8 +165,11 @@ export const maybeSame = (a: AuthorEntry, among: AuthorEntry[]): AuthorEntry[] =
   return among.filter((x) => { const k = nameKey(x); return x.id !== a.id && compatible(key, k) && (!(x.orcid && a.orcid) || (k.full && spelled(k) === spelled(key))); });
 };
 
+/** What is read back of a stored paper to see which ids have changed. */
+export type Stored = Pick<Paper, "id" | "publishedAt" | "authors" | "institutions">;
+
 /** Old id to new id, for everyone whose id differs between two versions of the catalogue. The earliest paper decides. */
-export function renamedAuthors(before: Paper[], after: Paper[]): Map<string, string> {
+export function renamedAuthors(before: Stored[], after: Paper[]): Map<string, string> {
   const now = new Map(after.flatMap((p) => { const ids = new Map(p.authors.map((a) => [slug(a.name), a.id])); return [p.id, ...(p.also ?? [])].map((id) => [id, ids]); }));
   const out = new Map<string, string>();
   for (const p of [...before].sort((a, b) => a.publishedAt.localeCompare(b.publishedAt))) for (const a of p.authors) {
@@ -181,7 +184,7 @@ export function renamedAuthors(before: Paper[], after: Paper[]): Map<string, str
  * The same for institutions. A page that is gone leads to the one its name gives now. When the name alone does not say, it leads
  * to the one that its authors' addresses name instead, if most of them agree.
  */
-export function renamedPlaces(before: Paper[], after: Paper[]): Map<string, string> {
+export function renamedPlaces(before: Stored[], after: Paper[]): Map<string, string> {
   const now = new Map(after.flatMap((p) => [p.id, ...(p.also ?? [])].map((id) => [id, p]))), live = new Set(after.flatMap((p) => p.institutions.map((i) => i.id)));
   const gone = new Map<string, { name: string; country: string | null; uses: number; to: Map<string, number> }>();
   for (const p of before) for (const i of p.institutions) if (!live.has(i.id)) {

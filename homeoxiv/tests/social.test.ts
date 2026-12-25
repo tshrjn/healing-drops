@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { beforeAll, describe, expect, it } from "vitest";
+import { Client } from "pg";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { connect } from "../src/db";
 import { postgresCatalog } from "../src/lib/catalog/postgres";
 import { loadCatalogue } from "../src/lib/load";
@@ -344,6 +345,28 @@ describe.skipIf(!base)("community (postgres)", () => {
     await expect(loadCatalogue(db, file)).rejects.toThrow(/12 of 17 papers are no longer in the file/);
     expect((await cat.ids()).length).toBe(now + 12);
     expect((await loadCatalogue(db, file, { allowRemovals: true })).hidden).toBe(12);
+  });
+
+  it("loads in few statements however much has moved, and keeps readers waiting for only the last of them", async () => {
+    // The database can be far away, so each statement costs a round trip, and one that locks a paper stops everyone who stars it.
+    const N = 400, crowd = (tag: string) => Array.from({ length: N }, (_, i) => {
+      const at = { id: `${tag}-place-${i}`, name: `${tag} Institute ${i}`, country: null };
+      return { ...fixturePapers[1], id: `88${i}`, pmid: `88${i}`, doi: null, title: `Survey ${i}`, institutions: [at], authors: [{ id: "x", name: `Q${i} Zzyx${i}`, orcid: tag === "Old" ? null : `0000-0000-0001-${String(i).padStart(4, "0")}`, institutionIds: [at.id] }] };
+    });
+    const base = fixturePapers.filter((p) => p.id !== "9005").map((p) => (p.id === "9003" ? { ...p, also: ["9005"] } : p));
+    await loadCatalogue(db, [...base, ...crowd("Old")]);
+    const [person, place] = [(await cat.get("887"))!.authors[0].id, (await cat.get("887"))!.institutions[0].id];
+    await s.setFollow(db, "bo", "author", person, true); await s.setFollow(db, "bo", "institution", place, true); await s.setStar(db, "bo", "887", true);
+    const spy = vi.spyOn(Client.prototype, "query");
+    await loadCatalogue(db, [...base, ...crowd("New")]);
+    const sent = spy.mock.calls.map(([q]) => String((q as { text?: string }).text ?? q)), wait = sent.findIndex((q) => /for no key update/.test(q));
+    spy.mockRestore();
+    expect(sent.length).toBeLessThan(35);
+    expect(sent.slice(0, wait).filter((q) => /(update|into|from) papers\b/.test(q) && !/^\s*(select|create temp)/.test(q))).toEqual([]);
+    expect(sent.length - wait).toBeLessThan(10);
+    expect(await s.followsOf(db, "bo")).toMatchObject({ author: expect.arrayContaining(["0000-0000-0001-0007"]), institution: expect.arrayContaining([(await cat.get("887"))!.institutions[0].id]) });
+    expect([(await cat.author(person))?.id, (await cat.institution(place))?.id, await starsOf("887")]).toEqual(["0000-0000-0001-0007", "new-institute-7", 1]);
+    await loadCatalogue(db, base, { allowRemovals: true });
   });
 
   it("stops the paper chat at the daily limit", async () => {
