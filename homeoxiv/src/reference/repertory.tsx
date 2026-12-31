@@ -14,8 +14,8 @@ export function RepertoryHome({ start }: { start: ToolStart }) {
   return <>
     <Title lead={<>Search {num(RUBRIC_COUNT)} rubrics in the words Kent used. Open one, see every remedy in its grade, and line up several rubrics side by side.</>}>Kent’s Repertory, searchable</Title>
     <RepertoryTool start={start} withPages={PAGES} />
-    <section className="mt-14 border-t border-rule pt-6"><h2 className="font-display text-[1.75rem] leading-tight font-semibold">Browse by chapter</h2>
-      <ul className="mt-3 grid gap-x-8 sm:grid-cols-2 lg:grid-cols-4">{CHAPTERS.map((c) => <li key={c.id} className="border-t border-rule"><Link href={`/repertory/${c.id}`} className="flex min-h-11 items-center justify-between gap-3 hover:text-green"><span className="font-display text-[1.0625rem] font-semibold">{c.name}</span><span className="text-sm text-muted tabular-nums">{num(c.rubrics)}</span></Link></li>)}</ul></section>
+    <section className="mt-14 border-t border-rule pt-6"><h2 className="font-display text-2xl leading-tight font-semibold">Browse by chapter</h2>
+      <ul className="mt-3 grid gap-x-8 sm:grid-cols-2 lg:grid-cols-4">{CHAPTERS.map((c) => <li key={c.id} className="border-t border-rule"><Link href={`/repertory/${c.id}`} className="flex min-h-11 items-center justify-between gap-3 hover:text-green"><span className="font-display text-base font-semibold">{c.name}</span><span className="text-sm text-muted tabular-nums">{num(c.rubrics)}</span></Link></li>)}</ul></section>
     <section className="mt-12 mb-8 max-w-[66ch] space-y-3 text-soft"><h2 className="font-display text-xl font-semibold text-ink">What to know before you rely on it</h2>
       <p>New to repertories? <Link className="link" href="/repertory/how-to-read">Start with how to read a rubric</Link>.</p>
       <p>This is most of Kent, not all of it. About a third of the rubrics are missing, homesickness among them, and the wording was matched from a German translation back to English. We compared a sample with the 1897 first edition: 92 per cent of the remedies printed there are here too. The grades have not been checked against a printed page. For anything that matters, open the book.</p>
@@ -31,8 +31,8 @@ export function ChapterView({ chapter: c, headings }: { chapter: Chapter; headin
     <p className="flex flex-wrap gap-2"><Link className="btn btn-main" href={`/repertory?chapter=${c.id}`}>Search this chapter</Link><Link className="btn" href="/repertory/how-to-read">How to read a rubric</Link></p>
     {c.id === "mind" && <p className="mt-4 max-w-[66ch] text-sm text-soft">We left out four rubrics that name a method of suicide. If you are thinking about ending your life, please call someone now. In India, Tele MANAS answers day and night on <strong>14416</strong>.</p>}
     <ul className="mt-6 columns-1 gap-10 md:columns-2">{headings.map(([label, id, subs, size, bold]) => <li key={label} className="break-inside-avoid border-t border-rule py-2">
-      <div className="flex items-baseline justify-between gap-3"><Link href={id ? rubricHref(c.id, id) : `/repertory?chapter=${c.id}&q=${encodeURIComponent(label)}`} className="font-display text-[1.125rem] leading-snug font-semibold hover:text-green">{plainLabel(label)}</Link><span className="shrink-0 text-xs text-muted tabular-nums">{size > 0 && plural(size, "remedy", "remedies")}{size > 0 && subs > 0 && ", "}{subs > 0 && `${num(subs)} sub`}</span></div>
-      {bold.length > 0 && <p className="font-read text-[1.0625rem] leading-snug text-soft">{bold.slice(0, 14).map((r, j) => <span key={r}>{j > 0 && ", "}<abbr title={REMEDY_NAMES[r]} className="font-semibold no-underline">{r}</abbr></span>)}{bold.length > 14 && ` and ${bold.length - 14} more`}</p>}
+      <div className="flex items-baseline justify-between gap-3"><Link href={id ? rubricHref(c.id, id) : `/repertory?chapter=${c.id}&q=${encodeURIComponent(label)}`} className="font-display text-lg leading-snug font-semibold hover:text-green">{plainLabel(label)}</Link><span className="shrink-0 text-xs text-muted tabular-nums">{size > 0 && plural(size, "remedy", "remedies")}{size > 0 && subs > 0 && ", "}{subs > 0 && `${num(subs)} sub`}</span></div>
+      {bold.length > 0 && <p className="font-read text-base leading-snug text-soft">{bold.slice(0, 14).map((r, j) => <span key={r}>{j > 0 && ", "}<abbr title={REMEDY_NAMES[r]} className="font-semibold no-underline">{r}</abbr></span>)}{bold.length > 14 && ` and ${bold.length - 14} more`}</p>}
     </li>)}</ul>
     <nav aria-label="Chapters" className="my-8 flex flex-wrap justify-between gap-3">{prev ? <Link className="btn" href={`/repertory/${prev.id}`}>Previous: {prev.name}</Link> : <span />}{next && <Link className="btn" href={`/repertory/${next.id}`}>Next: {next.name}</Link>}</nav>
     <ReviewLine source={<Source />} />
@@ -44,8 +44,8 @@ export const SPECIMEN: [string, 1 | 2 | 3][] = [["bell", 2], ["cact", 2], ["calc
 export function Specimen() {
   return <figure className="rounded-2xl border border-rule-strong bg-card p-5 sm:p-7">
     <p className="text-sm text-muted">Mind</p>
-    <p className="font-display text-[1.75rem] leading-tight font-semibold sm:text-[2.125rem]">Irritability, consolation agg.</p>
-    <p className="mt-4 flex flex-wrap gap-x-4 gap-y-2 font-read text-[1.375rem] leading-snug sm:text-[1.5rem]">{SPECIMEN.map(([r, g]) => <span key={r} title={REMEDY_NAMES[r]}><Graded grade={g}>{r}</Graded></span>)}</p>
+    <p className="font-display text-2xl leading-tight font-semibold sm:text-3xl">Irritability, consolation agg.</p>
+    <p className="mt-4 flex flex-wrap gap-x-4 gap-y-2 font-read text-xl leading-snug sm:text-2xl">{SPECIMEN.map(([r, g]) => <span key={r} title={REMEDY_NAMES[r]}><Graded grade={g}>{r}</Graded></span>)}</p>
     <figcaption className="mt-5 grid gap-1 border-t border-rule pt-3 text-sm text-soft sm:grid-cols-3"><span><strong className="rounded bg-mark/60 px-1 text-ink">Bold</strong> highest grade</span><span><em className="text-ink">Italic</em> middle grade</span><span>Plain, lowest grade</span></figcaption>
   </figure>;
 }

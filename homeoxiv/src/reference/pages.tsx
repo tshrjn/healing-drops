@@ -16,10 +16,10 @@ export function Evidence() {
   const n = (r: string) => NOTES.filter((x) => x.result === r).length;
   return <>
     <Title lead="We run a homeopathy reference, so you should hear this from us first.">What the evidence says</Title>
-    <p className="max-w-[34ch] border-l-4 border-green pl-5 font-display text-[1.5rem] leading-snug font-medium sm:text-[1.75rem]">The scientific consensus is that homeopathic medicines have not been shown to work better than placebo for any health condition.</p>
+    <p className="max-w-[34ch] border-l-4 border-green pl-5 font-display text-2xl leading-snug font-medium">The scientific consensus is that homeopathic medicines have not been shown to work better than placebo for any health condition.</p>
     <Prose>
       <h2>Who says so</h2>
-      <div className="space-y-6">{BODIES.map((b) => <section key={b.who} className="border-t border-rule pt-4"><h3 className="!pt-0 !text-lg">{b.who}, {b.year}</h3><blockquote className="mt-1 text-[1.25rem] leading-snug italic">“{b.quote}”</blockquote><p className="mt-1.5">{b.text} <Ext href={b.url}>Read it</Ext></p></section>)}</div>
+      <div className="space-y-6">{BODIES.map((b) => <section key={b.who} className="border-t border-rule pt-4"><h3 className="!pt-0 !text-lg">{b.who}, {b.year}</h3><blockquote className="mt-1 text-xl leading-snug italic">“{b.quote}”</blockquote><p className="mt-1.5">{b.text} <Ext href={b.url}>Read it</Ext></p></section>)}</div>
       <h2>Where people disagree</h2>
       <p>Some reviews of trials report a small average effect in favour of homeopathy. Several were led by researchers who work in the field or were paid for by groups that support it, and their own authors warn that many of the trials were weak. When only the stronger trials are counted, the effect tends to shrink or disappear.</p>
       <p>You can read both sides here: <Link className="link" href="/notes/linde-1997">Linde 1997</Link>, <Link className="link" href="/notes/shang-2005">Shang 2005</Link>, <Link className="link" href="/notes/mathie-2014">Mathie 2014</Link>, <Link className="link" href="/notes/gartlehner-2022">Gartlehner 2022</Link> and <Link className="link" href="/notes/hamre-2023">Hamre 2023</Link>.</p>

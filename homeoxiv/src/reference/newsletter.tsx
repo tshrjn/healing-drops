@@ -26,11 +26,11 @@ export function NewsletterHome() {
   return <>
     <Title lead="One paper explained, the news that affects your practice or your degree, one rubric and one exam question. Every item has a source.">The HomeoXiv letter</Title>
     <SignUpNote />
-    <ol className="mt-8">{ISSUES.map((i) => <li key={i.no} className="grid gap-x-10 border-t-2 border-ink py-6 sm:grid-cols-[7rem_minmax(0,1fr)]"><p className="font-display text-5xl leading-none font-semibold text-green" aria-hidden>{i.no}</p><div><p className="text-sm text-muted">Issue {i.no}, 25 December 2026</p><h2 className="mt-1 max-w-[28ch] font-display text-[1.75rem] leading-tight font-semibold"><Link href={`/newsletter/${i.no}`} className="hover:text-green">{i.title}</Link></h2><p className="mt-2 max-w-[62ch] font-read text-[1.125rem] text-soft">{i.summary}</p></div></li>)}</ol>
+    <ol className="mt-8">{ISSUES.map((i) => <li key={i.no} className="grid gap-x-10 border-t-2 border-ink py-6 sm:grid-cols-[7rem_minmax(0,1fr)]"><p className="font-display text-3xl leading-none font-semibold text-green" aria-hidden>{i.no}</p><div><p className="text-sm text-muted">Issue {i.no}, 25 December 2026</p><h2 className="mt-1 max-w-[28ch] font-display text-2xl leading-tight font-semibold"><Link href={`/newsletter/${i.no}`} className="hover:text-green">{i.title}</Link></h2><p className="mt-2 max-w-[62ch] font-read text-lg text-soft">{i.summary}</p></div></li>)}</ol>
   </>;
 }
 
-const H = ({ id, children }: { id: string; children: React.ReactNode }) => <h2 id={id} className="max-w-[26ch] font-display text-[2rem] leading-[1.1] font-semibold">{children}</h2>;
+const H = ({ id, children }: { id: string; children: React.ReactNode }) => <h2 id={id} className="max-w-[26ch] font-display text-3xl leading-[1.1] font-semibold">{children}</h2>;
 const Block = ({ kicker, children }: { kicker: string; children: React.ReactNode }) => <section className="border-t-2 border-ink py-8 lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-10"><p className="mb-3 font-bold text-green">{kicker}</p><div className="min-w-0">{children}</div></section>;
 
 export function IssueOne() {
@@ -58,16 +58,16 @@ export function IssueOne() {
         <p>We read only the abstract. <Link className="link" href={`/notes/${paper.id}`}>Read our note</Link> or <Link className="link" href="/repertory?open=extremities-25755">open the rubric and count the 12</Link>.</p>
       </Prose></Block>
     <Block kicker="News"><H id="news">Three things that affect you</H>
-      <ul className="mt-4 max-w-[72ch]">{NEWS.map((n) => <li key={n.title} className="border-t border-rule py-5 first:border-0 first:pt-0"><p className="text-sm text-muted">{n.date}</p><h3 className="font-display text-[1.375rem] leading-snug font-semibold">{n.title}</h3><p className="mt-1.5 font-read text-[1.125rem] leading-relaxed">{n.what}</p><p className="mt-1.5 font-read text-[1.125rem] leading-relaxed"><strong>Why it matters:</strong> {n.why}</p><p className="mt-1.5 text-sm"><Ext href={n.url}>{n.source}</Ext></p></li>)}</ul>
-      <h3 className="mt-4 font-display text-[1.375rem] font-semibold">Also this month</h3>
-      <ul className="mt-2 max-w-[72ch] space-y-3 font-read text-[1.125rem]">{BRIEFLY.map((b) => <li key={b.text}>{b.text} <span className="font-sans text-sm"><Ext href={b.url}>{b.source}</Ext></span></li>)}</ul></Block>
+      <ul className="mt-4 max-w-[72ch]">{NEWS.map((n) => <li key={n.title} className="border-t border-rule py-5 first:border-0 first:pt-0"><p className="text-sm text-muted">{n.date}</p><h3 className="font-display text-xl leading-snug font-semibold">{n.title}</h3><p className="mt-1.5 font-read text-lg leading-relaxed">{n.what}</p><p className="mt-1.5 font-read text-lg leading-relaxed"><strong>Why it matters:</strong> {n.why}</p><p className="mt-1.5 text-sm"><Ext href={n.url}>{n.source}</Ext></p></li>)}</ul>
+      <h3 className="mt-4 font-display text-xl font-semibold">Also this month</h3>
+      <ul className="mt-2 max-w-[72ch] space-y-3 font-read text-lg">{BRIEFLY.map((b) => <li key={b.text}>{b.text} <span className="font-sans text-sm"><Ext href={b.url}>{b.source}</Ext></span></li>)}</ul></Block>
     <Block kicker="One rubric"><H id="rubric">Don’t tell me it will be all right</H>
       <Prose><p className="mt-3">Some people soften when you comfort them. Others get cross. Kent has a rubric for the second kind, with 18 remedies. Four are in bold: Ignatia, Natrum muriaticum, Sepia and Silicea.</p></Prose>
       <div className="my-5 max-w-[40rem]"><Specimen /></div>
       <Prose><p>Boericke puts it in plain words under Natrum muriaticum, where consolation is on the list of what makes things worse. <Link className="link" href="/compare?a=nat-m&b=sep">Put Natrum muriaticum and Sepia side by side</Link>.</p></Prose></Block>
     <Block kicker="One exam question"><H id="question">A symptom has a likelihood ratio of 1. What does it tell you about the remedy?</H>
-      <ol className="mt-4 max-w-[60ch] list-[upper-alpha] space-y-2 pl-7 font-read text-[1.125rem]"><li>The remedy is strongly indicated</li><li>The remedy is ruled out</li><li>Nothing: it is as common in those who did well on the remedy as in those who did not</li><li>The symptom occurs in 1 per cent of patients</li></ol>
-      <details className="mt-4 max-w-[60ch] rounded-xl border border-rule-strong bg-card px-4 py-3"><summary className="list-none font-bold text-green">Show the answer</summary><p className="mt-2 font-read text-[1.125rem]"><strong>C.</strong> Above 1, the symptom points towards the remedy. Below 1, it points away. A ratio near 1 is no help either way, however large the type in the repertory.</p></details></Block>
+      <ol className="mt-4 max-w-[60ch] list-[upper-alpha] space-y-2 pl-7 font-read text-lg"><li>The remedy is strongly indicated</li><li>The remedy is ruled out</li><li>Nothing: it is as common in those who did well on the remedy as in those who did not</li><li>The symptom occurs in 1 per cent of patients</li></ol>
+      <details className="mt-4 max-w-[60ch] rounded-xl border border-rule-strong bg-card px-4 py-3"><summary className="list-none font-bold text-green">Show the answer</summary><p className="mt-2 font-read text-lg"><strong>C.</strong> Above 1, the symptom points towards the remedy. Below 1, it points away. A ratio near 1 is no help either way, however large the type in the repertory.</p></details></Block>
     <SignUpNote />
     <div className="mt-10"><ReviewLine source="Linked beside each item" /></div>
   </article>;

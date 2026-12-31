@@ -22,7 +22,7 @@ export const GRADE: Record<Grade, { name: string; cls: string }> = {
 export const Graded = ({ grade, children }: { grade: Grade; children: React.ReactNode }) => <span className={GRADE[grade].cls}>{children}<span className="sr-only"> ({GRADE[grade].name.toLowerCase()} type)</span></span>;
 
 export function Notice() {
-  return <p role="note" className="rounded-xl border border-rule-strong bg-sunk px-4 py-3 text-[0.9375rem]">
+  return <p role="note" className="rounded-xl border border-rule-strong bg-sunk px-4 py-3 text-base">
     <strong>Historical text for practitioners and students, not treatment advice.</strong> It records what two old books say, not what has been shown to work. <Link className="link" href="/evidence">What the evidence says</Link>
   </p>;
 }
@@ -60,12 +60,12 @@ export const noteDate = (d: string) => {
 
 export function NoteRow({ note: n }: { note: NoteBrief }) {
   return <li className="border-b border-rule py-5">
-    <p className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem] text-muted"><span className="font-semibold text-soft">{n.type}</span><span>{noteDate(n.date)}</span><NoteFlag note={n} /></p>
-    <h3 className="max-w-[46ch] font-display text-[1.1875rem] leading-snug font-semibold"><Link href={`/notes/${n.id}`} className="hover:text-green">{n.question}</Link></h3>
+    <p className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-note text-muted"><span className="font-semibold text-soft">{n.type}</span><span>{noteDate(n.date)}</span><NoteFlag note={n} /></p>
+    <h3 className="max-w-[46ch] font-display text-lg leading-snug font-semibold"><Link href={`/notes/${n.id}`} className="hover:text-green">{n.question}</Link></h3>
     <p className="mt-1.5 text-sm"><span className={`inline-block rounded-full border px-2.5 py-0.5 font-semibold ${RESULTS[n.result].cls}`}>{RESULTS[n.result].label}</span></p>
   </li>;
 }
 
-export const Prose = ({ children }: { children: React.ReactNode }) => <div className="max-w-[66ch] space-y-4 font-read text-[1.125rem] leading-relaxed [&_h2]:pt-5 [&_h2]:font-display [&_h2]:text-2xl [&_h2]:leading-tight [&_h2]:font-semibold [&_h3]:pt-2 [&_h3]:font-display [&_h3]:text-xl [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-6">{children}</div>;
-export const Title = ({ children, lead }: { children: React.ReactNode; lead?: React.ReactNode }) => <header className="pt-8 pb-6"><h1 className="max-w-[22ch] font-display text-[2.125rem] leading-[1.08] font-semibold sm:text-[2.875rem]">{children}</h1>{lead && <p className="mt-3 max-w-[62ch] font-read text-[1.1875rem] leading-snug text-soft">{lead}</p>}</header>;
+export const Prose = ({ children }: { children: React.ReactNode }) => <div className="max-w-[66ch] space-y-4 font-read text-lg leading-relaxed [&_h2]:pt-5 [&_h2]:font-display [&_h2]:text-2xl [&_h2]:leading-tight [&_h2]:font-semibold [&_h3]:pt-2 [&_h3]:font-display [&_h3]:text-xl [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-6">{children}</div>;
+export const Title = ({ children, lead }: { children: React.ReactNode; lead?: React.ReactNode }) => <header className="pt-8 pb-6"><h1 className="max-w-[22ch] font-display text-3xl leading-[1.08] font-semibold">{children}</h1>{lead && <p className="mt-3 max-w-[62ch] font-read text-lg leading-snug text-soft">{lead}</p>}</header>;
 export const Ext = ({ href, children }: { href: string; children: React.ReactNode }) => <a className="link" href={href} rel="noopener">{children}</a>;

@@ -20,9 +20,9 @@ export function ComparePage({ a, b }: { a: Remedy; b: Remedy }) {
     <ComparePicker a={a.id} b={b.id} options={[...REMEDIES].sort((x, y) => x.name.localeCompare(y.name)).map(({ id, name }) => ({ id, name }))} />
     <div className="mt-5"><Notice /></div>
     <CompareRubrics a={{ id: a.id, name: a.name }} b={{ id: b.id, name: b.name }} />
-    <section aria-labelledby="text" className="mt-12"><h2 id="text" className="font-display text-[1.75rem] leading-tight font-semibold">Boericke, side by side</h2>
+    <section aria-labelledby="text" className="mt-12"><h2 id="text" className="font-display text-2xl leading-tight font-semibold">Boericke, side by side</h2>
       <div className="mt-3 grid grid-cols-2 gap-x-4 border-b-2 border-ink pb-1 font-display text-lg font-semibold sm:gap-x-8">{[a, b].map((r) => <Link key={r.id} className="hover:text-green" href={`/remedies/${r.id}`}>{r.name}</Link>)}</div>
-      {["Modalities", ...both.filter((h) => h !== "Modalities")].filter((h) => both.includes(h)).map((h) => <div key={h} className="border-b border-rule py-3"><h3 className="mb-1 text-sm font-bold text-green">{h === "Modalities" ? "Better and worse" : h}</h3><div className="grid grid-cols-2 gap-x-4 font-read text-[1rem] leading-snug sm:gap-x-8 sm:text-[1.0625rem] sm:leading-normal">{[a, b].map((r) => <p key={r.id} className="min-w-0 break-words"><Rich text={text(r, h)!} /></p>)}</div></div>)}
+      {["Modalities", ...both.filter((h) => h !== "Modalities")].filter((h) => both.includes(h)).map((h) => <div key={h} className="border-b border-rule py-3"><h3 className="mb-1 text-sm font-bold text-green">{h === "Modalities" ? "Better and worse" : h}</h3><div className="grid grid-cols-2 gap-x-4 font-read text-base leading-snug sm:gap-x-8 sm:text-base sm:leading-normal">{[a, b].map((r) => <p key={r.id} className="min-w-0 break-words"><Rich text={text(r, h)!} /></p>)}</div></div>)}
       <p className="mt-3 text-sm text-soft">Only sections that both entries have are shown.</p></section>
     <div className="mt-10"><ReviewLine source="Boericke 1922 and Kent’s Repertory" /></div>
   </>;

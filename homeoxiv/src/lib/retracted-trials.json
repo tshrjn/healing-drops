@@ -1,0 +1,10 @@
+{
+  "NCT01509612": {
+    "report": "33010094",
+    "why": "The retracted report prints this number in its full text and not in its abstract. The later paper that prints it says it uses the same trial data."
+  },
+  "NCT01635218": {
+    "report": "32324840",
+    "why": "The retracted main report (PLoS ONE, 2015) is not in the catalogue, but its retraction notice is. The notice and the papers that print this number all name the HOMDEP-MENOP study."
+  }
+}
