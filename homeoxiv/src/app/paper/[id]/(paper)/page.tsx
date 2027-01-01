@@ -34,6 +34,7 @@ import { peopleIn } from "@/lib/sample";
 import { labelNotes } from "@/lib/labels";
 import { caveatsOf, isPlain, noComparison, resultOf, studyLabel, underRetraction } from "@/lib/taxonomy";
 import { getViewer } from "@/lib/viewer";
+import { NOTE_BY_PMID } from "@/reference/data";
 
 type Props = { params: Promise<{ id: string }>; searchParams?: Promise<{ thread?: string | string[]; comment?: string | string[] }> };
 /** Beyond this a phone gives the title smaller letters, so that the summary still starts on the first screen. */
@@ -86,6 +87,7 @@ export default async function PaperPage({ params, searchParams }: Props) {
             {p.pdfUrl ? <Link href={`${paperHref(p.id)}/pdf`} data-pdf className="btn btn-main"><FileText size={15} aria-hidden />Read PDF</Link> : !p.isRetracted && outside}
             {followed}
             {(p.pdfUrl || p.isRetracted) && outside}
+            {p.pmid && NOTE_BY_PMID.has(p.pmid) && <Link href={`/notes/${NOTE_BY_PMID.get(p.pmid)!.id}`} className="btn">In plain words</Link>}
             <PaperActions bibtex="max-sm:hidden" paper={p} activity={readers} signedIn={!!me} />
           </div>
           {/* That this is not medical advice stands in the first card below, with what follows from it, and on a phone here, because that card can be off the first screen. */}

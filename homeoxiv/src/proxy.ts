@@ -22,5 +22,5 @@ export default async function proxy(request: NextRequest) {
   response.headers.set("Content-Security-Policy", csp);
   return response;
 }
-// Everything but the build's own files and the few in public/. A name that only looks like a file, such as /paper/x.jpg, is a page.
-export const config = { matcher: ["/((?!_next/static/|_next/image|pdfjs/|logo-mark\\.svg$|icon\\.svg$|favicon\\.ico$).*)"] };
+// Everything but the build's own files and the few in public/, the chapters of the repertory included. A name that only looks like a file, such as /paper/x.jpg, is a page.
+export const config = { matcher: ["/((?!_next/static/|_next/image|reference/repertory/|pdfjs/|logo-mark\\.svg$|icon\\.svg$|favicon\\.ico$).*)"] };

@@ -12,6 +12,9 @@ import { feedHref, filtersOn, listQuery, narrows, readFeed, type Search } from "
 import { shareTags } from "@/lib/share-tags";
 import { didYouMean, topicsFor } from "@/lib/suggest";
 import { TOPICS } from "@/lib/taxonomy";
+import { searchRubrics, type RubricIndex } from "@/reference/search";
+import { ReferenceResults } from "@/reference/search-results";
+import rubricIndex from "../../../public/reference/repertory/index.json";
 
 /** Below this many papers, the closest others are offered too. */
 const FEW = 10;
@@ -47,6 +50,7 @@ export default async function SearchPage({ searchParams }: Props) {
     <div className="pt-2 md:hidden"><HeaderSearch hint={false} /></div>
     <PageHead title={`Results for “${state.q}”`}><Publisher /></PageHead>
     {better && <p className="mb-4 text-lg">Did you mean <Link className="link" href={`/search?q=${encodeURIComponent(better)}`}>{better}</Link>?</p>}
+    {state.page === 1 && <div className="mb-10"><ReferenceResults q={state.q} rubrics={searchRubrics(rubricIndex as unknown as RubricIndex, state.q)} /></div>}
     {names + topics.length > 0 && state.page === 1 && <div className="mb-5 space-y-4">
       <Group title="Topics" terms={mark} items={topics.map((t) => ({ id: t.id, href: `/topic/${t.id}`, name: t.name }))} />
       <Group title="People" terms={mark} more={people.total > 6 ? { href: `/people?q=${encodeURIComponent(state.q)}`, label: `All ${num(people.total)} people` } : undefined} items={people.items.map((a) => ({ id: a.id, href: authorHref(a.id), name: a.name, n: a.paperCount }))} />

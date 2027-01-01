@@ -1,5 +1,6 @@
 import "@fontsource-variable/fraunces/opsz.css";
 import "@fontsource-variable/newsreader/opsz.css";
+import "@fontsource-variable/newsreader/opsz-italic.css";
 import "@fontsource-variable/plus-jakarta-sans/index.css";
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
@@ -48,8 +49,8 @@ export default async function Layout({ children }: { children: React.ReactNode }
   const [db, away, open] = [await liveDb(), await isAway(), await canUseAccounts()];
   const [me, nonce] = [await getViewer().catch(down), (await headers()).get("x-nonce") ?? undefined];
   const unread = db && me ? await unreadCount(db, me.id).catch(down) ?? 0 : 0;
-  const links = [{ href: "/", label: "Papers" }, { href: "/people", label: "People" }, { href: "/institutions", label: "Institutions" }, { href: "/explore", label: "Explore" }, { href: "/library", label: "Library" }];
-  const more = [...links, { href: "/about", label: "About" }, ...(me ? [{ href: `/u/${me.handle}`, label: "Your profile" }] : []), ...(me?.isAdmin ? [{ href: "/moderation", label: "Moderation" }] : [])];
+  const links = [{ href: "/", label: "Papers" }, { href: "/remedies", label: "Remedies" }, { href: "/repertory", label: "Repertory" }, { href: "/people", label: "People" }, { href: "/explore", label: "Explore" }, { href: "/library", label: "Library" }];
+  const more = [...links, { href: "/institutions", label: "Institutions" }, { href: "/newsletter", label: "Letter" }, { href: "/compare", label: "Compare remedies" }, { href: "/notes", label: "Papers in plain words" }, { href: "/evidence", label: "What the evidence says" }, { href: "/about", label: "About" }, ...(me ? [{ href: `/u/${me.handle}`, label: "Your profile" }] : []), ...(me?.isAdmin ? [{ href: "/moderation", label: "Moderation" }] : [])];
   return (
     <html lang="en-GB" suppressHydrationWarning>
       <head><script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME }} /></head>
@@ -77,7 +78,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
           <div className="mx-auto max-w-(--page) space-y-3 px-4 py-8 text-sm text-soft sm:px-6">
             <p className="max-w-[80ch]"><strong className="text-ink">Not medical advice.</strong> This site is published by {BRAND.publisher}. It describes published studies, including ones that found no effect. Talk to a qualified doctor before starting or stopping any treatment.</p>
             {!accountsOpen && <p>Accounts are not open yet. Starring, following and commenting are unavailable for now.</p>}
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pointer-coarse:gap-y-0 pointer-coarse:leading-11"><span>{BRAND.name} is part of <a className="link pointer-coarse:py-3.5" href={BRAND.parentUrl}>{BRAND.parent}</a>.</span><Link className="link pointer-coarse:py-3.5" href="/about">How this site works</Link><Shortcuts /></div>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pointer-coarse:gap-y-0 pointer-coarse:leading-11"><span>{BRAND.name} is part of <a className="link pointer-coarse:py-3.5" href={BRAND.parentUrl}>{BRAND.parent}</a>.</span><Link className="link pointer-coarse:py-3.5" href="/about">How this site works</Link><Link className="link pointer-coarse:py-3.5" href="/institutions">Institutions</Link><Link className="link pointer-coarse:py-3.5" href="/newsletter">The letter</Link><Link className="link pointer-coarse:py-3.5" href="/reference">Remedy and repertory reference</Link><Link className="link pointer-coarse:py-3.5" href="/evidence">What the evidence says</Link><Link className="link pointer-coarse:py-3.5" href="/corrections">Report a mistake</Link><Shortcuts /></div>
           </div>
         </footer>
         <Palette pages={[...more, ...(me ? [{ href: "/library/notes", label: "Your notes" }, { href: "/notifications", label: "Notifications" }] : [])]} />

@@ -93,6 +93,17 @@ The file decides what the site shows. A paper that has left it is hidden everywh
 
 Two records of one paper (same DOI and same title) become one. The other id leads to it, and stars and comments move with it. Addresses of institutions and authors whose name or grouping changed lead to the new page as well.
 
+## The reference
+
+`src/reference/` holds the remedy pages, Kent's repertory, the paper notes, the newsletter and the evidence page. The routes in `src/app/` only pass data to it. None of it needs a database or a key.
+
+- `data/reference/`: 30 remedies from Boericke, 55 paper notes, and the chapter headings.
+- `public/reference/repertory/`: one file per Kent chapter, loaded by the browser when it is needed. **This data is under the GNU GPL v3**, unlike the rest of the app. `NOTICE.txt` beside it has the credits and what was changed. Keep both files with the data.
+- `src/reference/release.ts`: set `REFERENCE_REVIEWED` to `true` after an editor has reviewed the pages. Until then they carry `noindex` and stay out of the sitemap.
+- A new newsletter issue needs an entry in `ISSUES`, a component beside `IssueOne` and a route under `src/app/newsletter/`. Email sign-up is not connected.
+
+`tests/reference.test.tsx` renders every page and checks its links, its rubric numbers, the notice on each remedy and that no dose is printed.
+
 ## What gets in
 
 - **Every paper that matches, whatever it concludes.** The news feed on the main site filters out critical coverage. This catalogue does not, because a research index that hides null results, criticism or retractions would mislead readers.
